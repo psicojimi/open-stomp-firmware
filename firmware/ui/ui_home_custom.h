@@ -1,0 +1,190 @@
+/* Custom pixel-crisp RGB565 Home & Chain View screens and modal overlays (320x240).
+ * Kept completely decoupled from firmware internals so upstream rebases only touch a minimal
+ * #ifdef OPENSTOMP_CUSTOM_HOME hook in ui.c and CUSTOM_HOME=1 in Makefile. */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "ui.h"
+
+#define UI_CUSTOM_W 320
+#define UI_CUSTOM_H 240
+
+#define UI_RGB565(r, g, b) ((uint16_t)(((((uint16_t)(r)) & 0xF8u) << 8) | \
+                                       ((((uint16_t)(g)) & 0xFCu) << 3) | \
+                                       ((((uint16_t)(b)) & 0xF8u) >> 3)))
+
+/* Place cold code and read-only tables in the XIP resource area (.res at 0x600C0000) so the
+ * custom UI leaves the 48 KB ITCM effect-module code budget and 24 KB DTCM stack intact.
+ * Nothing here is ever called from an audio or peripheral interrupt (checked by res_check.py). */
+#if defined(__arm__) && !defined(OS_SIM)
+#define UI_CUSTOM_COLD  __attribute__((section(".res.code"), noinline))
+#define UI_CUSTOM_FN    __attribute__((section(".res.code")))
+#define UI_CUSTOM_RO    __attribute__((section(".res.rodata")))
+#define UI_CUSTOM_OCRAM __attribute__((section(".ocram"), aligned(4)))
+#define UI_CUSTOM_SDRAM __attribute__((section(".sdram"), aligned(8)))
+#else
+#define UI_CUSTOM_COLD
+#define UI_CUSTOM_FN
+#define UI_CUSTOM_RO
+#define UI_CUSTOM_OCRAM
+#define UI_CUSTOM_SDRAM
+#endif
+
+enum ui_custom_theme_id {
+    UI_CTHEME_OBSIDIAN_CYAN = 0,
+    UI_CTHEME_STUDIO_AMBER  = 1,
+    UI_CTHEME_OLED_MONO     = 2,
+    UI_CTHEME_EMERALD_STAGE = 3,
+    UI_CTHEME_COUNT         = 4
+};
+
+enum ui_custom_icon_id {
+    UI_CICON_GAT = 0,
+    UI_CICON_OD,
+    UI_CICON_NAM,
+    UI_CICON_CAB,
+    UI_CICON_EQ,
+    UI_CICON_MOD,
+    UI_CICON_DLY,
+    UI_CICON_RVB,
+    UI_CICON_WAH,
+    UI_CICON_SPL,
+    UI_CICON_COUNT
+};
+
+enum ui_custom_toast_level {
+    UI_CTOAST_NONE = 0,
+    UI_CTOAST_ACCENT,
+    UI_CTOAST_GREEN,
+    UI_CTOAST_AMBER,
+    UI_CTOAST_RED,
+    UI_CTOAST_MUTED
+};
+
+typedef struct {
+    const char *name;
+    uint16_t bg, surface, surface2, border;
+    uint16_t accent, amber, amber_dark;
+    uint16_t text, muted, dim;
+    uint16_t green, red;
+} ui_custom_theme_t;
+
+typedef struct {
+    char label[8];
+    char value[10];
+    uint8_t pct;     /* 0..100 integer bar fill */
+    bool valid;
+} ui_custom_param_t;
+
+typedef struct {
+    char id[5];      /* 3-char tag ("GAT", "OD", "NAM", "DLY", "DL2"...) */
+    char name[16];   /* uppercase block title */
+    char model[20];  /* uppercase selected model / type / IR */
+    uint16_t color;  /* category border and icon colour */
+    uint16_t bg;     /* dark tinted category fill */
+    uint8_t icon;    /* enum ui_custom_icon_id */
+    uint8_t lane;    /* 0: main chain, 1: Split Row A, 2: Split Row B */
+    bool active;
+    bool is_post;    /* true when placed after the Split block on the main lane */
+    ui_custom_param_t params[3];
+} ui_custom_block_t;
+
+typedef struct {
+    char label[20];     /* target action ("PRESET 03", "SC: LEAD", "OD: ON") */
+    char mode[10];      /* "PRESETS", "SCENES", "STOMP", "LOOPER" */
+    uint16_t led_color; /* exact physical footswitch LED colour */
+} ui_custom_fs_card_t;
+
+#define UI_CUSTOM_MAX_BLOCKS 12
+
+typedef struct {
+    bool chain_view;           /* false: Performance Home, true: Chain View */
+    uint8_t preset_num;        /* 1..100 (0 when no preset is loaded) */
+    uint8_t preset_total;      /* total preset slots (100, or 20 in preview) */
+    bool preset_edited;
+    char name_line1[16];       /* 3x uppercase Hero line 1 */
+    char name_line2[16];       /* 3x uppercase Hero line 2 */
+    char short_name[16];       /* 1x compact preset name for Chain View header */
+    char subtitle[44];         /* "NAM: ... | IR: ..." */
+
+    uint16_t bpm;
+    uint8_t dsp_load;          /* 0..100 % */
+    bool bt_connected;
+    bool usb_connected;
+    int8_t battery_pct;        /* -1 when unknown, else 0..100 */
+    bool battery_charging;
+    bool is_tiny_stomp;
+
+    uint8_t active_scene;      /* 0..3 */
+    uint8_t perf_focus;        /* Performance Home knob stop (0 hidden, 1 name, 2/3 scenes, 5 menu, 6 strip) */
+
+    bool free_chain;           /* false: FIXED (8 blocks), true: FREE (up to 12 blocks + Split) */
+    bool has_split;            /* true when Split routing is active in FREE mode */
+    bool split_active;         /* false when Split block is bypassed (rows wait) */
+    uint8_t block_count;       /* 0..UI_CUSTOM_MAX_BLOCKS */
+    int8_t selected_block;     /* 0..block_count-1, or -1 */
+    bool moving_block;         /* true while reordering a block in MODE_MOVE */
+    ui_custom_block_t blocks[UI_CUSTOM_MAX_BLOCKS];
+
+    ui_custom_fs_card_t fs[2];
+    uint8_t theme_idx;         /* enum ui_custom_theme_id */
+
+    /* Modal & transient RGB565 overlays */
+    bool menu_open;
+    uint8_t menu_idx;          /* 0..5 */
+    char menu_pills[6][10];
+
+    char popup_text[40];       /* empty when hidden */
+    uint8_t popup_level;       /* enum ui_custom_toast_level */
+
+    uint8_t hold_pct;          /* 0..100 (400 ms progress); 0 when hidden */
+    char hold_label[20];       /* "HOLD: BACK", "HOLD: BYPASS", "HOLD: TUNER" */
+} ui_custom_home_state_t;
+
+/* Read-only snapshot of ui.c's internal state passed across the minimal hook boundary so
+ * ui.c keeps all of its static variables private. */
+typedef struct {
+    const struct ui_block *blocks;
+    int nb;
+    int ni;
+    const struct ui_chain *chain;
+    const volatile float *pos;
+    const struct ui_presets *presets;
+    const struct ui_prefs *prefs;
+    const struct ui_theme *theme;
+    const struct ui_power *power;
+    const struct ui_looper *looper;
+    const struct ui_drums *drums;
+    int page;
+    int mode;
+    int sel;
+    int on_preset;
+    int cv;
+    int sv;
+    int ph_pend;
+    int dsp_pct;
+    int ppage;
+    int ssel;
+    const char *msg;
+    int msg_ticks;
+    uint32_t ui_ticks;
+} ui_fw_view_t;
+
+/* Pure RGB565 rendering routines (ui_home_custom.c) */
+const ui_custom_theme_t *ui_custom_get_theme(uint8_t idx);
+void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
+void ui_render_chain_view(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
+void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
+void ui_draw_popup_toast(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
+void ui_draw_hold_overlay(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
+void ui_custom_present(const ui_custom_home_state_t *st, bool force_full);
+
+/* Firmware state adapter and overlay controllers (ui_home_custom_adapter.c) */
+bool ui_custom_handles_view(int page, int mode, int ppage);
+void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_home_state_t *out);
+void ui_custom_adapter_render(const ui_fw_view_t *fw, bool force_full);
+void ui_custom_adapter_notify_msg(const char *a, const char *b);
+void ui_custom_trigger_toast(const char *text, uint8_t level, uint8_t ticks);
+void ui_custom_set_hold_overlay(uint8_t pct, const char *label);
+void ui_custom_set_floating_menu(bool open, uint8_t idx);
