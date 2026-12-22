@@ -32,11 +32,21 @@
 #endif
 
 enum ui_custom_theme_id {
+    /* 6 Dark themes */
     UI_CTHEME_OBSIDIAN_CYAN = 0,
     UI_CTHEME_STUDIO_AMBER  = 1,
     UI_CTHEME_OLED_MONO     = 2,
     UI_CTHEME_EMERALD_STAGE = 3,
-    UI_CTHEME_COUNT         = 4
+    UI_CTHEME_CRIMSON_NIGHT = 4,
+    UI_CTHEME_NORDIC_SLATE  = 5,
+    /* 6 Light themes */
+    UI_CTHEME_DAYLIGHT_PURE = 6,
+    UI_CTHEME_TWEED_PAPER   = 7,
+    UI_CTHEME_BRAUN_LAB     = 8,
+    UI_CTHEME_RETRO_LCD     = 9,
+    UI_CTHEME_SOLARIZED     = 10,
+    UI_CTHEME_EINK_MONO     = 11,
+    UI_CTHEME_COUNT         = 12
 };
 
 enum ui_custom_icon_id {
@@ -64,6 +74,8 @@ enum ui_custom_toast_level {
 
 typedef struct {
     const char *name;
+    bool is_light;
+    bool is_mono;
     uint16_t bg, surface, surface2, border;
     uint16_t accent, amber, amber_dark;
     uint16_t text, muted, dim;
@@ -179,6 +191,8 @@ void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_state_t *st, const
 void ui_draw_popup_toast(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_draw_hold_overlay(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_custom_present(const ui_custom_home_state_t *st, bool force_full);
+uint16_t *ui_custom_framebuffer(void);          /* the SDRAM backbuffer the screens render into */
+void ui_custom_flush(bool force_full);          /* push the changed 8-line bands of it to the panel */
 
 /* Firmware state adapter and overlay controllers (ui_home_custom_adapter.c) */
 bool ui_custom_handles_view(int page, int mode, int ppage);
@@ -188,3 +202,4 @@ void ui_custom_adapter_notify_msg(const char *a, const char *b);
 void ui_custom_trigger_toast(const char *text, uint8_t level, uint8_t ticks);
 void ui_custom_set_hold_overlay(uint8_t pct, const char *label);
 void ui_custom_set_floating_menu(bool open, uint8_t idx);
+void ui_custom_force_theme(int idx); /* -1: follow firmware ui_theme, >= 0: override theme index */

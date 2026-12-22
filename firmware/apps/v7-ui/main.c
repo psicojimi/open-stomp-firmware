@@ -1587,6 +1587,21 @@ static volatile float tc[TC_N] = {0x0C0E12, 0x1A1E25, 0x2C323E, 0xFFB030, 0xECEC
 static const char *const tc_role[TC_N] = {"bg", "panel", "sel", "accent", "text", "dim", "off", "track",
                                           "gate", "od", "amp", "cab", "eq", "mod", "delay", "rev"};
 static const char *theme_label(int i) { return i >= 0 && i < UI_THEMES ? ui_themes[i].name : i == UI_THEMES ? "Custom" : "?"; }
+#ifdef OPENSTOMP_CUSTOM_HOME
+#include "ui_home_custom.h"
+static volatile float s_palette = 0;
+static const char *lab_palette(int i)
+{
+    static const char *const nm[13] = {
+        "Auto (Theme)",
+        "Dark: Obsidian Cyan", "Dark: Studio Amber", "Dark: OLED Mono",
+        "Dark: Emerald Stage", "Dark: Crimson Night", "Dark: Nordic Slate",
+        "Light: Daylight Pure", "Light: Tweed Paper", "Light: Braun Lab",
+        "Light: Retro LCD", "Light: Solarized", "Light: E-Ink Mono"
+    };
+    return (i >= 0 && i <= 12) ? nm[i] : "?";
+}
+#endif
 /* v62: Settings > Menu (the Tiny Stomp only: no HOME / SYS / SAVE / G-EQ). Holding the knob is Back there. Open the
  * menu: 0 the icon on Home and a hold on Home, 1 the icon only, 2 a hold only (always one of them: Settings is in it).
  * Footswitches in menus (away from Home): 0 as on Home, 1 left Back / right Home, 2 left Back / right a knob press. */
@@ -2137,7 +2152,11 @@ static const char *const h_dsp[] = {
     0, "The DSP load at the top of every page.",
 };
 static const struct ui_param g_look[] = {
-    HEAD("Look"), {"Theme", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label}, LST("Preset Name Size", &s_name_size, 2, lab_name_size),
+    HEAD("Look"), {"Theme", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
+#ifdef OPENSTOMP_CUSTOM_HOME
+    LST("Color Palette", &s_palette, 12, lab_palette),
+#endif
+    LST("Preset Name Size", &s_name_size, 2, lab_name_size),
     LST("Edited Mark", &s_edited_word, 1, lab_edited), LST("Chain Tiles Show", &s_tiles, 2, lab_tiles),
     LST("Scenes on Home", &s_show_scn, 1, lab_show_scn), SW("Level Meters", &s_meters),
     LST("Home Screen", &s_home, 1, lab_home), LST("Tile Labels", &s_tile_names, 1, lab_tile_lab),   /* #79 */
@@ -2146,7 +2165,11 @@ static const struct ui_param g_look[] = {
     HEAD("Messages"), LST("Message Time", &s_msg, 3, lab_msg),
 };
 static const char *const h_look[] = {
-    0, "Colour theme. Previews as you turn.", "The preset name on Home.", "How an edited preset is marked.",
+    0, "Colour theme. Previews as you turn.",
+#ifdef OPENSTOMP_CUSTOM_HOME
+    "12 custom dark & light palettes. Previews as you turn.",
+#endif
+    "The preset name on Home.", "How an edited preset is marked.",
     "What the chain tiles show.", "The scene boxes by the preset name.", "Level meters on Home, pages, the Mixer.",
     "The preset big, or the chain.", "Blocks on the chain as icons or names.",
     "A block's sliding controls as dials, or sliders.", "The dials above the other rows, or at the bottom.",
@@ -2478,6 +2501,9 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"block_dials", &s_dials, 0, 1}, {"dial_pos", &s_dial_pos, 0, 1},    /* build 154 */
     {"dbl_default", &s_dbl_def, 0, 1},                                   /* build 156 */
     {"in_flat", &s_in_flat, 0, 1},                                       /* build 157 */
+#ifdef OPENSTOMP_CUSTOM_HOME
+    {"palette", &s_palette, 0, 12},
+#endif
 };
 
 /* theme colours: RGB888 <-> the panel's RGB565 */
@@ -2499,6 +2525,14 @@ __attribute__((noipa)) static void theme_apply(void)       /* noipa: tests call 
     static float last = -1, last_c[TC_N];
     int changed = set_theme != last;
     for (int i = 0; i < TC_N; i++) changed |= tc[i] != last_c[i];
+#ifdef OPENSTOMP_CUSTOM_HOME
+    static float last_pal = -1.0f;
+    if (s_palette != last_pal) {
+        last_pal = s_palette;
+        ui_custom_force_theme((int)(s_palette + 0.5f) - 1);
+        changed = 1;
+    }
+#endif
     if (!changed) return;
     last = set_theme;
     for (int i = 0; i < TC_N; i++) last_c[i] = tc[i];

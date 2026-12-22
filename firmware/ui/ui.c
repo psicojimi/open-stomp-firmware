@@ -1,5 +1,9 @@
 #include "ui.h"
 #include "lcd.h"
+#ifdef OPENSTOMP_CUSTOM_HOME
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#endif
 
 /* ---- themes ------------------------------------------------------------------------------------ */
 #define C565(r, g, b) RGB565(r, g, b)
@@ -2476,8 +2480,9 @@ static void draw_all(void)
     if (ppage && mode != MODE_SETTINGS && !(mode == MODE_PICK && pick_ret == MODE_SETTINGS)) pp_end();
 #ifdef OPENSTOMP_CUSTOM_HOME
     int custom_home_draw(int full);
-    if (custom_home_draw(1)) { need_full = 0; return; }
-#endif
+    custom_home_draw(1);
+    need_full = 0;
+#else
     lcd_fill(0, 0, LCD_W, LCD_H, BG);
     draw_status(); h_status = status_hash();
     if (mode == MODE_NAME) draw_name();
@@ -2506,6 +2511,7 @@ static void draw_all(void)
     }
     draw_toast();
     need_full = 0;
+#endif
 }
 
 static void message(const char *a, const char *b)
@@ -2516,14 +2522,13 @@ static void message(const char *a, const char *b)
     if (suspended) return;                                 /* (shown when the UI is back) */
 #ifdef OPENSTOMP_CUSTOM_HOME
     {
-        void ui_custom_adapter_notify_msg(const char *ma, const char *mb);
         int custom_home_draw(int full);
-        ui_custom_adapter_notify_msg(a, b);
-        if (custom_home_draw(0)) return;
+        custom_home_draw(0);
     }
-#endif
+#else
     if (page < 0 && (mode == 0 || mode == MODE_MOVE)) { draw_bar(); h_bar = bar_hash(); }
     else draw_toast();
+#endif
 }
 static void not_built(const char *name) { message(name, ": not built yet"); }
 
@@ -2557,6 +2562,10 @@ static void list_move(int turn)
     if (lsel < ltop) ltop = lsel < 0 ? 0 : lsel;
     if (lsel >= ltop + LIST_ROWS) ltop = lsel - LIST_ROWS + 1;
     if (mode == MODE_LOAD && PF.list_load && lsel >= 0 && P->name(lsel) && lsel != P->current()) P->load(lsel);   /* as you turn */
+#ifdef OPENSTOMP_CUSTOM_HOME
+    int custom_home_draw(int full);
+    if (custom_home_draw(0)) { h_list = list_hash(); return; }
+#endif
     draw_list(); h_list = list_hash();
 }
 
@@ -2579,6 +2588,10 @@ static void name_move(int to)
     if (to > NAME_LEN - 1) to = NAME_LEN - 1;
     int old = ncur;
     ncur = to;
+#ifdef OPENSTOMP_CUSTOM_HOME
+    int custom_home_draw(int full);
+    if (custom_home_draw(0)) return;
+#endif
     name_cell(old); name_cell(ncur);
 }
 static void name_turn(int turn)
@@ -2588,6 +2601,10 @@ static void name_turn(int turn)
     if (k == n) k = 0;
     k = ((k + t) % n + n) % n;
     nbuf[ncur] = charset[k];
+#ifdef OPENSTOMP_CUSTOM_HOME
+    int custom_home_draw(int full);
+    if (custom_home_draw(0)) return;
+#endif
     for (int i = 0; i < NAME_LEN; i++) name_cell(i);
     name_preview();
 }
@@ -2599,6 +2616,10 @@ static void name_cut(void)                                 /* the letter at the 
 static void name_delete(void)
 {
     name_cut();
+#ifdef OPENSTOMP_CUSTOM_HOME
+    int custom_home_draw(int full);
+    if (custom_home_draw(0)) return;
+#endif
     for (int i = 0; i < NAME_LEN; i++) name_cell(i);
     name_preview();
 }
@@ -3055,6 +3076,12 @@ void ui_input(int turn, int press, int back)
 
 void ui_splash(const char *line)
 {
+#ifdef OPENSTOMP_CUSTOM_HOME
+    void custom_splash_draw(const char *line);
+    custom_splash_draw(line);
+    need_full = 1;
+    return;
+#endif
     lcd_fill(0, 0, LCD_W, LCD_H, BG);
     logo((LCD_W - 116) / 2, 34, 116);
     const char *t = "Open Stomp";
@@ -3369,9 +3396,10 @@ int ui_footswitch(int dir)
 
 #ifdef OPENSTOMP_CUSTOM_HOME
 #include "ui_home_custom.h"
+#include "ui_custom_snapshot.inc"
 UI_COLD int custom_home_draw(int full)
 {
-    if (!ui_custom_handles_view(page, mode, ppage)) return 0;
+    if (!ui_custom_handles_view(page, mode, ppage)) return custom_other_draw(full);
     if (mode != MODE_SETTINGS) {
         ph_track();
         if (!ph()) fix_sel();
@@ -3393,13 +3421,10 @@ void ui_refresh(void)
     if (ph_pend >= 0 && --ph_wait <= 0) ph_load();         /* #79: the knob rested */
     page_clamp();                                          /* (a type change from a preset / scene / CC) */
 #ifdef OPENSTOMP_CUSTOM_HOME
-    if (ui_custom_handles_view(page, mode, ppage)) {
-        if (msg_ticks) msg_ticks--;
-        custom_home_draw(need_full);
-        need_full = 0;
-        return;
-    }
-#endif
+    if (msg_ticks) msg_ticks--;
+    custom_home_draw(need_full);
+    need_full = 0;
+#else
     if (msg_ticks && --msg_ticks == 0) {                   /* the message is over */
         if (page < 0 && (mode == 0 || mode == MODE_MOVE)) { draw_bar(); h_bar = bar_hash(); }
         else need_full = 1;
@@ -3454,6 +3479,7 @@ void ui_refresh(void)
         shown_list = PRM0(page); shown_n = NP(page);
         need_full = 1; draw_all();
     }
+#endif
 }
 
 void ui_footer(int dsp_tenths)

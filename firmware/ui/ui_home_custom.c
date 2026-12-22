@@ -4,10 +4,11 @@
 #include "ui_home_custom.h"
 #include "lcd.h"
 
-/* ---- Curated RGB565 dark palettes (Obsidian Cyan default) -------------------------------------- */
+/* ---- 12 Curated RGB565 palettes (6 dark + 6 light) ------------------------------------------- */
 static const ui_custom_theme_t UI_CUSTOM_RO custom_themes[UI_CTHEME_COUNT] = {
+    /* 6 Dark themes */
     {
-        "Obsidian Cyan",
+        "Obsidian Cyan", false, false,
         UI_RGB565(0x0A, 0x0C, 0x10), UI_RGB565(0x15, 0x19, 0x22),
         UI_RGB565(0x1E, 0x24, 0x33), UI_RGB565(0x2A, 0x32, 0x44),
         UI_RGB565(0x22, 0xD3, 0xEE), UI_RGB565(0xF5, 0x9E, 0x0B), UI_RGB565(0x3B, 0x27, 0x06),
@@ -15,7 +16,7 @@ static const ui_custom_theme_t UI_CUSTOM_RO custom_themes[UI_CTHEME_COUNT] = {
         UI_RGB565(0x10, 0xB9, 0x81), UI_RGB565(0xF4, 0x3F, 0x5E)
     },
     {
-        "Studio Amber",
+        "Studio Amber", false, false,
         UI_RGB565(0x0C, 0x0A, 0x09), UI_RGB565(0x1A, 0x16, 0x14),
         UI_RGB565(0x26, 0x20, 0x1C), UI_RGB565(0x3B, 0x31, 0x2B),
         UI_RGB565(0xF5, 0x9E, 0x0B), UI_RGB565(0x38, 0xBD, 0xF8), UI_RGB565(0x0C, 0x2D, 0x42),
@@ -23,7 +24,7 @@ static const ui_custom_theme_t UI_CUSTOM_RO custom_themes[UI_CTHEME_COUNT] = {
         UI_RGB565(0x22, 0xC5, 0x5E), UI_RGB565(0xEF, 0x44, 0x44)
     },
     {
-        "OLED Mono",
+        "OLED Mono", false, true,
         UI_RGB565(0x00, 0x00, 0x00), UI_RGB565(0x11, 0x11, 0x11),
         UI_RGB565(0x1D, 0x1D, 0x1D), UI_RGB565(0x33, 0x33, 0x33),
         UI_RGB565(0xFF, 0xFF, 0xFF), UI_RGB565(0xD4, 0xD4, 0xD8), UI_RGB565(0x27, 0x27, 0x2A),
@@ -31,12 +32,77 @@ static const ui_custom_theme_t UI_CUSTOM_RO custom_themes[UI_CTHEME_COUNT] = {
         UI_RGB565(0xD4, 0xD4, 0xD8), UI_RGB565(0xF4, 0x3F, 0x5E)
     },
     {
-        "Emerald Stage",
+        "Emerald Stage", false, false,
         UI_RGB565(0x07, 0x0D, 0x0B), UI_RGB565(0x11, 0x1E, 0x19),
         UI_RGB565(0x19, 0x2B, 0x24), UI_RGB565(0x26, 0x42, 0x37),
         UI_RGB565(0x10, 0xB9, 0x81), UI_RGB565(0xFB, 0xBF, 0x24), UI_RGB565(0x3D, 0x2E, 0x06),
         UI_RGB565(0xEC, 0xFD, 0xF5), UI_RGB565(0x6E, 0x93, 0x85), UI_RGB565(0x34, 0x4D, 0x43),
         UI_RGB565(0x34, 0xD3, 0x99), UI_RGB565(0xFB, 0x71, 0x85)
+    },
+    {
+        "Crimson Night", false, false,
+        UI_RGB565(0x0B, 0x07, 0x09), UI_RGB565(0x17, 0x0E, 0x12),
+        UI_RGB565(0x24, 0x16, 0x1D), UI_RGB565(0x3E, 0x25, 0x31),
+        UI_RGB565(0xF4, 0x3F, 0x5E), UI_RGB565(0xFB, 0x92, 0x3C), UI_RGB565(0x38, 0x1A, 0x09),
+        UI_RGB565(0xFC, 0xE7, 0xF3), UI_RGB565(0xA6, 0x7C, 0x8E), UI_RGB565(0x4D, 0x33, 0x3F),
+        UI_RGB565(0x34, 0xD3, 0x99), UI_RGB565(0xFB, 0x71, 0x85)
+    },
+    {
+        "Nordic Slate", false, false,
+        UI_RGB565(0x11, 0x16, 0x1F), UI_RGB565(0x1A, 0x22, 0x30),
+        UI_RGB565(0x24, 0x2E, 0x40), UI_RGB565(0x36, 0x44, 0x5C),
+        UI_RGB565(0x7D, 0xD3, 0xFC), UI_RGB565(0xFB, 0xBF, 0x24), UI_RGB565(0x36, 0x2B, 0x10),
+        UI_RGB565(0xE8, 0xEF, 0xF7), UI_RGB565(0x8F, 0xA1, 0xB8), UI_RGB565(0x4A, 0x58, 0x70),
+        UI_RGB565(0x34, 0xD3, 0x99), UI_RGB565(0xF8, 0x71, 0x71)
+    },
+    /* 6 Light themes */
+    {
+        "Daylight Pure", true, false,
+        UI_RGB565(0xF8, 0xFA, 0xFC), UI_RGB565(0xFF, 0xFF, 0xFF),
+        UI_RGB565(0xE2, 0xE8, 0xF0), UI_RGB565(0x94, 0xA3, 0xB8),
+        UI_RGB565(0x02, 0x84, 0xC7), UI_RGB565(0xD9, 0x77, 0x06), UI_RGB565(0xFE, 0xF3, 0xC7),
+        UI_RGB565(0x0F, 0x17, 0x2A), UI_RGB565(0x47, 0x55, 0x69), UI_RGB565(0x94, 0xA3, 0xB8),
+        UI_RGB565(0x15, 0x80, 0x3D), UI_RGB565(0xDC, 0x26, 0x26)
+    },
+    {
+        "Tweed Paper", true, false,
+        UI_RGB565(0xF5, 0xEF, 0xE4), UI_RGB565(0xFC, 0xF9, 0xF2),
+        UI_RGB565(0xEA, 0xE0, 0xCE), UI_RGB565(0xC2, 0xB2, 0x98),
+        UI_RGB565(0xB4, 0x53, 0x09), UI_RGB565(0x0F, 0x76, 0x6E), UI_RGB565(0xCC, 0xFB, 0xF1),
+        UI_RGB565(0x29, 0x1F, 0x16), UI_RGB565(0x6E, 0x5E, 0x4E), UI_RGB565(0xA8, 0x97, 0x82),
+        UI_RGB565(0x15, 0x80, 0x3D), UI_RGB565(0xB9, 0x1C, 0x1C)
+    },
+    {
+        "Braun Lab", true, false,
+        UI_RGB565(0xE9, 0xED, 0xF2), UI_RGB565(0xF6, 0xF8, 0xFA),
+        UI_RGB565(0xDC, 0xE2, 0xEA), UI_RGB565(0xAE, 0xB8, 0xC6),
+        UI_RGB565(0xEA, 0x58, 0x0C), UI_RGB565(0x02, 0x84, 0xC7), UI_RGB565(0xE0, 0xF2, 0xFE),
+        UI_RGB565(0x18, 0x1C, 0x22), UI_RGB565(0x5B, 0x65, 0x74), UI_RGB565(0x97, 0xA2, 0xB2),
+        UI_RGB565(0x16, 0xA3, 0x4A), UI_RGB565(0xDC, 0x26, 0x26)
+    },
+    {
+        "Retro LCD", true, false,
+        UI_RGB565(0xD8, 0xE2, 0xD0), UI_RGB565(0xE4, 0xEC, 0xDD),
+        UI_RGB565(0xC6, 0xD4, 0xBC), UI_RGB565(0x89, 0x9E, 0x7F),
+        UI_RGB565(0x16, 0x65, 0x34), UI_RGB565(0xB4, 0x53, 0x09), UI_RGB565(0xED, 0xE2, 0xC8),
+        UI_RGB565(0x14, 0x22, 0x16), UI_RGB565(0x45, 0x5C, 0x47), UI_RGB565(0x7F, 0x94, 0x7E),
+        UI_RGB565(0x15, 0x80, 0x3D), UI_RGB565(0xB9, 0x1C, 0x1C)
+    },
+    {
+        "Solarized Light", true, false,
+        UI_RGB565(0xFD, 0xF6, 0xE3), UI_RGB565(0xEE, 0xE8, 0xD5),
+        UI_RGB565(0xE4, 0xDD, 0xC8), UI_RGB565(0xB8, 0xB0, 0x9C),
+        UI_RGB565(0x26, 0x8B, 0xD2), UI_RGB565(0xCB, 0x4B, 0x16), UI_RGB565(0xF6, 0xE2, 0xD3),
+        UI_RGB565(0x07, 0x36, 0x42), UI_RGB565(0x58, 0x6E, 0x75), UI_RGB565(0x93, 0xA1, 0xA1),
+        UI_RGB565(0x2A, 0xA1, 0x98), UI_RGB565(0xDC, 0x32, 0x2F)
+    },
+    {
+        "E-Ink Mono", true, true,
+        UI_RGB565(0xF4, 0xF4, 0xF5), UI_RGB565(0xFF, 0xFF, 0xFF),
+        UI_RGB565(0xE4, 0xE4, 0xE7), UI_RGB565(0xA1, 0xA1, 0xAA),
+        UI_RGB565(0x09, 0x09, 0x0B), UI_RGB565(0x27, 0x27, 0x2A), UI_RGB565(0xE4, 0xE4, 0xE7),
+        UI_RGB565(0x09, 0x09, 0x0B), UI_RGB565(0x52, 0x52, 0x5B), UI_RGB565(0xA1, 0xA1, 0xAA),
+        UI_RGB565(0x18, 0x18, 0x1B), UI_RGB565(0xDC, 0x26, 0x26)
     }
 };
 
@@ -135,16 +201,16 @@ static const uint16_t UI_CUSTOM_RO icons14[UI_CICON_COUNT][14] = {
 };
 
 /* ---- 8x8 1-bit status icons (MSB bit 7 = column 0, bit 0 = column 7) --------------------------- */
-static const uint8_t UI_CUSTOM_RO icon8_bt[8]  = {0x10, 0x18, 0x54, 0x38, 0x38, 0x54, 0x18, 0x10};
-static const uint8_t UI_CUSTOM_RO icon8_usb[8] = {0x10, 0x38, 0x12, 0x52, 0x56, 0x30, 0x10, 0x38};
-static const uint8_t UI_CUSTOM_RO icon8_bat[8] = {0x00, 0x7E, 0x43, 0x7B, 0x7B, 0x43, 0x7E, 0x00};
+const uint8_t UI_CUSTOM_RO icon8_bt[8]  = {0x10, 0x18, 0x54, 0x38, 0x38, 0x54, 0x18, 0x10};
+const uint8_t UI_CUSTOM_RO icon8_usb[8] = {0x10, 0x38, 0x12, 0x52, 0x56, 0x30, 0x10, 0x38};
+const uint8_t UI_CUSTOM_RO icon8_bat[8] = {0x00, 0x7E, 0x43, 0x7B, 0x7B, 0x43, 0x7E, 0x00};
 
 /* ---- Off-screen RGB565 backbuffer in SDRAM (supports in-place integer dimming) ----------------- */
 static uint16_t custom_fb[UI_CUSTOM_W * UI_CUSTOM_H] UI_CUSTOM_SDRAM;
 static uint32_t band_sums[UI_CUSTOM_H / LCD_BAND] UI_CUSTOM_OCRAM;
 
 /* ---- Tiny freestanding string & number helpers ------------------------------------------------- */
-UI_CUSTOM_FN static int c_strlen(const char *s)
+UI_CUSTOM_FN int c_strlen(const char *s)
 {
     int n = 0;
     if (!s) return 0;
@@ -152,7 +218,7 @@ UI_CUSTOM_FN static int c_strlen(const char *s)
     return n;
 }
 
-UI_CUSTOM_FN static char *c_put(char *o, const char *s)
+UI_CUSTOM_FN char *c_put(char *o, const char *s)
 {
     if (s) {
         while (*s) *o++ = *s++;
@@ -161,7 +227,7 @@ UI_CUSTOM_FN static char *c_put(char *o, const char *s)
     return o;
 }
 
-UI_CUSTOM_FN static char *c_put_u(char *o, uint32_t v)
+UI_CUSTOM_FN char *c_put_u(char *o, uint32_t v)
 {
     char tmp[11];
     int n = 0;
@@ -174,7 +240,7 @@ UI_CUSTOM_FN static char *c_put_u(char *o, uint32_t v)
     return o;
 }
 
-UI_CUSTOM_FN static char *c_put_pad2(char *o, uint32_t v)
+UI_CUSTOM_FN char *c_put_pad2(char *o, uint32_t v)
 {
     if (v >= 100u) *o++ = (char)('0' + ((v / 100u) % 10u));
     *o++ = (char)('0' + ((v / 10u) % 10u));
@@ -184,13 +250,13 @@ UI_CUSTOM_FN static char *c_put_pad2(char *o, uint32_t v)
 }
 
 /* ---- Crisp RGB565 framebuffer primitives ------------------------------------------------------- */
-static inline void fb_px(uint16_t *fb, int x, int y, uint16_t c)
+UI_CUSTOM_FN void fb_px(uint16_t *fb, int x, int y, uint16_t c)
 {
     if ((unsigned)x < UI_CUSTOM_W && (unsigned)y < UI_CUSTOM_H)
         fb[y * UI_CUSTOM_W + x] = c;
 }
 
-UI_CUSTOM_FN static void fb_fill_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
+UI_CUSTOM_FN void fb_fill_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
 {
     int x1 = x < 0 ? 0 : x;
     int y1 = y < 0 ? 0 : y;
@@ -204,72 +270,60 @@ UI_CUSTOM_FN static void fb_fill_rect(uint16_t *fb, int x, int y, int w, int h, 
     }
 }
 
-static inline void fb_hline(uint16_t *fb, int x, int y, int w, uint16_t c)
+UI_CUSTOM_FN void fb_hline(uint16_t *fb, int x, int y, int w, uint16_t c)
 {
     fb_fill_rect(fb, x, y, w, 1, c);
 }
 
-static inline void fb_vline(uint16_t *fb, int x, int y, int h, uint16_t c)
+UI_CUSTOM_FN void fb_vline(uint16_t *fb, int x, int y, int h, uint16_t c)
 {
     fb_fill_rect(fb, x, y, 1, h, c);
 }
 
-/* Corner bevel depth k for radius r: inner bevel k_in = max(0, k - thick) guarantees an exact
- * 1px or 2px border width along every diagonal corner step with zero gaps. */
-UI_CUSTOM_FN static int rrect_bevel(int r, int w, int h)
-{
-    int m = (w < h ? w : h) / 2;
-    if (r > m) r = m;
-    if (r <= 1) return 0;
-    if (r == 2) return 1;
-    if (r <= 4) return 2;
-    return 3;
-}
-
-UI_CUSTOM_FN static int row_inset(int row, int h, int k)
-{
-    if (row < k) return k - row;
-    if (row >= h - k) return k - (h - 1 - row);
-    return 0;
-}
-
-UI_CUSTOM_FN static void fb_fill_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c)
+/* Exact pixel-for-pixel mirror of fillRoundRect / drawRoundRect from the user's HTML simulator */
+UI_CUSTOM_COLD void fb_fill_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c)
 {
     if (w <= 0 || h <= 0) return;
-    int k = rrect_bevel(r, w, h);
-    if (k == 0) {
+    int m = (w < h ? w : h) / 2;
+    if (r > m) r = m;
+    if (r <= 0) {
         fb_fill_rect(fb, x, y, w, h, c);
         return;
     }
-    for (int ry = 0; ry < h; ry++) {
-        int ins = row_inset(ry, h, k);
-        if (w - 2 * ins > 0)
-            fb_fill_rect(fb, x + ins, y + ry, w - 2 * ins, 1, c);
+    fb_fill_rect(fb, x + r, y, w - 2 * r, h, c);
+    fb_fill_rect(fb, x, y + r, r, h - 2 * r, c);
+    fb_fill_rect(fb, x + w - r, y + r, r, h - 2 * r, c);
+    for (int dy = 0; dy < r; dy++) {
+        for (int dx = 0; dx < r; dx++) {
+            if ((r - 1 - dx) * (r - 1 - dx) + (r - 1 - dy) * (r - 1 - dy) <= r * r - r) {
+                fb_px(fb, x + dx, y + dy, c);
+                fb_px(fb, x + w - 1 - dx, y + dy, c);
+                fb_px(fb, x + dx, y + h - 1 - dy, c);
+                fb_px(fb, x + w - 1 - dx, y + h - 1 - dy, c);
+            }
+        }
     }
 }
 
-UI_CUSTOM_FN static void fb_draw_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c, int thick)
+UI_CUSTOM_COLD void fb_draw_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c, int thick)
 {
     if (w <= 0 || h <= 0 || thick <= 0) return;
-    int ko = rrect_bevel(r, w, h);
-    int iw = w - 2 * thick, ih = h - 2 * thick;
-    int ki = (ko > thick) ? (ko - thick) : 0;
-    for (int ry = 0; ry < h; ry++) {
-        int ox0 = x + row_inset(ry, h, ko);
-        int ox1 = x + w - 1 - row_inset(ry, h, ko);
-        if (ox0 > ox1) continue;
-        if (ry < thick || ry >= h - thick || iw <= 0 || ih <= 0) {
-            fb_fill_rect(fb, ox0, y + ry, ox1 - ox0 + 1, 1, c);
-        } else {
-            int iry = ry - thick;
-            int ix0 = x + thick + row_inset(iry, ih, ki);
-            int ix1 = x + thick + iw - 1 - row_inset(iry, ih, ki);
-            if (ix0 > ix1) {
-                fb_fill_rect(fb, ox0, y + ry, ox1 - ox0 + 1, 1, c);
-            } else {
-                if (ix0 > ox0) fb_fill_rect(fb, ox0, y + ry, ix0 - ox0, 1, c);
-                if (ox1 > ix1) fb_fill_rect(fb, ix1 + 1, y + ry, ox1 - ix1, 1, c);
-            }
+    for (int t = 0; t < thick; t++) {
+        int tx = x + t, ty = y + t, tw = w - 2 * t, th = h - 2 * t;
+        int tr = r - t;
+        if (tr < 0) tr = 0;
+        if (tw <= 0 || th <= 0) break;
+        int m = (tw < th ? tw : th) / 2;
+        if (tr > m) tr = m;
+        fb_hline(fb, tx + tr, ty, tw - 2 * tr, c);
+        fb_hline(fb, tx + tr, ty + th - 1, tw - 2 * tr, c);
+        fb_vline(fb, tx, ty + tr, th - 2 * tr, c);
+        fb_vline(fb, tx + tw - 1, ty + tr, th - 2 * tr, c);
+        if (tr > 0) {
+            fb_px(fb, tx + 1, ty + 1, c);
+            fb_px(fb, tx + tw - 2, ty + 1, c);
+            fb_px(fb, tx + 1, ty + th - 2, c);
+            fb_px(fb, tx + tw - 2, ty + th - 2, c);
         }
     }
 }
@@ -283,7 +337,7 @@ UI_CUSTOM_FN static const uint8_t *glyph5x7(char ch)
     return font5x7[0];
 }
 
-UI_CUSTOM_FN static void fb_draw_char(uint16_t *fb, int x, int y, char ch, uint16_t c, int scale)
+UI_CUSTOM_COLD static void fb_draw_char(uint16_t *fb, int x, int y, char ch, uint16_t c, int scale)
 {
     const uint8_t *g = glyph5x7(ch);
     for (int col = 0; col < 5; col++) {
@@ -300,7 +354,7 @@ UI_CUSTOM_FN static void fb_draw_char(uint16_t *fb, int x, int y, char ch, uint1
     }
 }
 
-UI_CUSTOM_FN static void fb_draw_text_max(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale, int max_px)
+UI_CUSTOM_COLD void fb_draw_text_max(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale, int max_px)
 {
     if (!s) return;
     int cx = x;
@@ -312,24 +366,24 @@ UI_CUSTOM_FN static void fb_draw_text_max(uint16_t *fb, int x, int y, const char
     }
 }
 
-UI_CUSTOM_FN static void fb_draw_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale)
+UI_CUSTOM_COLD void fb_draw_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale)
 {
     fb_draw_text_max(fb, x, y, s, c, scale, 0);
 }
 
-UI_CUSTOM_FN static int fb_measure_text(const char *s, int scale)
+UI_CUSTOM_COLD int fb_measure_text(const char *s, int scale)
 {
     int n = c_strlen(s);
     return n > 0 ? (n * 6 * scale - scale) : 0;
 }
 
-UI_CUSTOM_FN static void fb_draw_text_centered(uint16_t *fb, int cx, int y, const char *s, uint16_t c, int scale)
+UI_CUSTOM_COLD void fb_draw_text_centered(uint16_t *fb, int cx, int y, const char *s, uint16_t c, int scale)
 {
     int tw = fb_measure_text(s, scale);
     fb_draw_text(fb, cx - tw / 2, y, s, c, scale);
 }
 
-UI_CUSTOM_FN static void fb_draw_icon8(uint16_t *fb, int x, int y, const uint8_t rows[8], uint16_t c)
+UI_CUSTOM_COLD void fb_draw_icon8(uint16_t *fb, int x, int y, const uint8_t rows[8], uint16_t c)
 {
     for (int r = 0; r < 8; r++) {
         uint8_t bits = rows[r];
@@ -340,7 +394,7 @@ UI_CUSTOM_FN static void fb_draw_icon8(uint16_t *fb, int x, int y, const uint8_t
     }
 }
 
-UI_CUSTOM_FN static void fb_draw_icon14(uint16_t *fb, int x, int y, uint8_t icon_id, uint16_t c)
+UI_CUSTOM_COLD void fb_draw_icon14(uint16_t *fb, int x, int y, uint8_t icon_id, uint16_t c)
 {
     if (icon_id >= UI_CICON_COUNT) icon_id = UI_CICON_OD;
     const uint16_t *rows = icons14[icon_id];
@@ -353,17 +407,24 @@ UI_CUSTOM_FN static void fb_draw_icon14(uint16_t *fb, int x, int y, uint8_t icon
     }
 }
 
-/* Pure integer RGB565 dimming (~37.5 % = 1/4 + 1/8 luminance) with channel masks so shifted bits
- * never bleed across R5/G6/B5 boundaries. */
-UI_CUSTOM_FN static void fb_dim_screen(uint16_t *fb)
+/* Pure integer RGB565 dimming adapted for both Dark and Light themes */
+UI_CUSTOM_FN static void fb_dim_screen(uint16_t *fb, bool is_light)
 {
+    const uint16_t slate = UI_RGB565(0x1E, 0x29, 0x3B);
+    const uint32_t s = ((uint32_t)slate | ((uint32_t)slate << 16)) & 0x07E0F81Fu;
     for (int i = 0; i < UI_CUSTOM_W * UI_CUSTOM_H; i++) {
         uint16_t c = fb[i];
-        fb[i] = (uint16_t)(((c >> 2) & 0x39E7u) + ((c >> 3) & 0x18E3u));
+        if (is_light) {
+            uint32_t d = ((uint32_t)c | ((uint32_t)c << 16)) & 0x07E0F81Fu;
+            uint32_t r = ((d * 17u + s * 15u) >> 5) & 0x07E0F81Fu;
+            fb[i] = (uint16_t)(r | (r >> 16));
+        } else {
+            fb[i] = (uint16_t)(((c >> 2) & 0x39E7u) + ((c >> 3) & 0x18E3u));
+        }
     }
 }
 
-UI_CUSTOM_FN static uint16_t dsp_load_color(uint8_t load, const ui_custom_theme_t *t)
+UI_CUSTOM_FN uint16_t dsp_load_color(uint8_t load, const ui_custom_theme_t *t)
 {
     if (load >= 90u) return t->red;
     if (load >= 75u) return t->amber;
@@ -408,7 +469,7 @@ UI_CUSTOM_COLD void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         int pw = fb_measure_text(buf, 1) + 12;
         if (pw < 54) pw = 54;
         fb_fill_rrect(fb, 6, 4, pw, 15, 3, t->accent);
-        fb_draw_text_centered(fb, 6 + pw / 2, 8, buf, t->bg, 1);
+        fb_draw_text_centered(fb, 6 + pw / 2, 8, buf, t->is_light ? UI_RGB565(0xFF, 0xFF, 0xFF) : t->bg, 1);
 
         o = c_put_u(buf, st->bpm ? st->bpm : 120u);
         c_put(o, " BPM");
@@ -904,7 +965,7 @@ UI_CUSTOM_COLD void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_sta
     static const char *const UI_CUSTOM_RO items[6] = {
         "SAVE PRESET", "TUNER", "LOOPER", "DRUM MACHINE", "MIXER & OUT", "CHAIN MODE"
     };
-    fb_dim_screen(fb);
+    fb_dim_screen(fb, t->is_light);
 
     const int mx = 54, my = 34, mw = 212, mh = 172;
     fb_fill_rrect(fb, mx, my, mw, mh, 6, t->surface);
@@ -995,23 +1056,20 @@ UI_CUSTOM_COLD void ui_draw_hold_overlay(uint16_t *fb, const ui_custom_home_stat
  * real ST7789V panel, Unicorn's panel verifier and desktop ui_preview all stay synchronised. */
 UI_CUSTOM_FN static uint32_t hash_band(const uint16_t *p)
 {
+    const uint32_t *w = (const uint32_t *)p;
     uint32_t h = 2166136261u;
-    for (int i = 0; i < LCD_BAND * UI_CUSTOM_W; i++) {
-        uint16_t v = p[i];
-        h = (h ^ (uint8_t)(v & 0xFFu)) * 16777619u;
-        h = (h ^ (uint8_t)(v >> 8)) * 16777619u;
-    }
+    for (int i = 0; i < (LCD_BAND * UI_CUSTOM_W) / 2; i++)
+        h = (h ^ w[i]) * 16777619u;
     return h ? h : 1u;
 }
 
-UI_CUSTOM_COLD void ui_custom_present(const ui_custom_home_state_t *st, bool force_full)
+UI_CUSTOM_COLD uint16_t *ui_custom_framebuffer(void)
 {
-    const ui_custom_theme_t *t = ui_custom_get_theme(st->theme_idx);
-    if (st->chain_view)
-        ui_render_chain_view(custom_fb, st, t);
-    else
-        ui_render_performance_home(custom_fb, st, t);
+    return custom_fb;
+}
 
+UI_CUSTOM_COLD void ui_custom_flush(bool force_full)
+{
     const int nbands = UI_CUSTOM_H / LCD_BAND;
     for (int b = 0; b < nbands; b++) {
         const uint16_t *src = custom_fb + b * LCD_BAND * UI_CUSTOM_W;
@@ -1023,4 +1081,14 @@ UI_CUSTOM_COLD void ui_custom_present(const ui_custom_home_state_t *st, bool for
                 lcd_put(src[i]);
         }
     }
+}
+
+UI_CUSTOM_COLD void ui_custom_present(const ui_custom_home_state_t *st, bool force_full)
+{
+    const ui_custom_theme_t *t = ui_custom_get_theme(st->theme_idx);
+    if (st->chain_view)
+        ui_render_chain_view(custom_fb, st, t);
+    else
+        ui_render_performance_home(custom_fb, st, t);
+    ui_custom_flush(force_full);
 }

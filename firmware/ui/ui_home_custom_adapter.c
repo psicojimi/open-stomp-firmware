@@ -28,6 +28,19 @@ static const block_cat_t UI_CUSTOM_RO block_cats[10] = {
     {"SPL", "SPLIT",     UI_RGB565(0x22, 0xD3, 0xEE), UI_RGB565(0x08, 0x2A, 0x33), UI_CICON_SPL}
 };
 
+static const block_cat_t UI_CUSTOM_RO block_cats_light[10] = {
+    {"GAT", "GATE",      UI_RGB565(0x15, 0x80, 0x3D), UI_RGB565(0xDC, 0xFC, 0xE7), UI_CICON_GAT},
+    {"OD",  "OVERDRIVE", UI_RGB565(0xC2, 0x41, 0x0C), UI_RGB565(0xFF, 0xED, 0xD5), UI_CICON_OD},
+    {"NAM", "NAM",       UI_RGB565(0x0E, 0x74, 0x90), UI_RGB565(0xCF, 0xFA, 0xFE), UI_CICON_NAM},
+    {"CAB", "IR CAB",    UI_RGB565(0x0F, 0x76, 0x6E), UI_RGB565(0xCC, 0xFB, 0xF1), UI_CICON_CAB},
+    {"EQ",  "PARAM EQ",  UI_RGB565(0x1D, 0x4E, 0xD8), UI_RGB565(0xDB, 0xEA, 0xFE), UI_CICON_EQ},
+    {"MOD", "MOD",       UI_RGB565(0x7E, 0x22, 0xCE), UI_RGB565(0xF3, 0xE8, 0xFF), UI_CICON_MOD},
+    {"DLY", "DELAY",     UI_RGB565(0x03, 0x69, 0xA1), UI_RGB565(0xE0, 0xF2, 0xFE), UI_CICON_DLY},
+    {"RVB", "REVERB",    UI_RGB565(0xBE, 0x18, 0x5D), UI_RGB565(0xFC, 0xE7, 0xF3), UI_CICON_RVB},
+    {"WAH", "WAH",       UI_RGB565(0xD9, 0x77, 0x06), UI_RGB565(0xFE, 0xF3, 0xC7), UI_CICON_WAH},
+    {"SPL", "SPLIT",     UI_RGB565(0x0E, 0x74, 0x90), UI_RGB565(0xCF, 0xFA, 0xFE), UI_CICON_SPL}
+};
+
 /* Persistent adapter state in OCRAM (zeroed at boot, zero DTCM cost) */
 static struct {
     bool seeded;
@@ -49,6 +62,7 @@ static struct {
 
     bool manual_menu_open;
     uint8_t manual_menu_idx;
+    uint8_t forced_theme_plus1;
 } adp UI_CUSTOM_OCRAM;
 
 /* ---- Tiny freestanding string & math helpers --------------------------------------------------- */
@@ -371,7 +385,11 @@ UI_CUSTOM_FN static void make_short_name(const char *nm, char *out, int cap)
 }
 UI_CUSTOM_FN static uint8_t map_theme(const struct ui_theme *t)
 {
+    if (adp.forced_theme_plus1 > 0u)
+        return (uint8_t)((adp.forced_theme_plus1 - 1u) % UI_CTHEME_COUNT);
     if (!t || !t->name) return UI_CTHEME_OBSIDIAN_CYAN;
+    if (a_starts(t->name, "Daylight") || a_starts(t->name, "Light"))
+        return UI_CTHEME_DAYLIGHT_PURE;
     if (a_starts(t->name, "Amber") || a_starts(t->name, "Ember"))
         return UI_CTHEME_STUDIO_AMBER;
     if (a_starts(t->name, "Graphite"))
@@ -386,7 +404,7 @@ UI_CUSTOM_FN static int block_cat_of(const ui_fw_view_t *fw, int b)
 {
     const struct ui_block *blk = &fw->blocks[b];
     if (blk->icon == UI_IC_WAH) return 8;
-    if (blk->icon == UI_IC_SPLIT || (fw->chain && fw->chain->split == b)) return 9;
+    if (blk->icon == UI_IC_SPLIT || (fw->chain && fw->chain->free && fw->chain->split == b)) return 9;
     int kind = blk->kind ? (int)blk->kind - 1 : b;
     if (kind >= 0 && kind < 8) return kind;
     return 1;
@@ -473,8 +491,9 @@ UI_CUSTOM_FN static void extract_amp_cab_subtitle(const ui_fw_view_t *fw, char *
 UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t lane, bool is_post,
                            ui_custom_block_t *dst)
 {
+    const ui_custom_theme_t *th = ui_custom_get_theme(map_theme(fw->theme));
     int cat = block_cat_of(fw, b);
-    const block_cat_t *bc = &block_cats[cat];
+    const block_cat_t *bc = th->is_light ? &block_cats_light[cat] : &block_cats[cat];
     const struct ui_block *ub = &fw->blocks[b];
 
     /* Copy suffix ("Delay 2" -> "DL2", "OD/FX 2" -> "OD2") so copies stay distinct in 3 chars */
@@ -494,8 +513,8 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
     }
 
     a_put_up_n(dst->name, (int)sizeof(dst->name), ub->name ? ub->name : bc->title);
-    dst->color   = bc->color;
-    dst->bg      = bc->bg;
+    dst->color   = th->is_mono ? th->text : bc->color;
+    dst->bg      = th->is_mono ? th->surface2 : bc->bg;
     dst->icon    = bc->icon;
     dst->lane    = lane;
     dst->active  = fw_block_on(fw, b);
@@ -960,9 +979,9 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         a_put_up_n(out->popup_text, (int)sizeof(out->popup_text), adp.toast_text);
         out->popup_level = adp.toast_level;
     } else if (fw->msg_ticks > 0 && fw->msg && fw->msg[0]) {
-        ui_custom_adapter_notify_msg(fw->msg, "");
-        a_put_up_n(out->popup_text, (int)sizeof(out->popup_text), adp.toast_text);
-        out->popup_level = adp.toast_level;
+        a_put_up_n(out->popup_text, (int)sizeof(out->popup_text), fw->msg);
+        out->popup_level = a_contains(out->popup_text, "OVERLOAD") || a_contains(out->popup_text, "BATTERY LOW")
+                         ? UI_CTOAST_RED : UI_CTOAST_ACCENT;
     }
 
     /* Hold Progress Overlay (400 ms) */
@@ -988,4 +1007,27 @@ UI_CUSTOM_COLD void ui_custom_adapter_render(const ui_fw_view_t *fw, bool force_
         return;
     adp.last_frame_hash = h;
     ui_custom_present(&st, force_full);
+}
+
+UI_CUSTOM_COLD uint8_t ui_custom_theme_of(const struct ui_theme *t)
+{
+    return map_theme(t);
+}
+
+UI_CUSTOM_COLD void ui_custom_block_look(const ui_fw_view_t *fw, int b, uint16_t *color, uint16_t *bg, uint8_t *icon)
+{
+    const ui_custom_theme_t *th = ui_custom_get_theme(map_theme(fw ? fw->theme : 0));
+    int cat = 1;
+    if (fw && fw->blocks && b >= 0 && b < fw->ni)
+        cat = block_cat_of(fw, b);
+    const block_cat_t *bc = th->is_light ? &block_cats_light[cat] : &block_cats[cat];
+    if (color) *color = th->is_mono ? th->text : bc->color;
+    if (bg)    *bg = th->is_mono ? th->surface2 : bc->bg;
+    if (icon)  *icon = bc->icon;
+}
+
+UI_CUSTOM_COLD void ui_custom_force_theme(int idx)
+{
+    adp.forced_theme_plus1 = (idx >= 0 && idx < UI_CTHEME_COUNT) ? (uint8_t)(idx + 1) : 0u;
+    adp.last_frame_hash = 0u;
 }
