@@ -2723,7 +2723,11 @@ static void pg_open(const struct ui_group *g, int which)   /* the Preset page (1
 static void pp_open(void) { pg_open(PG, 1); }
 static void menu_open(void) { pg_open(MG, 2); }
 static void settings_open(void) { mode = MODE_SETTINGS; page = -1; editing = 0; sgrp = -1; ssel = 0; stop = 0; sedit = 0; sdep = 0; need_full = 1; }
+#ifdef OPENSTOMP_CUSTOM_HOME
+static void settings_close(void) { if (ppage) { on_preset = (ppage == 2) ? pg_ret : (ph() ? 5 : 4); pp_end(); } mode = 0; page = -1; editing = 0; sedit = 0; sgrp = -1; sdep = 0; need_full = 1; }
+#else
 static void settings_close(void) { if (ppage) { on_preset = ppage == 2 ? pg_ret : 4; pp_end(); } mode = 0; page = -1; editing = 0; sedit = 0; sgrp = -1; sdep = 0; need_full = 1; }
+#endif
 UI_COLD static void settings_up(void)                      /* HOME: the group above (its row), or the home (its card) */
 {
     if (ppage && sdep == 0) { settings_close(); return; }   /* (build 122: a page the Preset page opened: back to it) */
@@ -2898,8 +2902,10 @@ UI_COLD static void ph_input(int turn, int press, int back)
         int st[7], n = 0, k = 0;
         if (MICON()) st[n++] = 5;                      /* (as on the screen, up from the name: the scenes, the gear,
                                                           Save, Settings, the menu; down: the chain) */
+#ifndef OPENSTOMP_CUSTOM_HOME
         if (HBTNS()) { st[n++] = 7; st[n++] = 8; }
         if (PG) st[n++] = 4;
+#endif
         if (PF.scene) st[n++] = 2;
         st[n++] = 1;
         st[n++] = 6;
@@ -2995,13 +3001,17 @@ static void edit_input(int turn, int press)
 static int page_input(int turn, int press)
 {
     if (turn) {
+#ifndef OPENSTOMP_CUSTOM_HOME
         dl_update();
         if (dl_on()) sel = dl_step(sel, turn);             /* build 154: the dials, then the rows (or the rows first) */
         else {
+#endif
             sel += turn;
             if (sel < LO()) sel = LO();
             if (sel >= rows(page)) sel = rows(page) - 1;
+#ifndef OPENSTOMP_CUSTOM_HOME
         }
+#endif
         int pi = row_param(page, sel), li = dl_li(pi);
         if (li >= 0 && (li < rtop || li >= rtop + vis_rows())) need_full = 1;   /* scrolls */
     }
@@ -3333,6 +3343,23 @@ void ui_sys_button(void)
     else { message("Settings: not available", ""); return; }
     draw_all();
 }
+void ui_preset_page_button(void)
+{
+    if (suspended || !PG || mode == MODE_NAME) return;
+    if (mode == MODE_PICK) pick_close();
+    pp_open();
+    draw_all();
+}
+void ui_home_view_sync(int chain)
+{
+    if (suspended) return;
+    if (ppage) pp_end();
+    mode = 0; page = -1; editing = 0; sedit = 0; sgrp = -1; sdep = 0; sv = 0;
+    on_preset = 0;
+    cv = chain ? 1 : 0;
+    need_full = 1;
+    draw_all();
+}
 void ui_set_settings(const struct ui_group *g, int n)
 {
     if (ppage) { Gsv = g; NGsv = n; return; }               /* (the Preset page shows: after it) */
@@ -3406,7 +3433,7 @@ UI_COLD int custom_home_draw(int full)
     }
     ui_fw_view_t fw = {B, NB, NI, &CH, POS, P, &PF, &T, &pw, &LPU, &DRU,
                        page, mode, sel, on_preset, cv, sv, ph_pend,
-                       dsp_pct, ppage, ssel, msg, msg_ticks, ui_ticks};
+                       dsp_pct, ppage, ssel, msg, msg_ticks, ui_ticks, (uint8_t)(PG != 0)};
     ui_custom_adapter_render(&fw, full != 0);
     return 1;
 }

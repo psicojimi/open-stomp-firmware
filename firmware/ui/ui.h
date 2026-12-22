@@ -297,6 +297,8 @@ void ui_home_button(void);       /* v56: straight to Home (Settings > Buttons > 
 int ui_settings_group(int set);  /* v56: the Settings group open (-1: the list, or not in Settings); set >= 0: open that one */
 void ui_sys_button(void);        /* SYS: the Name page's delete; otherwise opens / closes Settings */
 void ui_save_button(void);
+void ui_preset_page_button(void);
+void ui_home_view_sync(int chain);
 /* Footswitch (dir -1 left, +1 right): 1 if the UI used it (Name page cursor), else 0. */
 int ui_footswitch(int dir);
 /* A short message in the hint line (a then b), e.g. the preset a footswitch just loaded. */

@@ -60,7 +60,7 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     int b = page;
     ui_fw_view_t fw = {B, NB, NI, &CH, POS, P, &PF, &T, &pw, &LPU, &DRU,
                        page, mode, sel, on_preset, cv, sv, ph_pend,
-                       dsp_pct, ppage, ssel, msg, msg_ticks, ui_ticks};
+                       dsp_pct, ppage, ssel, msg, msg_ticks, ui_ticks, (uint8_t)(PG != 0)};
     uint8_t icon = 0;
     ui_custom_block_look(&fw, b, &s->cat_fg, &s->cat_bg, &icon);
     s->has_on = has_on(b) != 0;
@@ -69,6 +69,8 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     int np = NP(b);
     const struct ui_param *prm = PRM(b);
     int sp = row_param(b, sel);
+    s->on_sel = (s->has_on && sp < 0 && !s->back_sel);
+    s->rm_sel = (has_rm(b) && sp == np);
 
     /* 1) Parametric EQ / Response Curve screen */
     if (has_curve(b)) {
@@ -121,10 +123,10 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
             int base = sp >= 0 ? (sp / 3) * 3 : 0;
             eq_pis[0] = base; eq_pis[1] = base + 1; eq_pis[2] = base + 2;
         }
-        s->eq_param_sel = 1u;
+        s->eq_param_sel = 0xFFu;
         for (int k = 0; k < 3; k++) {
             int pi = eq_pis[k];
-            if (sp == pi) s->eq_param_sel = (uint8_t)k;
+            if (sp >= 0 && sp < np && sp == pi) s->eq_param_sel = (uint8_t)k;
             if (pi >= 0 && pi < np) {
                 cs_fmt_param_val(s->eq_vals[k], (int)sizeof(s->eq_vals[k]), &prm[pi], *prm[pi].v);
                 s->eq_pcts[k] = cs_pct(&prm[pi], *prm[pi].v);
@@ -143,6 +145,8 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     /* 2) Looper & Drums screen */
     if (B[b].panel == UI_PANEL_LOOPER || B[b].panel == UI_PANEL_DRUMS) {
         s->kind = UI_SCR_LOOPER_DRUM;
+        s->is_drums_page = (B[b].panel == UI_PANEL_DRUMS);
+        s->ld_editing = (editing != 0);
         s->lp_state = LPU.state;
         s->lp_post = true;
         s->lp_cur_tenths = LPU.tenths;
@@ -161,10 +165,32 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
         for (int i = 0; i < np; i++) {
             if (prm[i].name && prm[i].name[0] == 'L' && prm[i].name[1] == 'e')
                 s->lp_lvl_pct = cs_pct(&prm[i], *prm[i].v);
+            else if (prm[i].name && prm[i].name[0] == 'P' && prm[i].name[1] == 'o' && prm[i].v)
+                s->lp_post = (*prm[i].v > 0.5f);
             else if (prm[i].name && prm[i].name[0] == 'P' && prm[i].name[1] == 'a')
                 cs_fmt_param_val(s->dr_pat_name, (int)sizeof(s->dr_pat_name), &prm[i], *prm[i].v);
             else if (prm[i].name && prm[i].name[0] == 'V' && prm[i].name[1] == 'o')
                 s->dr_vol_pct = cs_pct(&prm[i], *prm[i].v);
+        }
+        if (s->is_drums_page) {
+            if (s->on_sel) s->ld_focus = 5u;
+            else if (sp == 0) s->ld_focus = 6u;
+            else if (sp == 1) s->ld_focus = 7u;
+            else if (sp == 2) s->ld_focus = 8u;
+            else if (sp >= 3 && sp < np) {
+                s->ld_focus = 9u;
+                cs_copy_up(s->ld_extra_lbl, (int)sizeof(s->ld_extra_lbl), prm[sp].name);
+                cs_fmt_param_val(s->ld_extra_val, (int)sizeof(s->ld_extra_val), &prm[sp], *prm[sp].v);
+            }
+        } else {
+            if (s->on_sel) s->ld_focus = 1u;
+            else if (sp == 0) s->ld_focus = 2u;
+            else if (sp == 1) s->ld_focus = 3u;
+            else if (sp >= 2 && sp < np) {
+                s->ld_focus = 4u;
+                cs_copy_up(s->ld_extra_lbl, (int)sizeof(s->ld_extra_lbl), prm[sp].name);
+                cs_fmt_param_val(s->ld_extra_val, (int)sizeof(s->ld_extra_val), &prm[sp], *prm[sp].v);
+            }
         }
         return;
     }
@@ -208,14 +234,16 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     cs_copy_up(s->top_pill, (int)sizeof(s->top_pill),
                B[b].abbr && B[b].abbr[0] ? B[b].abbr : B[b].name);
 
+    cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), B[b].name);
+
     int start_pi = 0;
     if (np > 0 && prm[0].fmt == UI_LIST) {
-        char m[24];
-        cs_fmt_param_val(m, (int)sizeof(m), &prm[0], *prm[0].v);
-        cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), m);
-        if (np > 1) start_pi = 1;
-    } else {
-        cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), B[b].name);
+        s->has_model_row = true;
+        cs_copy_up(s->model_lbl, (int)sizeof(s->model_lbl),
+                   (prm[0].name && prm[0].name[0]) ? prm[0].name : "TYPE");
+        cs_fmt_param_val(s->model_val, (int)sizeof(s->model_val), &prm[0], *prm[0].v);
+        start_pi = 1;
+        s->sub_sel = (sp == 0);
     }
 
     s->is_cab_mode = (icon == UI_CICON_CAB);
@@ -229,7 +257,8 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     }
 
     int per_page = s->is_cab_mode ? 4 : 6;
-    int avail = np - start_pi;
+    int rm_extra = has_rm(b) ? 1 : 0;
+    int avail = np - start_pi + rm_extra;
     if (avail < 0) avail = 0;
     int rel_sp = sp - start_pi;
     int pg = (rel_sp >= 0) ? (rel_sp / per_page) : 0;
@@ -237,25 +266,24 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     s->param_page = (uint8_t)pg;
     s->param_pages = (uint8_t)((avail + per_page - 1) / per_page);
 
-    for (int k = 0; k < per_page && first + k < np; k++) {
+    for (int k = 0; k < per_page && first + k < np + rm_extra; k++) {
         int pi = first + k;
         ui_scr_param_t *dst = &s->params[k];
-        cs_copy_up(dst->label, (int)sizeof(dst->label), prm[pi].name);
-        cs_fmt_param_val(dst->value, (int)sizeof(dst->value), &prm[pi], *prm[pi].v);
-        dst->pct = cs_pct(&prm[pi], *prm[pi].v);
-        dst->selected = (sp == pi);
-        dst->editing = (sp == pi && editing != 0);
-        dst->readonly = (prm[pi].readonly & UI_RO) != 0;
+        if (pi < np) {
+            cs_copy_up(dst->label, (int)sizeof(dst->label), prm[pi].name);
+            cs_fmt_param_val(dst->value, (int)sizeof(dst->value), &prm[pi], *prm[pi].v);
+            dst->pct = cs_pct(&prm[pi], *prm[pi].v);
+            dst->selected = (sp == pi);
+            dst->editing = (sp == pi && editing != 0);
+            dst->readonly = (prm[pi].readonly & UI_RO) != 0;
+        } else {
+            cs_copy_up(dst->label, (int)sizeof(dst->label), "CHAIN");
+            cs_copy_up(dst->value, (int)sizeof(dst->value), "REMOVE");
+            dst->selected = (sp == np);
+            dst->is_remove = true;
+        }
         dst->valid = true;
         s->nparams++;
-    }
-    if (s->nparams == 0 && has_rm(b)) {
-        ui_scr_param_t *dst = &s->params[0];
-        cs_copy_up(dst->label, (int)sizeof(dst->label), "CHAIN");
-        cs_copy_up(dst->value, (int)sizeof(dst->value), "REMOVE");
-        dst->selected = (sp == np);
-        dst->valid = true;
-        s->nparams = 1;
     }
 }
 
@@ -270,7 +298,15 @@ UI_COLD static void cs_fill_settings(ui_scr_t *s)
     s->ntabs = 4;
     for (int i = 0; i < 4; i++)
         cs_copy_up(s->tabs[i], (int)sizeof(s->tabs[i]), def_tabs[i]);
-    s->active_tab = ppage ? 0u : 1u;
+    if (ppage)
+        s->active_tab = 0u;
+    else if (sgrp >= 0 && s->top_sub[0] == 'B' && s->top_sub[1] == 'U' && s->top_sub[2] == 'T')
+        s->active_tab = 2u;
+    else if (sgrp >= 0 && s->top_sub[0] == 'M' && s->top_sub[1] == 'I' &&
+             s->top_sub[2] == 'D' && s->top_sub[3] == 'I')
+        s->active_tab = 3u;
+    else
+        s->active_tab = 1u;
 
     int use_cards = (sgrp < 0 && ncards() > 0);
     int total = (sgrp < 0) ? (use_cards ? ncards() : NG) : s_rows();

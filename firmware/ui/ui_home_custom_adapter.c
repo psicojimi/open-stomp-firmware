@@ -63,6 +63,8 @@ static struct {
     bool manual_menu_open;
     uint8_t manual_menu_idx;
     uint8_t forced_theme_plus1;
+    bool last_is_tiny;
+    int8_t last_bat_pct;
 } adp UI_CUSTOM_OCRAM;
 
 /* ---- Tiny freestanding string & math helpers --------------------------------------------------- */
@@ -320,7 +322,7 @@ UI_CUSTOM_FN static void short_param_label(char *out, const char *name)
     a_put_up_n(out, 5, name);
 }
 
-/* Split a preset name into up to two 11-char uppercase lines for 3x Hero typography */
+/* Split a preset name into up to two uppercase lines for expanded Hero typography */
 UI_CUSTOM_FN static void split_hero_name(const char *nm, char *l1, char *l2)
 {
     l1[0] = l2[0] = '\0';
@@ -331,33 +333,33 @@ UI_CUSTOM_FN static void split_hero_name(const char *nm, char *l1, char *l2)
     while (*nm == ' ') nm++;
     int len = 0;
     while (nm[len]) len++;
-    if (len <= 11) {
+    if (len <= 12) {
         int split_sp = -1;
         for (int i = 2; i < len - 2; i++) {
             if (nm[i] == ' ') { split_sp = i; break; }
         }
-        if (split_sp > 0 && len >= 8) {
+        if (split_sp > 0 && len >= 9) {
             a_put_up_n(l1, split_sp + 1, nm);
             const char *rest = nm + split_sp + 1;
             while (*rest == ' ') rest++;
-            a_put_up_n(l2, 12, rest);
+            a_put_up_n(l2, 16, rest);
         } else {
-            a_put_up_n(l1, 12, nm);
+            a_put_up_n(l1, 16, nm);
         }
         return;
     }
     int cut = -1;
-    for (int i = 0; i <= 11 && nm[i]; i++) {
+    for (int i = 0; i <= 14 && nm[i]; i++) {
         if (nm[i] == ' ') cut = i;
     }
     if (cut > 0) {
         a_put_up_n(l1, cut + 1, nm);
         const char *rest = nm + cut + 1;
         while (*rest == ' ') rest++;
-        a_put_up_n(l2, 12, rest);
+        a_put_up_n(l2, 16, rest);
     } else {
-        a_put_up_n(l1, 12, nm);
-        a_put_up_n(l2, 12, nm + 11);
+        a_put_up_n(l1, 13, nm);
+        a_put_up_n(l2, 16, nm + 12);
     }
 }
 
@@ -390,12 +392,18 @@ UI_CUSTOM_FN static uint8_t map_theme(const struct ui_theme *t)
     if (!t || !t->name) return UI_CTHEME_OBSIDIAN_CYAN;
     if (a_starts(t->name, "Daylight") || a_starts(t->name, "Light"))
         return UI_CTHEME_DAYLIGHT_PURE;
-    if (a_starts(t->name, "Amber") || a_starts(t->name, "Ember"))
+    if (a_starts(t->name, "Amber"))
         return UI_CTHEME_STUDIO_AMBER;
+    if (a_starts(t->name, "Ember"))
+        return UI_CTHEME_VINTAGE_TUBE;
     if (a_starts(t->name, "Graphite"))
         return UI_CTHEME_OLED_MONO;
-    if (a_starts(t->name, "Forest") || a_starts(t->name, "Violet"))
+    if (a_starts(t->name, "Forest"))
         return UI_CTHEME_EMERALD_STAGE;
+    if (a_starts(t->name, "Violet"))
+        return UI_CTHEME_MIDNIGHT_VIOLET;
+    if (a_starts(t->name, "Slate") || a_starts(t->name, "Ocean"))
+        return UI_CTHEME_NORDIC_SLATE;
     return UI_CTHEME_OBSIDIAN_CYAN;
 }
 
@@ -442,50 +450,6 @@ UI_CUSTOM_FN static const char *strip_slot_num(const char *s)
     while (s[i] >= '0' && s[i] <= '9') i++;
     if (i > 0 && s[i] == ' ') return s + i + 1;
     return s;
-}
-
-UI_CUSTOM_FN static void extract_amp_cab_subtitle(const ui_fw_view_t *fw, char *out, int cap)
-{
-    char nam[20] = "OFF";
-    char ir[20]  = "OFF";
-
-    if (fw->ni > 2 && fw_in_chain(fw, 2) && fw_block_on(fw, 2)) {
-        uint8_t n = 0;
-        const struct ui_param *p = fw_params(fw, 2, &n);
-        if (p && n > 0 && p[0].fmt == UI_LIST && p[0].label && p[0].v) {
-            ui_label_p = &p[0];
-            a_put_up_n(nam, (int)sizeof(nam), strip_slot_num(p[0].label(a_round(*p[0].v))));
-        } else {
-            a_put(nam, "ACTIVE");
-        }
-    }
-    if (fw->ni > 3 && fw_in_chain(fw, 3) && fw_block_on(fw, 3)) {
-        uint8_t n = 0;
-        const struct ui_param *p = fw_params(fw, 3, &n);
-        if (p && n > 0 && p[0].fmt == UI_LIST && p[0].label && p[0].v) {
-            ui_label_p = &p[0];
-            a_put_up_n(ir, (int)sizeof(ir), strip_slot_num(p[0].label(a_round(*p[0].v))));
-        } else {
-            a_put(ir, "ACTIVE");
-        }
-    }
-
-    /* Clamp each half so "NAM: ... | IR: ..." always fits cleanly in 35 chars */
-    nam[12] = '\0';
-    ir[11]  = '\0';
-    char buf[48];
-    int k = 0;
-    const char *parts[4] = {"NAM: ", nam, " | IR: ", ir};
-    for (int p = 0; p < 4; p++) {
-        for (int i = 0; parts[p][i] && k < (int)sizeof(buf) - 1; i++)
-            buf[k++] = parts[p][i];
-    }
-    buf[k] = '\0';
-    for (int i = 0; i < cap - 1 && buf[i]; i++) {
-        out[i] = buf[i];
-        out[i + 1] = '\0';
-    }
-    if (cap > 0 && !buf[0]) out[0] = '\0';
 }
 
 UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t lane, bool is_post,
@@ -747,7 +711,7 @@ UI_CUSTOM_COLD void ui_custom_set_hold_overlay(uint8_t pct, const char *label)
 UI_CUSTOM_COLD void ui_custom_set_floating_menu(bool open, uint8_t idx)
 {
     adp.manual_menu_open = open;
-    adp.manual_menu_idx = idx > 5u ? 5u : idx;
+    adp.manual_menu_idx = (idx >= UI_CUSTOM_MENU_ITEMS) ? (UI_CUSTOM_MENU_ITEMS - 1u) : idx;
 }
 
 UI_CUSTOM_COLD bool ui_custom_handles_view(int page, int mode, int ppage)
@@ -768,18 +732,20 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
 
     bool is_perf_home = fw->prefs && fw->prefs->perf && !fw->cv && !fw->sv &&
                         fw->page < 0 && fw->mode != MODE_MOVE_ID;
-    out->chain_view = !is_perf_home;
+    out->chain_view    = !is_perf_home;
+    out->is_perf_mode  = (fw->prefs && fw->prefs->perf != 0);
 
     int cur = (fw->ph_pend >= 0) ? fw->ph_pend : (fw->presets ? fw->presets->current() : -1);
     const char *pnm = (cur >= 0 && fw->presets) ? fw->presets->name(cur) : 0;
-    out->preset_num = (cur >= 0 && cur < 250) ? (uint8_t)(cur + 1) : 0u;
-    out->preset_total = (fw->presets && fw->presets->count > 0) ? (uint8_t)fw->presets->count : 100u;
-    out->preset_edited = (fw->ph_pend < 0 && cur >= 0 && fw->presets && fw->presets->edited &&
-                          fw->presets->edited() != 0);
+    out->preset_num     = (cur >= 0 && cur < 250) ? (uint8_t)(cur + 1) : 0u;
+    out->preset_total   = (fw->presets && fw->presets->count > 0) ? (uint8_t)fw->presets->count : 100u;
+    out->preset_edited  = (fw->ph_pend < 0 && cur >= 0 && fw->presets && fw->presets->edited &&
+                           fw->presets->edited() != 0);
+    out->preset_pending = (fw->ph_pend >= 0);
 
     split_hero_name(pnm, out->name_line1, out->name_line2);
     make_short_name(pnm, out->short_name, (int)sizeof(out->short_name));
-    extract_amp_cab_subtitle(fw, out->subtitle, (int)sizeof(out->subtitle));
+    out->subtitle[0] = '\0';
 
     uint16_t bpm = (fw->prefs && fw->prefs->bpm) ? fw->prefs->bpm
                  : (fw->drums && fw->drums->bpm) ? fw->drums->bpm : 120u;
@@ -795,7 +761,15 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         out->battery_pct = -1;
     }
 
-    out->is_tiny_stomp = (fw->prefs && (fw->prefs->knob_only & UI_KO_ON) != 0);
+    uint8_t ko = fw->prefs ? fw->prefs->knob_only : 0u;
+    out->is_tiny_stomp   = (ko & UI_KO_ON) != 0;
+    out->has_menu_icon   = (ko & UI_KO_ICON) != 0;
+    out->has_tiny_btns   = (ko & UI_KO_BTNS) != 0;
+    out->has_preset_page = (fw->has_preset_page != 0);
+    out->show_scenes     = (fw->prefs && fw->prefs->scene != 0);
+    adp.last_is_tiny     = out->is_tiny_stomp;
+    adp.last_bat_pct     = out->battery_pct;
+
     out->active_scene  = (fw->prefs && fw->prefs->scene >= 1u && fw->prefs->scene <= 4u)
                        ? (uint8_t)(fw->prefs->scene - 1u) : 0u;
     out->perf_focus    = (!out->chain_view && fw->on_preset >= 0) ? (uint8_t)fw->on_preset : 0u;
@@ -811,15 +785,18 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
     out->free_chain   = free_ch;
     out->has_split    = (split_b >= 0);
     out->split_active = (split_b >= 0) ? fw_block_on(fw, split_b) : false;
+    out->split_view   = (fw->sv != 0 && split_b >= 0);
 
     int order[UI_MAXB];
     int n_ord = 0;
+    int n_all = (split_b >= 0) ? 1 : 0;
     for (int b = 0; b < fw->ni && n_ord < UI_MAXB; b++) {
         if (!fw_in_chain(fw, b)) continue;
         if (b == split_b) continue;
         /* In fixed mode without free_ch, limit to the 8 primary module blocks */
         if (!free_ch && b >= 8) continue;
         order[n_ord++] = b;
+        n_all++;
     }
     /* Insertion sort by firmware chain position POS[b] */
     for (int i = 1; i < n_ord; i++) {
@@ -838,6 +815,8 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
     int sel_mapped = -1;
     uint32_t on_mask = 0;
     int cnt = 0;
+    int n_main = (split_b >= 0) ? 1 : 0;
+    int n_row_a = 0, n_row_b = 0;
     for (int i = 0; i < n_ord && cnt < UI_CUSTOM_MAX_BLOCKS; i++) {
         int b = order[i];
         uint8_t lane = 0;
@@ -845,19 +824,75 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
             int r = a_round(fw->chain->row[b]);
             if (r == 1 || r == 2) lane = (uint8_t)r;
         }
+        if (lane == 0u) n_main++;
+        else if (lane == 1u) n_row_a++;
+        else if (lane == 2u) n_row_b++;
+
         bool is_post = (split_b >= 0 && lane == 0u && fw_pos_val(fw, b) > split_pos);
         populate_block(fw, b, lane, is_post, &out->blocks[cnt]);
         if (out->blocks[cnt].active) on_mask |= (1u << cnt);
         if (!fw->on_preset && fw->sel == b) sel_mapped = cnt;
         cnt++;
     }
-    /* When Split itself is selected on Chain View, highlight the first block in Row A (or 0) */
-    if (sel_mapped < 0 && !fw->on_preset && split_b >= 0 && fw->sel == split_b && cnt > 0) {
-        sel_mapped = 0;
-        for (int i = 0; i < cnt; i++) {
-            if (out->blocks[i].lane == 1u) { sel_mapped = i; break; }
-        }
+    if (split_b >= 0)
+        populate_block(fw, split_b, 0, false, &out->split_block);
+
+    bool can_add = (free_ch && fw->chain && fw->chain->add && n_all < (int)fw->chain->max);
+    out->has_add     = can_add && !out->split_view;
+    out->has_add0    = can_add && !out->split_view && (n_main > 0);
+    out->split_add_a = can_add && out->split_view && (n_row_a < 4);
+    out->split_add_b = can_add && out->split_view && (n_row_b < 4);
+
+    /* Explicit focus target mapping for Chain View / Split View */
+    enum {
+        FW_SEL_ADD  = UI_MAXB,
+        FW_SEL_ADD0 = UI_MAXB + 1,
+        FW_SEL_ADDA = UI_MAXB + 2,
+        FW_SEL_ADDB = UI_MAXB + 3,
+        FW_SEL_BACK = UI_MAXB + 4
+    };
+    if (out->chain_view) {
+        if (fw->on_preset == 1)      out->chain_focus = UI_CF_PRESET;
+        else if (fw->on_preset == 2) out->chain_focus = UI_CF_SCENE;
+        else if (fw->on_preset == 3) out->chain_focus = UI_CF_SCENE_PICK;
+        else if (fw->on_preset == 4) out->chain_focus = UI_CF_GEAR;
+        else if (fw->on_preset == 5) out->chain_focus = UI_CF_MENU;
+        else if (fw->sel == FW_SEL_ADD0) out->chain_focus = UI_CF_ADD0;
+        else if (fw->sel == FW_SEL_ADD)  out->chain_focus = UI_CF_ADD;
+        else if (fw->sel == FW_SEL_ADDA) out->chain_focus = UI_CF_ADDA;
+        else if (fw->sel == FW_SEL_ADDB) out->chain_focus = UI_CF_ADDB;
+        else if (fw->sel == FW_SEL_BACK) out->chain_focus = UI_CF_BACK;
+        else if (split_b >= 0 && fw->sel == split_b) out->chain_focus = UI_CF_SPLIT;
+        else out->chain_focus = UI_CF_BLOCK;
     }
+
+    if (out->moving_block && sel_mapped >= 0) {
+        uint8_t lane = out->blocks[sel_mapped].lane;
+        int pos = 0, tot = 0;
+        if (out->split_view && lane > 0u) {
+            for (int i = 0; i < cnt; i++) {
+                if (out->blocks[i].lane == lane) {
+                    tot++;
+                    if (i <= sel_mapped) pos++;
+                }
+            }
+        } else {
+            float sel_pos_v = fw_pos_val(fw, order[sel_mapped]);
+            for (int i = 0; i < cnt; i++) {
+                if (out->blocks[i].lane == 0u) {
+                    tot++;
+                    if (i <= sel_mapped) pos++;
+                }
+            }
+            if (split_b >= 0) {
+                tot++;
+                if (split_pos < sel_pos_v) pos++;
+            }
+        }
+        out->move_pos   = (uint8_t)pos;
+        out->move_total = (uint8_t)tot;
+    }
+
     out->block_count    = (uint8_t)cnt;
     out->selected_block = (int8_t)sel_mapped;
 
@@ -945,33 +980,39 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         }
     }
 
-    /* Floating Quick Menu state (active when firmware opens Tiny menu ppage==2 or manually opened) */
+    /* Floating Quick Menu state (active when firmware opens Quick Menu ppage==2 or manually opened) */
     bool fw_menu = (fw->mode == MODE_SETTINGS_ID && fw->ppage == 2);
     out->menu_open = fw_menu || adp.manual_menu_open;
     if (fw_menu)
-        out->menu_idx = (fw->ssel < 0) ? 0u : (fw->ssel > 5 ? 5u : (uint8_t)fw->ssel);
+        out->menu_idx = (fw->ssel < 0) ? 0u : (fw->ssel >= UI_CUSTOM_MENU_ITEMS ? (UI_CUSTOM_MENU_ITEMS - 1u) : (uint8_t)fw->ssel);
     else
-        out->menu_idx = adp.manual_menu_idx;
+        out->menu_idx = (adp.manual_menu_idx >= UI_CUSTOM_MENU_ITEMS) ? (UI_CUSTOM_MENU_ITEMS - 1u) : adp.manual_menu_idx;
 
     {
-        char *o = out->menu_pills[0];
-        *o++ = 'P';
-        a_put_pad2(o, out->preset_num ? out->preset_num : 1);
-        a_put(out->menu_pills[1], "A440");
+        a_put(out->menu_pills[0], "SYS");
+        a_put(out->menu_pills[1], out->has_preset_page ? (out->free_chain ? "FREE" : "FIX") : "OPT");
+        {
+            char *o = out->menu_pills[2];
+            *o++ = 'P';
+            o = a_put_pad2(o, out->preset_num ? out->preset_num : 1);
+            if (out->preset_edited) { *o++ = '*'; *o = '\0'; }
+        }
+        a_put(out->menu_pills[3], out->is_perf_mode ? "PERF" : "CHAIN");
+        a_put(out->menu_pills[4], "A440");
         if (fw->looper && fw->looper->max > 0) {
-            o = a_put_u(out->menu_pills[2], fw->looper->max);
+            char *o = a_put_u(out->menu_pills[5], fw->looper->max);
             a_put(o, "S");
         } else {
-            a_put(out->menu_pills[2], "135S");
+            a_put(out->menu_pills[5], "135S");
         }
         if (fw->drums && fw->drums->run) {
-            o = a_put_u(out->menu_pills[3], fw->drums->bpm);
+            char *o = a_put_u(out->menu_pills[6], fw->drums->bpm);
             a_put(o, "BPM");
         } else {
-            a_put(out->menu_pills[3], "15 PAT");
+            a_put(out->menu_pills[6], "15 PAT");
         }
-        a_put(out->menu_pills[4], "STEREO");
-        a_put(out->menu_pills[5], out->free_chain ? "FREE" : "FIX");
+        a_put(out->menu_pills[7], "STEREO");
+        a_put(out->menu_pills[8], "EQ");
     }
 
     /* Popup Toast (explicit ui_message takes priority if active, else adapter toast) */
@@ -1030,4 +1071,10 @@ UI_CUSTOM_COLD void ui_custom_force_theme(int idx)
 {
     adp.forced_theme_plus1 = (idx >= 0 && idx < UI_CTHEME_COUNT) ? (uint8_t)(idx + 1) : 0u;
     adp.last_frame_hash = 0u;
+}
+
+UI_CUSTOM_COLD void ui_custom_get_chrome(bool *is_tiny, int8_t *bat_pct)
+{
+    if (is_tiny) *is_tiny = adp.last_is_tiny;
+    if (bat_pct) *bat_pct = adp.seeded ? adp.last_bat_pct : -1;
 }

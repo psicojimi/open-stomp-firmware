@@ -32,21 +32,38 @@
 #endif
 
 enum ui_custom_theme_id {
-    /* 6 Dark themes */
-    UI_CTHEME_OBSIDIAN_CYAN = 0,
-    UI_CTHEME_STUDIO_AMBER  = 1,
-    UI_CTHEME_OLED_MONO     = 2,
-    UI_CTHEME_EMERALD_STAGE = 3,
-    UI_CTHEME_CRIMSON_NIGHT = 4,
-    UI_CTHEME_NORDIC_SLATE  = 5,
-    /* 6 Light themes */
-    UI_CTHEME_DAYLIGHT_PURE = 6,
-    UI_CTHEME_TWEED_PAPER   = 7,
-    UI_CTHEME_BRAUN_LAB     = 8,
-    UI_CTHEME_RETRO_LCD     = 9,
-    UI_CTHEME_SOLARIZED     = 10,
-    UI_CTHEME_EINK_MONO     = 11,
-    UI_CTHEME_COUNT         = 12
+    /* Dark themes (0..5 original + 12..16 new) */
+    UI_CTHEME_OBSIDIAN_CYAN   = 0,
+    UI_CTHEME_STUDIO_AMBER    = 1,
+    UI_CTHEME_OLED_MONO       = 2,
+    UI_CTHEME_EMERALD_STAGE   = 3,
+    UI_CTHEME_CRIMSON_NIGHT   = 4,
+    UI_CTHEME_NORDIC_SLATE    = 5,
+    /* Light themes (6..11 original + 17..21 new) */
+    UI_CTHEME_DAYLIGHT_PURE   = 6,
+    UI_CTHEME_TWEED_PAPER     = 7,
+    UI_CTHEME_BRAUN_LAB       = 8,
+    UI_CTHEME_RETRO_LCD       = 9,
+    UI_CTHEME_SOLARIZED       = 10,
+    UI_CTHEME_EINK_MONO       = 11,
+    /* 5 New Dark themes */
+    UI_CTHEME_MIDNIGHT_VIOLET = 12,
+    UI_CTHEME_TOKYO_NEON      = 13,
+    UI_CTHEME_VINTAGE_TUBE    = 14,
+    UI_CTHEME_CYBER_LIME      = 15,
+    UI_CTHEME_ABYSSAL_GOLD    = 16,
+    /* 5 New Light themes */
+    UI_CTHEME_STUDIO_MINT     = 17,
+    UI_CTHEME_NORDIC_ICE      = 18,
+    UI_CTHEME_SUNSET_SAND     = 19,
+    UI_CTHEME_LAVENDER_MIST   = 20,
+    UI_CTHEME_DESERT_SAGE     = 21,
+    /* 4 Catppuccin official themes (1 light + 3 dark) */
+    UI_CTHEME_CATPPUCCIN_LATTE     = 22,
+    UI_CTHEME_CATPPUCCIN_FRAPPE    = 23,
+    UI_CTHEME_CATPPUCCIN_MACCHIATO = 24,
+    UI_CTHEME_CATPPUCCIN_MOCHA     = 25,
+    UI_CTHEME_COUNT           = 26
 };
 
 enum ui_custom_icon_id {
@@ -108,17 +125,34 @@ typedef struct {
     uint16_t led_color; /* exact physical footswitch LED colour */
 } ui_custom_fs_card_t;
 
+enum ui_custom_chain_focus {
+    UI_CF_BLOCK = 0,
+    UI_CF_PRESET,
+    UI_CF_SCENE,
+    UI_CF_SCENE_PICK,
+    UI_CF_GEAR,
+    UI_CF_MENU,
+    UI_CF_SPLIT,
+    UI_CF_ADD0,
+    UI_CF_ADD,
+    UI_CF_ADDA,
+    UI_CF_ADDB,
+    UI_CF_BACK
+};
+
 #define UI_CUSTOM_MAX_BLOCKS 12
 
 typedef struct {
     bool chain_view;           /* false: Performance Home, true: Chain View */
+    bool is_perf_mode;         /* true when firmware prefs->perf is enabled */
     uint8_t preset_num;        /* 1..100 (0 when no preset is loaded) */
     uint8_t preset_total;      /* total preset slots (100, or 20 in preview) */
     bool preset_edited;
+    bool preset_pending;       /* true while ph_pend >= 0 (waiting to load after knob turn) */
     char name_line1[16];       /* 3x uppercase Hero line 1 */
     char name_line2[16];       /* 3x uppercase Hero line 2 */
     char short_name[16];       /* 1x compact preset name for Chain View header */
-    char subtitle[44];         /* "NAM: ... | IR: ..." */
+    char subtitle[48];         /* "NAM: ... | IR: ..." */
 
     uint16_t bpm;
     uint8_t dsp_load;          /* 0..100 % */
@@ -127,25 +161,39 @@ typedef struct {
     int8_t battery_pct;        /* -1 when unknown, else 0..100 */
     bool battery_charging;
     bool is_tiny_stomp;
+    bool has_menu_icon;        /* UI_KO_ICON */
+    bool has_tiny_btns;        /* UI_KO_BTNS (Settings + Save pills on Performance Home) */
+    bool has_preset_page;      /* PG != NULL (Gear / Preset Settings stop) */
+    bool show_scenes;          /* prefs->scene != 0 */
 
     uint8_t active_scene;      /* 0..3 */
-    uint8_t perf_focus;        /* Performance Home knob stop (0 hidden, 1 name, 2/3 scenes, 5 menu, 6 strip) */
+    uint8_t perf_focus;        /* Performance Home knob stop (0 hidden, 1 name, 2/3 scenes, 4 gear, 5 menu, 6 strip, 7 settings, 8 save) */
 
     bool free_chain;           /* false: FIXED (8 blocks), true: FREE (up to 12 blocks + Split) */
     bool has_split;            /* true when Split routing is active in FREE mode */
     bool split_active;         /* false when Split block is bypassed (rows wait) */
+    bool split_view;           /* true while editing inside Split View (sv != 0) */
+    bool has_add0;             /* '+' tile before chain in FREE mode */
+    bool has_add;              /* '+' tile after chain in FREE mode */
+    bool split_add_a;          /* '+' tile at end of Split Row A */
+    bool split_add_b;          /* '+' tile at end of Split Row B */
+    uint8_t chain_focus;       /* enum ui_custom_chain_focus */
+    uint8_t move_pos;          /* 1-based position inside current lane while moving_block */
+    uint8_t move_total;        /* total blocks in current lane while moving_block */
     uint8_t block_count;       /* 0..UI_CUSTOM_MAX_BLOCKS */
     int8_t selected_block;     /* 0..block_count-1, or -1 */
     bool moving_block;         /* true while reordering a block in MODE_MOVE */
     ui_custom_block_t blocks[UI_CUSTOM_MAX_BLOCKS];
+    ui_custom_block_t split_block; /* Split block details when has_split */
 
     ui_custom_fs_card_t fs[2];
     uint8_t theme_idx;         /* enum ui_custom_theme_id */
 
     /* Modal & transient RGB565 overlays */
+    #define UI_CUSTOM_MENU_ITEMS 9
     bool menu_open;
-    uint8_t menu_idx;          /* 0..5 */
-    char menu_pills[6][10];
+    uint8_t menu_idx;          /* 0..UI_CUSTOM_MENU_ITEMS-1 */
+    char menu_pills[UI_CUSTOM_MENU_ITEMS][10];
 
     char popup_text[40];       /* empty when hidden */
     uint8_t popup_level;       /* enum ui_custom_toast_level */
@@ -181,6 +229,7 @@ typedef struct {
     const char *msg;
     int msg_ticks;
     uint32_t ui_ticks;
+    uint8_t has_preset_page;
 } ui_fw_view_t;
 
 /* Pure RGB565 rendering routines (ui_home_custom.c) */
@@ -203,3 +252,4 @@ void ui_custom_trigger_toast(const char *text, uint8_t level, uint8_t ticks);
 void ui_custom_set_hold_overlay(uint8_t pct, const char *label);
 void ui_custom_set_floating_menu(bool open, uint8_t idx);
 void ui_custom_force_theme(int idx); /* -1: follow firmware ui_theme, >= 0: override theme index */
+void ui_custom_get_chrome(bool *is_tiny, int8_t *bat_pct);
