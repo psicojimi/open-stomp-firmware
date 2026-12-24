@@ -50,6 +50,7 @@ struct ui_param {
 #define UI_RO   1
 #define UI_DEP  2
 #define UI_DEPN 4
+#define UI_DANGER 8      /* an action that deletes (custom UI: in red) */
 /* A response curve (EQ), drawn on the block's page between the header card and the controls (then 3 rows show), and
  * small on its Home tile. response: the response in dB at n frequencies (20 Hz..20 kHz). band: band i's handle (a
  * dot on the curve) at *hz, edited by the block's parameters p0..p1 (indices in its current list: the selected row's
@@ -227,6 +228,11 @@ struct ui_prefs {
     uint8_t dials;            /* build 154: block pages show their sliding controls as dials, in one line; 0: sliders
                                  (as before) */
     uint8_t dial_pos;         /* build 154: 1: the dials at the bottom of the page; 0: at the top */
+#ifdef OPENSTOMP_CUSTOM_HOME
+    uint8_t live;             /* (with perf) the Performance Home as the Live view: name, scene, footswitches */
+    uint8_t compare;          /* the preset as saved is playing; the edited sound waits (Compare with saved) */
+    const char *(*scene_name)(int c);   /* scene c's (0..3) name; NULL: it has none */
+#endif
     uint8_t dbl_def;          /* build 156: two quick presses on a dial or slider set it to its default; 0: no (as before) */
 };
 #define UI_KO_ON    1         /* holding the knob is Back (Name page: Store / Delete letter / Back); hints say so */
@@ -294,8 +300,10 @@ struct ui_presets {
 };
 void ui_set_presets(const struct ui_presets *p);
 #ifdef OPENSTOMP_CUSTOM_HOME
-int ui_home_save_chord_ok(void);  /* the custom UI only: quick save (its dialog is drawn there), a double press = Home */
-void ui_qsave_open(void);
+int ui_naming(void);             /* a preset's name is being typed */
+int ui_quick_save(void);         /* the custom UI only: ask to save over the preset in use; 0: not possible here */
+int ui_hold_is_back(void);       /* a hold of the knob here is one step back (held on: Home) */
+void ui_hold_progress(int pct, const char *label);   /* 0..100 % of a hold's wait, on a strip at the bottom; 0: none */
 int ui_at_perf_home(void);
 void ui_go_home(void);
 #endif

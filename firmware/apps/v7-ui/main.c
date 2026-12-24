@@ -1092,6 +1092,19 @@ static int db10(uint32_t p)
 
 /* od: the type a key belongs to (0: any): OD/FX 1..9, EQ 20 + type, Mod 30 + type, Delay 50 + type, Reverb 70 + type;
  * the status line shows only the selected types' keys */
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* the scenes' names (custom UI): one of a short list per scene (0: none, "Scene 1"), saved in the preset */
+static volatile float scn_name[4];
+static const char *const scn_names[] = {"No name", "Clean", "Crunch", "Rhythm", "Lead", "Solo", "Heavy", "Ambient", "Acoustic",
+                                        "Intro", "Verse", "Chorus", "Bridge", "Outro", "Boost", "Effects"};
+#define SCN_NAMES ((int)(sizeof scn_names / sizeof scn_names[0]) - 1)
+UI_COLD static const char *lab_scn(int i) { return i >= 0 && i <= SCN_NAMES ? scn_names[i] : "?"; }
+UI_COLD static const char *scene_label(int c)              /* the UI's: scene c's name (0: none) */
+{
+    int i = c >= 0 && c < 4 ? (int)(scn_name[c] + 0.5f) : 0;
+    return i > 0 && i <= SCN_NAMES ? scn_names[i] : 0;
+}
+#endif
 static const struct { const char *key; volatile float *v; float lo, hi; uint8_t od; } keys[] = {
     {"gate", &gate_on, 0, 1, 0}, {"gate_thresh", &gate_thr, -80, -20, 0}, {"drive_on", &drive_on, 0, 1, 0},
     {"drive", &drive, 0, 1, 0}, {"tone", &tone, 0, 1, 0}, {"mix", &mix, 0, 1, 0}, {"amp", &amp_on, 0, 1, 0},
@@ -1219,6 +1232,10 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"cab2_hcut", &xk[DSP_CAB2][2], 1000, EQ_HCUT_OFF, 100 + DSP_CAB2},
     {"cab2_len", &xk[DSP_CAB2][3], 0, CAB_LENS - 1, 100 + DSP_CAB2},
     ROWK("amp", 2), ROWK("cab", 3), ROWK("amp2", AMP2_I), ROWK("cab2", CAB2_I),
+#ifdef OPENSTOMP_CUSTOM_HOME
+    {"name_scn1", &scn_name[0], 0, SCN_NAMES, 0}, {"name_scn2", &scn_name[1], 0, SCN_NAMES, 0},   /* the scenes' names */
+    {"name_scn3", &scn_name[2], 0, SCN_NAMES, 0}, {"name_scn4", &scn_name[3], 0, SCN_NAMES, 0},
+#endif
 };
 /* v77: a block's type: a factory index (as the key's range says) or an installed module's number (exact in a float) */
 static int type_key(unsigned k)
@@ -1321,6 +1338,9 @@ static int key_scened(unsigned k)                          /* a key that scenes 
     return !pick_key(v) && v != &chain_free && !(v >= &chain_pos[0] && v < &chain_pos[NINST])
            && !(v >= &chain_row[0] && v < &chain_row[NINST]) && !(v >= &st_mono[0] && v < &st_mono[NINST])
            && v != &xk[DSP_WAH][0]                         /* (v60e: the Wah's position: the pedal's, not a scene's) */
+#ifdef OPENSTOMP_CUSTOM_HOME
+           && !(v >= &scn_name[0] && v < &scn_name[4])
+#endif
            && v != &p_vol                                  /* (build 92: the preset's volume, the same in every scene) */
            && v != &p_map_own;                             /* (build 122: so are its mappings) */
 }
@@ -1351,9 +1371,32 @@ static int dly_tempo_key(const volatile float *v)
 {
     return (v == &delay_time && dly_follows(-1)) || (v == &xk[6][4] && dly_follows(6)) || (v == &xk[7][4] && dly_follows(7));
 }
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* Compare (the menu): the preset as saved, and back to the sound with the unsaved edits, as a scene change (nothing
+ * restarts unless the model, the IR or the chain differ). cmp_buf: the edited sound while the saved one plays. */
+static SDRAM_KEYS float cmp_buf[SCENES][NKEYS];
+static int cmp_on;
+UI_COLD static void cmp_swap(int on)
+{
+    if (on) scene_capture();
+    for (int c = 0; c < SCENES; c++)
+        for (unsigned k = 0; k < NKEYS; k++) {
+            if (on) { cmp_buf[c][k] = sc_live[c][k]; sc_live[c][k] = sc_saved[c][k]; }
+            else sc_live[c][k] = cmp_buf[c][k];
+        }
+    for (unsigned k = 0; k < NKEYS; k++)
+        if (keys[k].v != &xk[DSP_WAH][0] && *keys[k].v != sc_live[scene_cur][k]) *keys[k].v = sc_live[scene_cur][k];
+    x_sync();
+    dly_hold = s_dly_keep > 0.5f;
+    cmp_on = on;
+}
+#endif
 static int p_edited(void)
 {
     if (preset_cur < 0 || preset_settle) return 0;
+#ifdef OPENSTOMP_CUSTOM_HOME
+    if (cmp_on) return 1;                                  /* (the edits wait in cmp_buf) */
+#endif
     if (cc_preset_edited() || fsm_edited()) return 1;      /* v55: its CC map; build 117: its Per Preset footswitches */
     for (unsigned k = 0; k < NKEYS; k++)                   /* (v60e: moving the pedal is not an edit) */
         if (*keys[k].v != sc_saved[scene_cur][k] && keys[k].v != &xk[DSP_WAH][0] && !dly_tempo_key(keys[k].v)) return 1;
@@ -1390,7 +1433,8 @@ __attribute__((noipa)) static int chain_normalize(void)
      * from before the Split goes first, from after the Merge last; one that left goes right after the Merge); no Split
      * (or a fixed chain): no rows; a row past ROW_MAX: the last leave it */
     int sp = fr && chain_pos[SPLIT_I] >= -0.5f;
-    int in_row[3] = {0, 0, 0};
+    int in_row[3] = {0, 0, 0}, nwas = 0;
+    for (int i = 0; i < n; i++) nwas += row_was[o[i]] > 0.5f && o[i] != SPLIT_I;
     for (int i = 0; i < n; i++) {
         int b = o[i], r = (int)(chain_row[b] + 0.5f);
         if (r < 0 || r > 2 || !sp || !row_ok(b)) r = 0;
@@ -1398,7 +1442,8 @@ __attribute__((noipa)) static int chain_normalize(void)
         if (!sp) continue;
         float ps = key[b] < 0 ? 0 : key[b] > 99 ? 99 : key[b], ks = key[SPLIT_I];
         if (r) key[b] = ks + 0.25f * (float)r + ps * 0.001f;
-        else if (row_was[b] > 0.5f && b != SPLIT_I) key[b] = ks + 0.9f;
+        else if (row_was[b] > 0.5f && b != SPLIT_I && ps > ks && ps <= ks + (float)nwas) key[b] = ks + 0.9f;
+                                                              /* (moved out before the Split, or further on: it stays) */
     }
     sort_by_key(o, n, key);
     for (int i = 0; i < n; i++) {                           /* (in order: the first ROW_MAX of a row stay) */
@@ -1429,6 +1474,9 @@ static int p_load_(int i, int record)                     /* record: remember it
     if (!flash_ok || i < 0 || i >= PRESET_COUNT) return -1;
     int e = preset_read(i, &pbuf);
     if (e) return e;
+#ifdef OPENSTOMP_CUSTOM_HOME
+    cmp_on = 0;
+#endif
     /* v59e: the DSP rests (silent) while the values change and the chain follows: otherwise, for a few dozen ms, the
      * old chain ran with the new values (preset A's three OD/FX with preset B's Cab: past 100 %, and the overload
      * relief switched the Amp off) */
@@ -1477,6 +1525,9 @@ static int p_load(int i) { return p_load_(i, 1); }
 static int p_save_named(int i, const char *name)
 {
     if (!flash_ok || i < 0 || i >= PRESET_COUNT) return -1;
+#ifdef OPENSTOMP_CUSTOM_HOME
+    if (cmp_on) cmp_swap(0);                               /* (what is saved: the edited sound) */
+#endif
     const char *nm = name && *name ? name : preset_cur >= 0 && preset_used[preset_cur] ? preset_names[preset_cur] :
                      preset_used[i] ? preset_names[i] : 0;
     char def[PRESET_NAME] = "Preset ";
@@ -1548,6 +1599,9 @@ static void x_sync(void);
 __attribute__((noipa)) static int p_create(int i, int fr)   /* noipa: tests call it */
 {
     if (!flash_ok || i < 0 || i >= PRESET_COUNT || preset_used[i]) return -1;
+#ifdef OPENSTOMP_CUSTOM_HOME
+    cmp_on = 0;
+#endif
     audio_dsp_pause(1);                                    /* (as p_load_) */
     for (unsigned k = 0; k < NKEYS; k++) *keys[k].v = key_default[k];
     amp_mode = s_def_amp; cab_len = s_def_cab;              /* v73: Settings > Amp and Cab */
@@ -1593,21 +1647,16 @@ static volatile float s_lcd_bright = 1.0f;                 /* Settings > Appeara
 static volatile float s_palette = 0;
 static const char *lab_palette(int i)
 {
-    static const char *const nm[UI_CTHEME_COUNT + 1] = {
-        "Auto (Theme)",
-        "Dark: Obsidian Cyan", "Dark: Studio Amber", "Dark: OLED Mono",
-        "Dark: Emerald Stage", "Dark: Crimson Night", "Dark: Nordic Slate",
-        "Light: Daylight Pure", "Light: Tweed Paper", "Light: Braun Lab",
-        "Light: Retro LCD", "Light: Solarized", "Light: E-Ink Mono",
-        "Dark: Midnight Violet", "Dark: Tokyo Neon", "Dark: Vintage Tube",
-        "Dark: Cyber Lime", "Dark: Abyssal Gold",
-        "Light: Studio Mint", "Light: Nordic Ice", "Light: Sunset Sand",
-        "Light: Lavender Mist", "Light: Desert Sage",
-        "Light: Catppuccin Latte", "Dark: Catppuccin Frappe",
-        "Dark: Catp. Macchiato", "Dark: Catppuccin Mocha",
-        "Lofi: Cozy CRT", "Lofi: DMG Olive"
-    };
-    return (i >= 0 && i <= UI_CTHEME_COUNT) ? nm[i] : "?";
+    if (i <= 0 || i > UI_CTHEME_COUNT) return i ? "?" : "Auto";
+    return ui_custom_get_theme((uint8_t)(i - 1))->name;
+}
+/* the palettes of saved settings from before the twenty ("scheme"): "palette" (1..28), then "colours" (1..11) */
+UI_COLD static float palette_migrate(float v, int n28)
+{
+    static const uint8_t a[29] = {0, 1, 2, 3, 4, 8, 1, 11, 12, 19, 20, 18, 13, 5, 8, 2, 10, 7, 14, 17, 12, 15, 12, 17, 9, 9, 5, 6, 20};
+    static const uint8_t b[12] = {0, 1, 2, 3, 4, 5, 11, 12, 6, 7, 8, 13};
+    int i = (int)(v + 0.5f);
+    return i > 0 && i < (n28 ? 29 : 12) ? (float)(n28 ? a[i] : b[i]) : 0.0f;
 }
 static volatile float s_ui_style = 0;
 static const char *lab_ui_style(int i)
@@ -1680,7 +1729,9 @@ static volatile float s_screen_share = 0;                 /* v64b: 'fbsum' / 'fb
 #define LABELS(fn, ...) UI_COLD static const char *fn(int i) { static const char *const t[] = {__VA_ARGS__}; \
     return i >= 0 && i < (int)(sizeof t / sizeof t[0]) ? t[i] : "?"; }
 LABELS(lab_name_size, "Auto", "Large", "Medium")
+#ifndef OPENSTOMP_CUSTOM_HOME
 LABELS(lab_tiles, "Setting", "On / Off", "Name only")
+#endif
 LABELS(lab_battery, "% in the icon", "Icon", "%", "Icon and % (as before)")
 LABELS(lab_edited, "* by the name", "The word (as before)")                 /* v60g */   /* v60c: 0 was Icon and % */
 LABELS(lab_msg, "1 s", "1.5 s", "3 s", "5 s")
@@ -1711,13 +1762,21 @@ LABELS(lab_loop_undo, "Several levels", "Last layer only")
 LABELS(lab_both, "Next mode", "Tuner", "Nothing")
 LABELS(lab_tun_hold, "0.5 s", "0.8 s", "1.2 s")
 LABELS(lab_list_rows, "Press opens the list", "Hold opens the list")
+#ifndef OPENSTOMP_CUSTOM_HOME
 LABELS(lab_ko_menu, "Icon and hold", "Icon on Home", "Hold on Home")
+#endif
 LABELS(lab_ko_fs, "As on Home", "Left: back, right: Home", "Left: back, right: press")
 LABELS(lab_show_scn, "Always", "When the preset has them")
+#ifdef OPENSTOMP_CUSTOM_HOME
+LABELS(lab_home, "Performance", "Chain", "Live")
+#else
 LABELS(lab_home, "Performance", "Chain")
+#endif
+#ifndef OPENSTOMP_CUSTOM_HOME
 LABELS(lab_tile_lab, "Icons", "Names")
 LABELS(lab_dials, "Dials", "Sliders")
 LABELS(lab_dial_pos, "Top", "Bottom")
+#endif
 LABELS(lab_lcd_whole, "Faster", "Whole frames")
 LABELS(lab_loop_keep, "On its page only", "Until switched off")   /* v52b */
 LABELS(lab_dr_via, "Drums", "Blocks only")
@@ -1976,6 +2035,43 @@ __attribute__((noipa)) static const char *act_pp_delete(int k)
     pp_del = 1;
     return 0;
 }
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* Discard changes: as Delete, a second press does it (the main loop loads the preset again) */
+static volatile int pp_undo, menu_cmp;
+UI_COLD static const char *act_pp_undo(int k)
+{
+    static uint32_t at;
+    static int armed;
+    if (armed && main_ms - at > 3000u) armed = 0;
+    if (!k) return armed ? "Press again" : "";
+    if (!p_edited()) return "Nothing to discard";
+    if (!armed) { armed = 1; at = main_ms; return "Press again to discard the changes"; }
+    armed = 0; pp_undo = 1;
+    return 0;
+}
+UI_COLD static const char *act_pp_cmp(int k)
+{
+    if (!k) return cmp_on ? "Saved" : "Edited";
+    menu_cmp = 1;
+    return 0;
+}
+/* (Delete is the last row of the page, far from Save: pp_rows_build) */
+static const struct ui_param g_preset[] = {
+    {"Save / rename", 0, 0, 0, 0, UI_ACTION, 0, act_pp_save},
+    {"Compare with saved", 0, 0, 0, 0, UI_ACTION, 0, act_pp_cmp},
+    {"Discard changes", 0, 0, 0, 0, UI_ACTION, 0, act_pp_undo},
+    {"Volume", &p_vol, -24, 12, 0.5f, UI_DBH, 0, 0},
+    {"Scene names", 0, 0, 0, 0, UI_HEAD, 0, 0},
+    {"Scene 1", &scn_name[0], 0, SCN_NAMES, 1, UI_LIST, 0, lab_scn}, {"Scene 2", &scn_name[1], 0, SCN_NAMES, 1, UI_LIST, 0, lab_scn},
+    {"Scene 3", &scn_name[2], 0, SCN_NAMES, 1, UI_LIST, 0, lab_scn}, {"Scene 4", &scn_name[3], 0, SCN_NAMES, 1, UI_LIST, 0, lab_scn},
+    {"Chain", 0, 0, 0, 0, UI_HEAD, 0, 0},
+    {"Chain type", 0, 0, 0, 0, UI_ACTION, 0, act_chain},
+    {"Clear the chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain_clear},
+};
+static const struct ui_param g_pdel[] = {
+    {"Delete", 0, 0, 0, 0, UI_HEAD, 0, 0}, {"Delete preset", 0, 0, 0, 0, UI_ACTION, UI_DANGER, act_pp_delete},
+};
+#else
 static const struct ui_param g_preset[] = {
     {"Volume", &p_vol, -24, 12, 0.5f, UI_DBH, 0, 0},       /* build 92 (#19): the Mixer's This preset */
     {"Chain", 0, 0, 0, 0, UI_ACTION, 0, act_chain},
@@ -1983,11 +2079,12 @@ static const struct ui_param g_preset[] = {
     {"Save / rename", 0, 0, 0, 0, UI_ACTION, 0, act_pp_save},
     {"Delete preset", 0, 0, 0, 0, UI_ACTION, 0, act_pp_delete},   /* v60e */
 };
+#endif
 /* build 122 (#64): then Mappings: Follow Global (the preset uses the global MIDI CC and expression mappings; off: its
  * own take over for their CC / slot), and while it is off the preset's own, a row each (a press: the CC editor), and
  * Add rows (pp_rows_build, settings.h). The page's second group is the CC editor (its rows: g_cced). */
 #define PP_FIXED (sizeof g_preset / sizeof g_preset[0])
-#define PP_ROWS (PP_FIXED + 2 + 9 * PD_N + CC_P + 6)       /* (build 124: each pedal: heading, position, an Add
+#define PP_ROWS (PP_FIXED + 2 + 9 * PD_N + CC_P + 8)       /* (build 124: each pedal: heading, position, an Add
                                                               Control per state and toggle button; its controls) */
 static struct ui_param pp_rows[PP_ROWS] SDRAM_CC;
 static struct ui_group preset_page[5] SDRAM_CC;           /* (pp_init; build 124: + Add a Pedal; 125: Calibrate, its
@@ -1999,17 +2096,19 @@ static volatile float s_pp_follow = 1;                     /* the Follow Global 
 static volatile int menu_go;
 #define MENU_ROW(i) static const char *act_menu##i(int k) { if (k) menu_go = i + 1; return k ? 0 : ""; }
 #ifdef OPENSTOMP_CUSTOM_HOME
-MENU_ROW(0) MENU_ROW(1) MENU_ROW(2) MENU_ROW(3) MENU_ROW(4) MENU_ROW(5) MENU_ROW(6) MENU_ROW(7) MENU_ROW(8)
+MENU_ROW(0) MENU_ROW(1) MENU_ROW(2) MENU_ROW(3) MENU_ROW(4) MENU_ROW(5) MENU_ROW(6) MENU_ROW(7) MENU_ROW(8) MENU_ROW(9)
+/* (as ui_draw_floating_menu lists them: what is used while playing first) */
 static const struct ui_param g_menu[] = {
-    {"System settings", 0, 0, 0, 0, UI_ACTION, 0, act_menu0},
-    {"Preset options",  0, 0, 0, 0, UI_ACTION, 0, act_menu7},
-    {"Save preset",     0, 0, 0, 0, UI_ACTION, 0, act_menu1},
-    {"Home view",       0, 0, 0, 0, UI_ACTION, 0, act_menu8},
-    {"Tuner",           0, 0, 0, 0, UI_ACTION, 0, act_menu3},
-    {"Looper",          0, 0, 0, 0, UI_ACTION, 0, act_menu4},
-    {"Drum machine",    0, 0, 0, 0, UI_ACTION, 0, act_menu5},
-    {"Mixer & out",     0, 0, 0, 0, UI_ACTION, 0, act_menu6},
-    {"Global EQ",       0, 0, 0, 0, UI_ACTION, 0, act_menu2},
+    {"Tuner",              0, 0, 0, 0, UI_ACTION, 0, act_menu3},
+    {"Looper",             0, 0, 0, 0, UI_ACTION, 0, act_menu4},
+    {"Drum machine",       0, 0, 0, 0, UI_ACTION, 0, act_menu5},
+    {"Compare with saved", 0, 0, 0, 0, UI_ACTION, 0, act_menu9},
+    {"Save preset",        0, 0, 0, 0, UI_ACTION, 0, act_menu1},
+    {"Preset options",     0, 0, 0, 0, UI_ACTION, 0, act_menu7},
+    {"Home view",          0, 0, 0, 0, UI_ACTION, 0, act_menu8},
+    {"Mixer",              0, 0, 0, 0, UI_ACTION, 0, act_menu6},
+    {"Global EQ",          0, 0, 0, 0, UI_ACTION, 0, act_menu2},
+    {"Settings",           0, 0, 0, 0, UI_ACTION, 0, act_menu0},
 };
 #else
 MENU_ROW(0) MENU_ROW(2) MENU_ROW(3) MENU_ROW(4) MENU_ROW(5) MENU_ROW(6)   /* (v62b: no Save preset: it is the gear's
@@ -2029,7 +2128,11 @@ static const struct ui_group menu_page[] = {{"Menu", g_menu, sizeof g_menu / siz
 #include "icons.h"
 enum { GR_FS, GR_KB, GR_SOUND, GR_MIXER, GR_DSP, GR_LOOK, GR_MIDI, GR_USBBT, GR_POWER, GR_EXP, GR_INFO, GR_DEV,   /* cards */
        GR_FSL, GR_CYCLE, GR_BTN, GR_BTNP, GR_BTNO, GR_GEQ, GR_IN, GR_CCED, GR_OUT, GR_MON, GR_INFOP, GR_PINS, GR_FIND,
-       GR_CTRL, GR_AUDIO, GR_BATT, GR_CRASH, GR_ADV, GR_PEDAL, GR_PSET, GR_PCAL, GR_PFS, NGROUPS };
+       GR_CTRL, GR_AUDIO, GR_BATT, GR_CRASH, GR_ADV, GR_PEDAL, GR_PSET, GR_PCAL, GR_PFS,
+#ifdef OPENSTOMP_CUSTOM_HOME
+       GR_TPLAY, GR_TSOUND, GR_TLOOK, GR_TCONN, GR_TDEV,   /* the home: groups of the cards above */
+#endif
+       NGROUPS };
 #define HEAD(t)       {t, 0, 0, 0, 0, UI_HEAD, 0, 0}
 #define GO(t, g, lab) {t, 0, g, 0, 0, UI_GO, 0, lab}
 #define ACT(t, f)     {t, 0, 0, 0, 0, UI_ACTION, 0, f}
@@ -2111,15 +2214,23 @@ static const struct ui_param g_kb_tiny[] = {   /* the Tiny Stomp: no buttons; it
     LST("Hold to Move a Block", &s_hold, 4, lab_hold), LST("Turning on Home Loads", &s_turn_load, 1, lab_turn_load),
     SW("Double Press Resets", &s_dbl_def),                                          /* build 156 */
     HEAD("Lists"), LST("Preset List Loads", &s_list_load, 1, lab_list_load), LST("List Settings", &s_list_hold, 1, lab_list_rows),
+#ifdef OPENSTOMP_CUSTOM_HOME                               /* (a hold on Home opens the menu, always) */
+    HEAD("Menu"), LST("Footswitches in Menus", &s_ko_fs, 2, lab_ko_fs),
+#else
     HEAD("Menu"), LST("Open the Menu", &s_ko_menu, 2, lab_ko_menu), SW("Double Press Opens It", &s_ko_dbl),
     LST("Footswitches in Menus", &s_ko_fs, 2, lab_ko_fs), SW("Settings + Save Icons", &s_ko_btns),
+#endif
 };
 static const char *const h_kb_tiny[] = {
     0, "Which way turning goes.", "Fast turns while editing go further.", "Hold the knob on a block to move it.",
     "The preset you stop on, or each one you pass.", "Press a dial or slider twice: its default.",
     0, "Turning the preset list loads at once, or not.", "A press opens the list, or edits in place.",
+#ifdef OPENSTOMP_CUSTOM_HOME
+    0, "What the footswitches do in menus.",
+#else
     0, "The menu icon on Home, a hold on Home, or both.", "Press the knob twice fast on Home.",
     "What the footswitches do in menus.", "Top left on the Performance Home.",
+#endif
 };
 static const char *const h_btn[] = {   /* (one line for every shortcut row: the headings get it too, unseen) */
     "Press, then press the button or pair for it.", "Press, then press the button or pair for it.",
@@ -2182,34 +2293,42 @@ static const char *const h_dsp[] = {
 };
 static const struct ui_param g_look[] = {
 #ifdef OPENSTOMP_CUSTOM_HOME
-    HEAD("Look"), LST("Theme", &s_palette, UI_CTHEME_COUNT, lab_palette),
-    LST("UI Style", &s_ui_style, UI_CSTYLE_COUNT - 1, lab_ui_style),
-    {"Stock Fallback", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
+    HEAD("Look"), LST("Style", &s_ui_style, UI_CSTYLE_COUNT - 1, lab_ui_style),
+    LST("Colours", &s_palette, UI_CTHEME_COUNT, lab_palette),
+    {"Auto Colours", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
 #else
     HEAD("Look"), {"Theme", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
 #endif
     {"Screen Brightness", &s_lcd_bright, 0.1f, 1.0f, 0.05f, UI_PCT, 0, 0},
     LST("Preset Name Size", &s_name_size, 2, lab_name_size),
+#ifdef OPENSTOMP_CUSTOM_HOME                               /* (the rest only change the normal build's screens) */
+    LST("Edited Mark", &s_edited_word, 1, lab_edited), LST("Scenes on Home", &s_show_scn, 1, lab_show_scn),
+    LST("Home Screen", &s_home, 2, lab_home),
+#else
     LST("Edited Mark", &s_edited_word, 1, lab_edited), LST("Chain Tiles Show", &s_tiles, 2, lab_tiles),
     LST("Scenes on Home", &s_show_scn, 1, lab_show_scn), SW("Level Meters", &s_meters),
     LST("Home Screen", &s_home, 1, lab_home), LST("Tile Labels", &s_tile_names, 1, lab_tile_lab),   /* #79 */
     LST("Block Controls", &s_dials, 1, lab_dials), LST("Dial Position", &s_dial_pos, 1, lab_dial_pos),   /* build 154 */
+#endif
     HEAD("Top Bar"), SW("DSP Load", &s_dsp), LST("Battery", &s_battery, 3, lab_battery), SW("Footswitch Bar", &s_bar),
     HEAD("Messages"), LST("Message Time", &s_msg, 3, lab_msg),
 };
 static const char *const h_look[] = {
 #ifdef OPENSTOMP_CUSTOM_HOME
-    0, "28 dark, light & lofi themes. Previews as you turn.",
-    "UI style: AEON, LOFI, Stock, BRUTAL, SOFT or GLASS.",
-    "Fallback theme when Theme is Auto.",
+    0, "How the screens are drawn.", "Previews as you turn. Auto: the row below.",
+    "The colours when Colours is Auto.",
 #else
     0, "Colour theme. Previews as you turn.",
 #endif
     "Software screen brightness (10-100%).",
     "The preset name on Home.", "How an edited preset is marked.",
+#ifdef OPENSTOMP_CUSTOM_HOME
+    "The scene boxes by the preset name.", "The preset and its chain; Live: only what a stage needs.",
+#else
     "What the chain tiles show.", "The scene boxes by the preset name.", "Level meters on Home, pages, the Mixer.",
     "The preset big, or the chain.", "Blocks on the chain as icons or names.",
     "A block's sliding controls as dials, or sliders.", "The dials above the other rows, or at the bottom.",
+#endif
     0, "The DSP load at the top.", "The battery at the top.", "Home's footswitch bar.",
     0, "How long messages stay.",
 };
@@ -2354,10 +2473,19 @@ static const char *const h_power[] = {
     0, "The preset loaded at start.",
 };
 static const struct ui_param g_info[] = {
+#ifdef OPENSTOMP_CUSTOM_HOME
+    HEAD("About"), GO("Info", GR_INFOP, 0), GO("Developer", GR_DEV, 0),
+    HEAD("Reset"), {"Reset All Settings", 0, 0, 0, 0, UI_ACTION, UI_DANGER, act_reset},
+#else
     HEAD("About"), GO("Info", GR_INFOP, 0), HEAD("Reset"), ACT("Reset All Settings", act_reset),
+#endif
 };
 static const char *const h_info[] = {
-    0, "Firmware, hardware, battery and storage.", 0, "Resets all settings. Presets, IRs and models stay. Press twice.",
+    0, "Firmware, hardware, battery and storage.",
+#ifdef OPENSTOMP_CUSTOM_HOME
+    "Pins, monitors, crash log.",
+#endif
+    0, "Resets all settings. Presets, IRs and models stay. Press twice.",
 };
 static const char *act_report(int run);
 static const struct ui_param g_dev[] = {
@@ -2414,7 +2542,25 @@ _Static_assert(sizeof h_power / sizeof *h_power == sizeof g_power / sizeof *g_po
 _Static_assert(sizeof h_info / sizeof *h_info == sizeof g_info / sizeof *g_info, "h_info");
 _Static_assert(sizeof h_dev / sizeof *h_dev == sizeof g_dev / sizeof *g_dev, "h_dev");
 _Static_assert(sizeof h_adv / sizeof *h_adv == sizeof g_adv / sizeof *g_adv, "h_adv");
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* Settings' home: Playing, Sound, Screen (GR_LOOK's rows), Connections, This Pedal */
+static const struct ui_param g_tplay[] = {GO("Footswitches", GR_FS, 0), GO("Knob and Buttons", GR_KB, 0), GO("Expression Pedal", GR_EXP, 0)};
+static const struct ui_param g_tsound[] = {GO("Input, Output, EQ", GR_SOUND, 0), GO("Mixer", GR_MIXER, 0), GO("DSP and Overloads", GR_DSP, 0)};
+static const struct ui_param g_tconn[] = {GO("MIDI", GR_MIDI, 0), GO("USB and Bluetooth", GR_USBBT, 0)};
+static const struct ui_param g_tdev[] = {GO("Power", GR_POWER, 0), GO("Info and Reset", GR_INFO, 0)};
+static const char *const h_tplay[] = {"Modes, Stomp mode, lights.", "Knob, lists, button shortcuts.", "Pedals, footswitches, what they move."};
+static const char *const h_tsound[] = {"Levels, output, the global EQ.", "Preset, guitar, looper levels.", "Overload protection, the guard."};
+static const char *const h_tconn[] = {"Channels, mapping, ports.", "USB audio, Bluetooth."};
+static const char *const h_tdev[] = {"Charging, battery, start-up.", "Firmware info, reset, developer tools."};
+#endif
 static const struct ui_group groups_def[NGROUPS] = {
+#ifdef OPENSTOMP_CUSTOM_HOME
+    [GR_TPLAY] = CARD("Playing", g_tplay, h_tplay, ic_footswitches, RGB565(245, 184, 32), "Footswitches, knob, expression pedal"),
+    [GR_TSOUND] = CARD("Sound", g_tsound, h_tsound, ic_sound, RGB565(224, 112, 58), "Input, output, EQ, mixer, DSP"),
+    [GR_TLOOK] = CARD("Screen", g_look, h_look, ic_appearance, RGB565(76, 192, 166), "Style, colours, Home, top bar"),
+    [GR_TCONN] = CARD("Connections", g_tconn, h_tconn, ic_usb, RGB565(111, 195, 224), "MIDI, USB, Bluetooth"),
+    [GR_TDEV] = CARD("This Pedal", g_tdev, h_tdev, ic_info, RGB565(154, 160, 171), "Power, info, reset, developer"),
+#endif
     [GR_FS] = CARD("Footswitches", g_fs, h_fs, ic_footswitches, RGB565(245, 184, 32), "Modes, Stomp mode, lights"),
     [GR_KB] = CARD("Knob and Buttons", g_kb, h_kb, ic_knob, RGB565(90, 169, 230), "Knob, lists, button shortcuts"),
     [GR_SOUND] = CARD("Sound", g_sound, h_sound, ic_sound, RGB565(224, 112, 58), "Input, output, global EQ"),
@@ -2532,14 +2678,20 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     PDK(1) PDK(2) PDK(3) PDK(4) PDK(5) PDK(6) PDK(7) PDK(8)   /* build 124 (#66): the pedals (pedals.h) */
     {"loop_stop", &s_loop_stop, 0, 2}, {"loop_sync", &s_loop_sync, 0, 1}, {"loop_auto", &s_loop_auto, 0, 1},   /* build 140 */
     {"loop_decay", &s_loop_decay, 0, 4}, {"loop_undo", &s_loop_undo, 0, 1},
-    {"home_view", &s_home, 0, 1}, {"tile_names", &s_tile_names, 0, 1},   /* #79 */
+    {"home_view", &s_home, 0,
+#ifdef OPENSTOMP_CUSTOM_HOME
+     2
+#else
+     1
+#endif
+    }, {"tile_names", &s_tile_names, 0, 1},   /* #79 */
     {"turn_load", &s_turn_load, 0, 1},                                   /* #79 */
     {"knob_btns", &s_ko_btns, 0, 1},                                     /* build 152: the Tiny's Settings / Save icons */
     {"block_dials", &s_dials, 0, 1}, {"dial_pos", &s_dial_pos, 0, 1},    /* build 154 */
     {"dbl_default", &s_dbl_def, 0, 1},                                   /* build 156 */
     {"in_flat", &s_in_flat, 0, 1},                                       /* build 157 */
 #ifdef OPENSTOMP_CUSTOM_HOME
-    {"palette", &s_palette, 0, UI_CTHEME_COUNT},
+    {"scheme", &s_palette, 0, UI_CTHEME_COUNT},
     {"ui_style", &s_ui_style, 0, UI_CSTYLE_COUNT - 1},
 #endif
     {"lcd_bright", &s_lcd_bright, 0.1f, 1.0f},
@@ -2693,7 +2845,10 @@ __attribute__((noipa)) static void prefs_apply(void)       /* every main-loop pa
                            || scenes_in_preset() ? scene_cur + 1 : 0),
         .fs_mode = (uint8_t)(sidx(&s_fs_mode) + 1), .list_hold = s_list_hold > 0.5f, .fs_tag_bg = fs_tag_rgb(),
         .edited_word = s_edited_word > 0.5f,
-        .perf = s_home < 0.5f, .names = s_tile_names > 0.5f, .load_each = s_turn_load > 0.5f,   /* #79 */
+#ifdef OPENSTOMP_CUSTOM_HOME
+        .live = s_home > 1.5f, .compare = (uint8_t)cmp_on, .scene_name = scene_label,
+#endif
+        .perf = s_home < 0.5f || s_home > 1.5f, .names = s_tile_names > 0.5f, .load_each = s_turn_load > 0.5f,   /* #79 */
         .dials = s_dials < 0.5f, .dial_pos = s_dial_pos > 0.5f, .dbl_def = s_dbl_def > 0.5f,                                 /* build 154 */
 #ifdef OPENSTOMP_CUSTOM_HOME
         .knob_only = (uint8_t)(tiny ? UI_KO_ON | UI_KO_ICON | (sidx(&s_ko_menu) != 1 ? UI_KO_HOLD : 0)
@@ -2752,6 +2907,11 @@ static int set_two;                                         /* build 109: the se
 static void settings_apply(const struct preset *p)
 {
     for (uint32_t j = 0; j < p->n; j++)
+#ifdef OPENSTOMP_CUSTOM_HOME
+        if (keyeq(p->e[j].key, "palette")) s_palette = palette_migrate(p->e[j].v, 1);
+        else if (keyeq(p->e[j].key, "colours")) s_palette = palette_migrate(p->e[j].v, 0);
+        else
+#endif
         if (!cc_load_entry(0, p->e[j].key, p->e[j].v))     /* (v55: "@...": the global CC map) */
             for (unsigned k = 0; k < NSKEYS; k++)
                 if (keyeq(p->e[j].key, skeys[k].key)) {
@@ -2961,8 +3121,14 @@ __attribute__((noipa)) static int ctl_scene_go(int c, int dir, int src)   /* noi
         scene_cur = c;
         ctl_src_scene = src;
     }
+#ifdef OPENSTOMP_CUSTOM_HOME
+    char m[28], *o = fmt_u(put(m, "Scene "), (uint32_t)c + 1);
+    *o = 0;
+    if (scene_label(c)) put(put(o, ": "), scene_label(c));
+#else
     char m[12];
     fmt_u(put(m, "Scene "), (uint32_t)c + 1)[0] = 0;
+#endif
     ui_note(m, "", 1);
     return c;
 }
@@ -3439,6 +3605,18 @@ static void chord_fire(int looper)                         /* a button pair: its
     } else if (looper) loop_mode_toggle();
     else drums_set(!dr_on, 1);
 }
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* A hold's progress: shown from HOLD_SHOW_MS on (a tap never shows it), in 5 % steps (each one is a redraw) */
+enum { HOLD_SHOW_MS = 180, HOLD_BACK_MS = 500, HOLD_HOME_MS = 1200, HOLD_SAVE_MS = 600 };
+static int hold_shown;
+UI_COLD static void hold_show(uint32_t t, uint32_t from, uint32_t to, const char *label)
+{
+    int pct = t < HOLD_SHOW_MS || t < from ? 0 : t >= to ? 100 : (int)((t - from) * 100u / (to - from));
+    pct = pct ? pct - pct % 5 + 1 : 0;
+    if (pct != hold_shown) { hold_shown = pct; ui_hold_progress(pct, label); }
+}
+static void hold_hide(void) { if (hold_shown) { hold_shown = 0; ui_hold_progress(0, 0); } }
+#endif
 #include "buttons.h"                                       /* v56: Settings > Buttons (was mod_input: v46 / v51 pairs) */
 __attribute__((noipa)) static void menu_do(int a)         /* v62: the menu's row a (noipa: tests) */
 {
@@ -3451,10 +3629,12 @@ __attribute__((noipa)) static void menu_do(int a)         /* v62: the menu's row
 #ifdef OPENSTOMP_CUSTOM_HOME
     else if (a == 7) ui_preset_page_button();
     else if (a == 8) {
-        s_home = (s_home < 0.5f) ? 1.0f : 0.0f;
+        int h = sidx(&s_home);                             /* Performance, Live, Chain */
+        s_home = h == 0 ? 2.0f : h == 2 ? 1.0f : 0.0f;
         prefs_apply();
-        ui_home_view_sync(s_home > 0.5f);
+        ui_home_view_sync(sidx(&s_home) == 1);
     }
+    else if (a == 9) menu_cmp = 1;
 #endif
 }
 __attribute__((noipa)) static int fs_menus(int side)       /* v62: Settings > Menu > Footswitches in menus (away from Home) */
@@ -3615,8 +3795,9 @@ static struct {                                             /* the inputs' state
     int edit_pending;                                       /* edit knob down on Home: press or hold? */
     uint32_t dbl_t0;                                        /* build 111: a press on Home waiting for a second */
     int dbl_pending;
+    int back_held;                                          /* the Tiny Stomp's knob: held on after a step back */
     int vol_kv;                                             /* the volume knob's reading (0..255; status "knob=") */
-} IN = {-1000u, -1000u, 0, 0, 0, 0, 0, -100};                     /* (lights on from the start) */
+} IN = {-1000u, -1000u, 0, 0, 0, 0, 0, 0, -100};                     /* (lights on from the start) */
 static void fx_fail_note(void)                              /* v75: an effect module failed: say which */
 {
     if (fxmods_fails == fx_fails_seen) return;
@@ -3693,26 +3874,17 @@ static void volume_poll(void)
         }
     }
 }
-#ifdef OPENSTOMP_CUSTOM_HOME
-static uint8_t qs_latched;
-#endif
 static void footswitch_poll(uint32_t ms)                    /* the footswitches, and their lights */
 {
     int fl = bt_take(BT_FL), fr = bt_take(BT_FR);          /* (every press, at its time: tap tempo) */
     uint32_t at_l = fl ? bt_ms(BT_FL, ms) : ms, at_r = fr ? bt_ms(BT_FR, ms) : ms;
 #ifdef OPENSTOMP_CUSTOM_HOME
-    int both_qs = ((bt_down >> BT_FR) & 1u) && ((bt_down >> BT_EDIT) & 1u);
-    if (both_qs && !qs_latched && !tun_on && ui_home_save_chord_ok()) {
-        qs_latched = 1;
-        IN.edit_pending = 0; IN.dbl_pending = 0;
-        ui_qsave_open();
-        lights_update(ms, IN.blink_l, IN.blink_r);
-        return;
-    }
-    if (qs_latched) {
-        if (!((bt_down >> BT_FR) & 1u) && !((bt_down >> BT_EDIT) & 1u)) qs_latched = 0;
-        lights_update(ms, IN.blink_l, IN.blink_r);
-        return;
+    /* the Tiny Stomp has no SAVE button: with the knob held, the right footswitch saves (in that order only) */
+    if (tiny && fr && (bt_down >> BT_EDIT & 1u) && !tun_on && ui_quick_save()) {
+        (void)bt_take(BT_EDIT);
+        IN.edit_pending = IN.back_held = 0;
+        hold_hide();
+        fr = 0;
     }
 #endif
     if (fl) IN.blink_l = ms;
@@ -3737,9 +3909,6 @@ __attribute__((noipa)) static void knob_input(uint32_t ms)  /* the edit knob (an
     int turn = enc_steps; enc_steps = 0;
     irq_on();
     if (s_knob_rev > 0.5f) turn = -turn;                   /* Settings > Controls > Knob direction */
-#ifdef OPENSTOMP_CUSTOM_HOME
-    if (qs_latched) { (void)bt_take(BT_EDIT); IN.edit_pending = 0; IN.dbl_pending = 0; return; }
-#endif
     /* edit knob press: on Home a hold picks up a block, so there the press counts on release */
     int press = 0;
     if (bt_take(BT_EDIT)) {
@@ -3752,10 +3921,25 @@ __attribute__((noipa)) static void knob_input(uint32_t ms)  /* the edit knob (an
         else if (ms - IN.edit_t0 >= (hold_ms_tab[sidx(&s_hold) % 5] ? hold_ms_tab[sidx(&s_hold) % 5] : 500u)) {
             IN.edit_pending = 0;                              /* (moving a block, or a list as a list; v62: Back) */
             IN.dbl_pending = 0;                               /* (build 111: a press, then a hold: the hold) */
+#ifdef OPENSTOMP_CUSTOM_HOME
+            IN.back_held = tiny && (tun_on || ui_hold_is_back());
+#endif
             if (!tun_on) ui_hold();
             else if (tiny) tuner_set(0);
+#ifdef OPENSTOMP_CUSTOM_HOME
+            if (ui_at_perf_home()) IN.back_held = 0;          /* (that step was the last) */
+#endif
         }
     }
+#ifdef OPENSTOMP_CUSTOM_HOME
+    /* the Tiny Stomp: the hold went one step back; held on, all the way Home */
+    if (IN.back_held) {
+        uint32_t t = ms - IN.edit_t0;
+        if (!(bt_down >> BT_EDIT & 1u)) { IN.back_held = 0; hold_hide(); }
+        else if (t >= HOLD_HOME_MS) { IN.back_held = 0; hold_hide(); ui_go_home(); }
+        else hold_show(t, HOLD_BACK_MS, HOLD_HOME_MS, "HOLD: HOME");
+    }
+#endif
     if (rem_hold) { rem_hold = 0; ui_hold(); }
     turn += rem_turn; press |= rem_press;
     rem_turn = rem_press = 0;
@@ -3764,28 +3948,7 @@ __attribute__((noipa)) static void knob_input(uint32_t ms)  /* the edit knob (an
         bind_done(press ? 0u : 0xFFFFu);
         turn = press = 0; IN.edit_pending = 0; IN.dbl_pending = 0;
     }
-#ifdef OPENSTOMP_CUSTOM_HOME
-    /* build 111: a double press on Performance Home opens the menu (s_ko_dbl).
-     * From ANY other screen (Chain View, Split View, Block Edit, Settings, List, Tuner, etc.),
-     * a double press returns straight to Performance Home. */
-    enum { DBL_MS = 450 };
-    uint32_t press_t = bt_ms(BT_EDIT, ms);
-    if (turn) IN.dbl_pending = 0;
-    if (press && IN.dbl_pending && press_t - IN.dbl_t0 < DBL_MS) {
-        uint8_t kind = IN.dbl_pending;
-        IN.dbl_pending = 0; press = 0;
-        if (kind == 1 && !tun_on) {
-            ui_home_button(); ui_menu();
-        } else if (kind == 2 && (tun_on || !ui_at_perf_home())) {
-            if (tun_on) tuner_set(0);
-            ui_go_home();
-        }
-    } else if (press) {
-        if (!tun_on && ui_at_perf_home()) IN.dbl_pending = (s_ko_dbl > 0.5f) ? 1 : 0;
-        else IN.dbl_pending = 2;
-        IN.dbl_t0 = press_t;
-    }
-#else
+#ifndef OPENSTOMP_CUSTOM_HOME                              /* (there a hold opens the menu; a double press: a default) */
     /* build 111: a double press on Home opens the menu (Tiny Stomp; Settings > Knob and Buttons). The first press acts
      * at once (build 111 made it wait, and opening a block felt slow); a second within DBL_MS goes back Home from what
      * the first opened, and opens the menu. A turn or a hold in between: no double press. */
@@ -3989,6 +4152,18 @@ int main(void)
         chain_poll();                                      /* v58: the free chain (chain.h) */
         if (pp_save) { pp_save = 0; ui_save_button(); }   /* v59: the Preset page's Save / rename */
         if (pp_del) { pp_del = 0; pp_delete(); }           /* v60e: the Preset page's Delete preset */
+#ifdef OPENSTOMP_CUSTOM_HOME
+        if (pp_undo) {
+            pp_undo = 0;
+            ui_go_home();
+            if (preset_cur >= 0 && !p_load(preset_cur)) ui_message("Changes discarded", "");
+        }
+        if (menu_cmp && !preset_settle) {                  /* Compare: the saved sound <-> the edited one */
+            menu_cmp = 0;
+            if (!cmp_on && !p_edited()) ui_message(preset_cur < 0 ? "No preset loaded" : "No changes to compare", "");
+            else { cmp_swap(!cmp_on); ui_message(cmp_on ? "Now: the saved version" : "Now: your changes", ""); }
+        }
+#endif
         if (menu_go) { int a = menu_go - 1; menu_go = 0; ui_home_button(); menu_do(a); }   /* v62: the menu's row */
         pk_groups(&pk_nam); pk_groups(&pk_ir);             /* Model / Variant rows -> the slot, the slot -> them */
         pk_rows_in(&pk_nam); pk_rows_in(&pk_ir);

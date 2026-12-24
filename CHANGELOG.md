@@ -10,6 +10,39 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 
 ## [Unreleased]
 
+### Changed (the six-style UI, `CUSTOM_HOME=1`)
+
+- **Hold gestures**: HOME held half a second goes Home from any screen (a tap: one step back, as before); SAVE held
+  asks to save over the preset in use (Yes, No), a tap opens Save, Save as..., Cancel. On the Tiny Stomp the knob held goes back, held on
+  goes Home, and with the knob held the right footswitch saves. A strip shows how long is left. They replace the double
+  press and the quick save's button chord. Holding the knob on Home opens the menu.
+- **Brutal, Soft and Glass** share one new Home: larger preset name, readable scenes and footswitches.
+- **Preset Name Size, Edited Mark and Footswitch Bar** work in every style.
+- **Pages**: every EQ band can be chosen and says what it changes, graphic EQs are sliders, the cab's curve follows its
+  cuts, the looper, the drums and the mixer have pages with all their controls and real values, Settings show each row's
+  help. A footswitch asks before it leaves a page's unsaved edits.
+- **Colours**: 20 themes, 10 dark and 10 light, with checked contrast, instead of 28; an old choice becomes the nearest
+  one. Tokyo Neon keeps its pink; Tokyo Night is new. The blocks' colours are easier to
+  tell apart, in dark and light themes.
+- **Split**: the knob goes through both rows from the chain itself, with a "+" at the end of each; a press on Split opens
+  its own controls. A block being moved goes through the rows too.
+- **Quick menu**: the tuner, the looper and the drums first, and words for what each row is set to. **Settings** come in
+  five groups: Playing, Sound, Screen, Connections and This Pedal.
+- **Preset page**: Delete is last and red. The bottom line names the action (Save, Delete, Compare...).
+- An Amp with no model or a Cab with no IR says so, and how to load one. Home shows when the drums or a loop play.
+- **Brutal, Soft and Glass** write in sentence case, in one typeface.
+
+### Added (the six-style UI, `CUSTOM_HOME=1`)
+
+- **Compare with saved** (quick menu and preset page): hear the saved preset, then go back to your changes.
+  **Discard changes**, there and in the Save question, goes back to the saved preset.
+- **Live view** (Home View): the preset's name, the scene and the footswitches, large.
+- **Scene names** (preset page): a name from a list for each scene, kept in the preset.
+
+### Changed
+
+- **Moving a block** past a Split leaves it where you put it, before the Split or after the rows.
+
 ## [1.2.1] - 2026-12-17
 
 Build 161: 1.2.1-beta.1 as a stable release. Use it with Open Stomp Manager 0.13.1 (it doesn't show the new

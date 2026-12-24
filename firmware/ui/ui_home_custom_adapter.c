@@ -16,29 +16,29 @@ typedef struct {
 } block_cat_t;
 
 static const block_cat_t UI_CUSTOM_RO block_cats[10] = {
-    {"GAT", "GATE",      UI_RGB565(0x4A, 0xDE, 0x80), UI_RGB565(0x11, 0x3A, 0x22), UI_CICON_GAT},
-    {"OD",  "OVERDRIVE", UI_RGB565(0xFB, 0x92, 0x3C), UI_RGB565(0x46, 0x22, 0x0A), UI_CICON_OD},
-    {"NAM", "NAM",       UI_RGB565(0x38, 0xE1, 0xF5), UI_RGB565(0x0D, 0x3B, 0x47), UI_CICON_NAM},
-    {"CAB", "IR CAB",    UI_RGB565(0x2D, 0xD4, 0xBF), UI_RGB565(0x0D, 0x3A, 0x35), UI_CICON_CAB},
-    {"EQ",  "PARAM EQ",  UI_RGB565(0x60, 0xA5, 0xFA), UI_RGB565(0x16, 0x2E, 0x57), UI_CICON_EQ},
-    {"MOD", "MOD",       UI_RGB565(0xC0, 0x84, 0xFC), UI_RGB565(0x34, 0x1B, 0x52), UI_CICON_MOD},
-    {"DLY", "DELAY",     UI_RGB565(0x56, 0xCC, 0xFA), UI_RGB565(0x12, 0x35, 0x4E), UI_CICON_DLY},
-    {"RVB", "REVERB",    UI_RGB565(0xF4, 0x72, 0xB6), UI_RGB565(0x47, 0x16, 0x30), UI_CICON_RVB},
-    {"WAH", "WAH",       UI_RGB565(0xFB, 0xBF, 0x24), UI_RGB565(0x47, 0x32, 0x08), UI_CICON_WAH},
-    {"SPL", "SPLIT",     UI_RGB565(0x38, 0xE1, 0xF5), UI_RGB565(0x0D, 0x3B, 0x47), UI_CICON_SPL}
+    {"GATE", "GATE",      UI_RGB565(0x51, 0xB8, 0x3C), UI_RGB565(0x18, 0x32, 0x18), UI_CICON_GAT},
+    {"OD",  "OVERDRIVE", UI_RGB565(0xF5, 0x82, 0x30), UI_RGB565(0x3F, 0x25, 0x15), UI_CICON_OD},
+    {"AMP", "AMP",       UI_RGB565(0x36, 0xC6, 0xC4), UI_RGB565(0x12, 0x36, 0x38), UI_CICON_NAM},
+    {"CAB", "IR CAB",    UI_RGB565(0x3D, 0xF0, 0xB8), UI_RGB565(0x13, 0x40, 0x35), UI_CICON_CAB},
+    {"EQ",  "PARAM EQ",  UI_RGB565(0xA8, 0xB0, 0xFE), UI_RGB565(0x2D, 0x30, 0x46), UI_CICON_EQ},
+    {"MOD", "MOD",       UI_RGB565(0xD9, 0x77, 0xEC), UI_RGB565(0x39, 0x23, 0x42), UI_CICON_MOD},
+    {"DLY", "DELAY",     UI_RGB565(0x1F, 0xA5, 0xFA), UI_RGB565(0x0C, 0x2E, 0x45), UI_CICON_DLY},
+    {"REV", "REVERB",    UI_RGB565(0xFC, 0x9D, 0xB6), UI_RGB565(0x41, 0x2C, 0x35), UI_CICON_RVB},
+    {"WAH", "WAH",       UI_RGB565(0xEF, 0xC8, 0x2A), UI_RGB565(0x3E, 0x36, 0x13), UI_CICON_WAH},
+    {"SPL", "SPLIT",     UI_RGB565(0x36, 0xC6, 0xC4), UI_RGB565(0x12, 0x36, 0x38), UI_CICON_SPL}
 };
 
 static const block_cat_t UI_CUSTOM_RO block_cats_light[10] = {
-    {"GAT", "GATE",      UI_RGB565(0x0F, 0x6B, 0x32), UI_RGB565(0xA7, 0xE8, 0xBE), UI_CICON_GAT},
-    {"OD",  "OVERDRIVE", UI_RGB565(0x9A, 0x34, 0x08), UI_RGB565(0xFD, 0xC8, 0x99), UI_CICON_OD},
-    {"NAM", "NAM",       UI_RGB565(0x0B, 0x5F, 0x78), UI_RGB565(0x99, 0xE3, 0xF2), UI_CICON_NAM},
-    {"CAB", "IR CAB",    UI_RGB565(0x0C, 0x5E, 0x58), UI_RGB565(0x94, 0xE5, 0xDB), UI_CICON_CAB},
-    {"EQ",  "PARAM EQ",  UI_RGB565(0x16, 0x3F, 0xB2), UI_RGB565(0xAE, 0xCE, 0xFC), UI_CICON_EQ},
-    {"MOD", "MOD",       UI_RGB565(0x63, 0x1A, 0xA8), UI_RGB565(0xD4, 0xBA, 0xFA), UI_CICON_MOD},
-    {"DLY", "DELAY",     UI_RGB565(0x05, 0x53, 0x82), UI_RGB565(0xA3, 0xDA, 0xFA), UI_CICON_DLY},
-    {"RVB", "REVERB",    UI_RGB565(0x9D, 0x14, 0x4C), UI_RGB565(0xF7, 0xB8, 0xD6), UI_CICON_RVB},
-    {"WAH", "WAH",       UI_RGB565(0x92, 0x4E, 0x04), UI_RGB565(0xF9, 0xDC, 0x82), UI_CICON_WAH},
-    {"SPL", "SPLIT",     UI_RGB565(0x0B, 0x5F, 0x78), UI_RGB565(0x99, 0xE3, 0xF2), UI_CICON_SPL}
+    {"GATE", "GATE",      UI_RGB565(0x0A, 0x6B, 0x10), UI_RGB565(0xBF, 0xD9, 0xC1), UI_CICON_GAT},
+    {"OD",  "OVERDRIVE", UI_RGB565(0x8F, 0x2F, 0x08), UI_RGB565(0xE2, 0xC9, 0xBF), UI_CICON_OD},
+    {"AMP", "AMP",       UI_RGB565(0x1F, 0x64, 0x75), UI_RGB565(0xC5, 0xD7, 0xDB), UI_CICON_NAM},
+    {"CAB", "IR CAB",    UI_RGB565(0x00, 0x52, 0x3B), UI_RGB565(0xBD, 0xD2, 0xCC), UI_CICON_CAB},
+    {"EQ",  "PARAM EQ",  UI_RGB565(0x44, 0x49, 0xC4), UI_RGB565(0xCE, 0xD0, 0xF0), UI_CICON_EQ},
+    {"MOD", "MOD",       UI_RGB565(0x6B, 0x13, 0x83), UI_RGB565(0xD9, 0xC2, 0xDF), UI_CICON_MOD},
+    {"DLY", "DELAY",     UI_RGB565(0x00, 0x3F, 0x71), UI_RGB565(0xBD, 0xCD, 0xDA), UI_CICON_DLY},
+    {"REV", "REVERB",    UI_RGB565(0xA4, 0x0C, 0x59), UI_RGB565(0xE7, 0xC0, 0xD4), UI_CICON_RVB},
+    {"WAH", "WAH",       UI_RGB565(0x6B, 0x5A, 0x00), UI_RGB565(0xD9, 0xD4, 0xBD), UI_CICON_WAH},
+    {"SPL", "SPLIT",     UI_RGB565(0x1F, 0x64, 0x75), UI_RGB565(0xC5, 0xD7, 0xDB), UI_CICON_SPL}
 };
 
 /* Persistent adapter state in OCRAM (zeroed at boot, zero DTCM cost) */
@@ -53,7 +53,7 @@ static struct {
     bool last_bt;
     uint32_t last_frame_hash;
 
-    char toast_text[40];
+    char toast_text[48];
     uint8_t toast_level;
     uint8_t toast_ticks;
     uint32_t last_ui_ticks;
@@ -79,7 +79,7 @@ UI_CUSTOM_FN static char *a_put_up_n(char *dst, int cap, const char *src)
     int i = 0;
     if (cap <= 0) return dst;
     if (src) {
-        bool upper = ui_custom_get_style() != UI_CSTYLE_STOCK;
+        bool upper = ui_custom_get_style() < UI_CSTYLE_STOCK;
         while (src[i] && src[i] != '\t' && i < cap - 1) {
             char c = src[i];
             /* Keep 'x' lowercase in speaker ratios such as 4x12 or 2x12 for legibility */
@@ -97,7 +97,8 @@ UI_CUSTOM_FN static char *a_put_up_n(char *dst, int cap, const char *src)
 UI_CUSTOM_FN static char *a_put(char *o, const char *s)
 {
     if (s) {
-        while (*s && *s != '\t') *o++ = to_up(*s++);
+        bool up = ui_custom_get_style() < UI_CSTYLE_BRUTAL;
+        while (*s && *s != '\t') { *o++ = up ? to_up(*s) : *s; s++; }
     }
     *o = '\0';
     return o;
@@ -365,28 +366,6 @@ UI_CUSTOM_FN static void split_hero_name(const char *nm, char *l1, char *l2)
     }
 }
 
-/* Compact <=10-char preset label for Chain View top bar ("P04 HEAVEN'S") without mid-word cut */
-UI_CUSTOM_FN static void make_short_name(const char *nm, char *out, int cap)
-{
-    if (!nm || !nm[0]) {
-        a_put_up_n(out, cap, "NO PRESET");
-        return;
-    }
-    while (*nm == ' ') nm++;
-    int len = 0;
-    while (nm[len]) len++;
-    int max_c = cap - 1 < 10 ? cap - 1 : 10;
-    if (len <= max_c) {
-        a_put_up_n(out, max_c + 1, nm);
-        return;
-    }
-    int sp = -1;
-    for (int i = 2; i <= max_c && nm[i]; i++) {
-        if (nm[i] == ' ') sp = i;
-    }
-    int take = sp > 0 ? sp : max_c;
-    a_put_up_n(out, take + 1, nm);
-}
 UI_CUSTOM_FN static uint8_t map_theme(const struct ui_theme *t)
 {
     if (adp.forced_theme_plus1 > 0u)
@@ -398,7 +377,7 @@ UI_CUSTOM_FN static uint8_t map_theme(const struct ui_theme *t)
     if (a_starts(t->name, "Amber"))
         return UI_CTHEME_STUDIO_AMBER;
     if (a_starts(t->name, "Ember"))
-        return UI_CTHEME_VINTAGE_TUBE;
+        return UI_CTHEME_STUDIO_AMBER;
     if (a_starts(t->name, "Graphite"))
         return UI_CTHEME_OLED_MONO;
     if (a_starts(t->name, "Forest"))
@@ -406,7 +385,7 @@ UI_CUSTOM_FN static uint8_t map_theme(const struct ui_theme *t)
     if (a_starts(t->name, "Violet"))
         return UI_CTHEME_MIDNIGHT_VIOLET;
     if (a_starts(t->name, "Slate") || a_starts(t->name, "Ocean"))
-        return UI_CTHEME_NORDIC_SLATE;
+        return UI_CTHEME_OBSIDIAN_CYAN;
     return UI_CTHEME_OBSIDIAN_CYAN;
 }
 
@@ -484,10 +463,10 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
         dst->id[2] = bc->tag[1] ? copy_ch : '\0';
         dst->id[3] = '\0';
     } else {
-        a_put_up_n(dst->id, (int)sizeof(dst->id), bc->tag);
+        a_put_up_n(dst->id, (int)sizeof(dst->id), ui_case(bc->tag));
     }
 
-    a_put_up_n(dst->name, (int)sizeof(dst->name), ub->name ? ub->name : bc->title);
+    a_put_up_n(dst->name, (int)sizeof(dst->name), ub->name ? ub->name : ui_case(bc->title));
     dst->color   = theme == UI_CTHEME_STOCK_AUTO ? stock_block_color(ub, fw->theme, cat)
                  : th->is_mono ? th->text : bc->color;
     dst->bg      = th->is_mono ? th->surface2 : bc->bg;
@@ -495,6 +474,7 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
     dst->lane    = lane;
     dst->active  = fw_block_on(fw, b);
     dst->is_post = is_post;
+    dst->empty = false;
     dst->model[0] = '\0';
 
     for (int k = 0; k < 3; k++) {
@@ -513,6 +493,11 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
         ui_label_p = &prms[0];
         a_put_up_n(dst->model, (int)sizeof(dst->model),
                    strip_slot_num(prms[0].label(a_round(*prms[0].v))));
+        if (a_starts(prms[0].label(a_round(*prms[0].v)), "None") && (cat == 2 || cat == 3)) {
+            a_put(dst->model, ui_case(cat == 2 ? "NO MODEL" : "NO IR"));
+            dst->empty = true;                             /* (switched on, it still does nothing) */
+            dst->active = false;
+        }
         start_p = 1;
         /* Skip Variant / Preset secondary list rows when picking the 3 bar gauges */
         if (np > 1 && prms[1].fmt == UI_LIST) {
@@ -529,7 +514,7 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
             start_p = 2;
         }
     } else if (cat == 0) {
-        a_put(dst->model, "NOISE GATE");
+        a_put(dst->model, ui_case("NOISE GATE"));
     }
 
     /* Pick up to 3 continuous bar parameters (for Parametric EQ, pick Bass / Mid / Treble gains) */
@@ -586,12 +571,9 @@ UI_CUSTOM_FN static void build_footswitch_card(const ui_fw_view_t *fw, int side,
     static const char *const UI_CUSTOM_RO mode_names[5] = {
         "STOMP", "PRESETS", "SCENES", "STOMP", "LOOPER"
     };
-    static const char *const UI_CUSTOM_RO sc_names[4] = {
-        "CLEAN", "LEAD", "AMBIENT", "SOLO"
-    };
     const struct ui_prefs *pf = fw->prefs;
     uint8_t fm = pf ? (pf->fs_mode % 5u) : 0u;
-    a_put(out->mode, mode_names[fm]);
+    a_put(out->mode, ui_case(mode_names[fm]));
 
     /* Exact physical LED colour when provided by lights.h (fs_tag_bg), else semantic mode colour */
     uint16_t base_led = (pf && pf->fs_tag_bg) ? pf->fs_tag_bg
@@ -601,7 +583,7 @@ UI_CUSTOM_FN static void build_footswitch_card(const ui_fw_view_t *fw, int side,
     out->led_color = base_led;
 
     if (!pf) {
-        a_put(out->label, side == 0 ? "PREV" : "NEXT");
+        a_put(out->label, ui_case(side == 0 ? "PREV" : "NEXT"));
         return;
     }
 
@@ -614,9 +596,9 @@ UI_CUSTOM_FN static void build_footswitch_card(const ui_fw_view_t *fw, int side,
         int b = (int)pf->fs_blk[side] - 1;
         int cat = block_cat_of(fw, b);
         bool on = fw_block_on(fw, b);
-        char *o = a_put(out->label, block_cats[cat].tag);
+        char *o = a_put(out->label, ui_case(block_cats[cat].tag));
         o = a_put(o, ": ");
-        a_put(o, on ? "ON" : "OFF");
+        a_put(o, on ? "On" : "Off");
         out->led_color = on ? (pf->fs_tag_bg ? pf->fs_tag_bg : block_cats[cat].color) : t->dim;
         return;
     }
@@ -624,16 +606,16 @@ UI_CUSTOM_FN static void build_footswitch_card(const ui_fw_view_t *fw, int side,
     int a = pf->fs[side];
     int nb = fw->nb > 0 ? fw->nb : 8;
     if (a == UI_FS_TAP(nb)) {
-        char *o = a_put(out->label, "TAP ");
+        char *o = a_put(out->label, "Tap ");
         a_put_u(o, pf->bpm ? pf->bpm : 120u);
         return;
     }
     if (a == UI_FS_LOOP_A(nb) || a == UI_FS_LOOP_B(nb)) {
         uint8_t lst = fw->looper ? (fw->looper->state % 6u) : 0u;
         if (a == UI_FS_LOOP_A(nb))
-            a_put(out->label, lst == 1u ? "PLAY" : lst == 2u ? "OVERDUB" : "RECORD");
+            a_put(out->label, ui_case(lst == 1u ? "PLAY" : lst == 2u ? "OVERDUB" : "RECORD"));
         else
-            a_put(out->label, lst == 4u ? "PLAY" : "STOP");
+            a_put(out->label, ui_case(lst == 4u ? "PLAY" : "STOP"));
         return;
     }
     if (a >= UI_FS_SCENE_PREV(nb) && a < UI_FS_SCENE_1(nb) + UI_SCENES) {
@@ -641,10 +623,11 @@ UI_CUSTOM_FN static void build_footswitch_card(const ui_fw_view_t *fw, int side,
         int to = (a == UI_FS_SCENE_PREV(nb)) ? (cur + 3) % 4
                : (a == UI_FS_SCENE_NEXT(nb)) ? (cur + 1) % 4
                : (a - UI_FS_SCENE_1(nb));
-        (void)sc_names;
         out->label[0] = 'S';
         out->label[1] = (char)('1' + (to & 3));
         out->label[2] = '\0';
+        const char *nm = pf->scene_name ? pf->scene_name(to & 3) : 0;
+        if (nm) { out->label[2] = ' '; a_put_up_n(out->label + 3, (int)sizeof(out->label) - 3, nm); }
         out->led_color = pf->fs_tag_bg ? pf->fs_tag_bg : t->amber;
         return;
     }
@@ -652,28 +635,22 @@ UI_CUSTOM_FN static void build_footswitch_card(const ui_fw_view_t *fw, int side,
         int b = a - 2;
         int cat = block_cat_of(fw, b);
         bool on = fw_block_on(fw, b);
-        char *o = a_put(out->label, block_cats[cat].tag);
+        char *o = a_put(out->label, ui_case(block_cats[cat].tag));
         o = a_put(o, ": ");
-        a_put(o, on ? "ON" : "OFF");
+        a_put(o, on ? "On" : "Off");
         out->led_color = on ? (pf->fs_tag_bg ? pf->fs_tag_bg : block_cats[cat].color) : t->dim;
         return;
     }
 
     int target = step_preset_from(fw->presets, pf->wrap != 0, a ? 1 : -1);
-    if (ui_custom_get_style() == UI_CSTYLE_STOCK) {
-        if (target < 0) a_put(out->label, "-");
-        else {
-            char *o = a_put_pad2(out->label, target + 1);
-            *o++ = ' ';
-            a_put_up_n(o, (int)sizeof(out->label) - (int)(o - out->label), fw->presets->name(target));
-        }
-    } else if (target < 0) {
-        a_put(out->label, "PRESET --");
-        out->led_color = t->dim;
-    } else {
-        char *o = a_put(out->label, "PRESET ");
-        a_put_pad2(o, target + 1);
+    if (target < 0) {
+        a_put(out->label, "-");
+        out->led_color = ui_custom_get_style() == UI_CSTYLE_STOCK ? out->led_color : t->dim;
+        return;
     }
+    char *o = a_put_pad2(out->label, target + 1);
+    *o++ = ' ';
+    a_put_up_n(o, (int)sizeof(out->label) - (int)(o - out->label), fw->presets->name(target));
 }
 
 /* ---- Overlay triggers & edge detection --------------------------------------------------------- */
@@ -692,17 +669,17 @@ UI_CUSTOM_COLD void ui_custom_trigger_toast(const char *text, uint8_t level, uin
 
 UI_CUSTOM_COLD void ui_custom_adapter_notify_msg(const char *a, const char *b)
 {
-    char combined[48];
+    char combined[48], shown[48];                          /* (in capitals: to tell its kind) */
     int n = 0;
     if (a) {
         for (int i = 0; a[i] && n < (int)sizeof(combined) - 1; i++)
-            combined[n++] = to_up(a[i]);
+            { shown[n] = a[i]; combined[n++] = to_up(a[i]); }
     }
     if (b) {
         for (int i = 0; b[i] && n < (int)sizeof(combined) - 1; i++)
-            combined[n++] = to_up(b[i]);
+            { shown[n] = b[i]; combined[n++] = to_up(b[i]); }
     }
-    combined[n] = '\0';
+    combined[n] = shown[n] = '\0';
     if (!n) return;
 
     uint8_t lvl = UI_CTOAST_ACCENT;
@@ -717,7 +694,7 @@ UI_CUSTOM_COLD void ui_custom_adapter_notify_msg(const char *a, const char *b)
     else if (a_contains(combined, " OFF") || a_contains(combined, "REMOVED"))
         lvl = UI_CTOAST_MUTED;
 
-    ui_custom_trigger_toast(combined, lvl, 34u);
+    ui_custom_trigger_toast(shown, lvl, 34u);
 }
 
 UI_CUSTOM_COLD void ui_custom_set_hold_overlay(uint8_t pct, const char *label)
@@ -728,6 +705,9 @@ UI_CUSTOM_COLD void ui_custom_set_hold_overlay(uint8_t pct, const char *label)
     else if (pct == 0u)
         adp.hold_label[0] = '\0';
 }
+
+UI_CUSTOM_COLD uint8_t ui_custom_hold_pct(void) { return adp.hold_pct; }
+UI_CUSTOM_COLD const char *ui_custom_hold_label(void) { return adp.hold_label; }
 
 UI_CUSTOM_COLD void ui_custom_set_floating_menu(bool open, uint8_t idx)
 {
@@ -764,24 +744,30 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
                            fw->presets->edited() != 0);
     out->preset_pending = (fw->ph_pend >= 0);
 
-    if (ui_custom_get_style() == UI_CSTYLE_STOCK) {
-        a_put_up_n(out->stock_name, (int)sizeof(out->stock_name), pnm);
-        if (fw->prefs) {
-            out->stock_name_size = fw->prefs->name_size;
-            out->stock_edited_word = fw->prefs->edited_word != 0;
-            out->stock_show_bar = fw->prefs->show_bar != 0;
-            out->stock_show_dsp = fw->prefs->show_dsp != 0 && fw->dsp_pct >= 0;
-            out->stock_fs_tag_bg = fw->prefs->fs_tag_bg;
+    a_put_up_n(out->name, (int)sizeof(out->name), pnm);
+    if (fw->prefs) {
+        out->name_size = fw->prefs->name_size;
+        out->edited_word = fw->prefs->edited_word != 0 || fw->prefs->compare;
+        out->edited_txt  = fw->prefs->compare ? "SAVED" : "EDITED";
+        out->live        = fw->prefs->live != 0;
+        for (int i = 0; i < 4; i++) {
+            const char *nm = fw->prefs->scene_name ? fw->prefs->scene_name(i) : 0;
+            a_put_up_n(out->scene_name[i], (int)sizeof(out->scene_name[i]), nm ? nm : "Scene 1");
+            if (!nm) out->scene_name[i][6] = (char)('1' + i);
         }
+        out->show_bar = fw->prefs->show_bar != 0;
+        out->show_dsp = fw->prefs->show_dsp != 0 && fw->dsp_pct >= 0;
+        out->fs_tag_bg = fw->prefs->fs_tag_bg;
     }
 
     split_hero_name(pnm, out->name_line1, out->name_line2);
-    make_short_name(pnm, out->short_name, (int)sizeof(out->short_name));
     out->subtitle[0] = '\0';
 
     uint16_t bpm = (fw->prefs && fw->prefs->bpm) ? fw->prefs->bpm
                  : (fw->drums && fw->drums->bpm) ? fw->drums->bpm : 120u;
     out->bpm = bpm;
+    out->drums_run  = fw->drums && fw->drums->run;
+    out->loop_state = fw->looper && fw->looper->state != 4u ? fw->looper->state : 0u;
     out->dsp_load = (fw->dsp_pct < 0) ? 0u : (fw->dsp_pct > 100 ? 100u : (uint8_t)fw->dsp_pct);
 
     if (fw->power) {
@@ -818,7 +804,6 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
     out->free_chain   = free_ch;
     out->has_split    = (split_b >= 0);
     out->split_active = (split_b >= 0) ? fw_block_on(fw, split_b) : false;
-    out->split_view   = (fw->sv != 0 && split_b >= 0);
 
     int order[UI_MAXB];
     int n_ord = 0;
@@ -871,22 +856,20 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         populate_block(fw, split_b, 0, false, &out->split_block);
 
     bool can_add = (free_ch && fw->chain && fw->chain->add && n_all < (int)fw->chain->max);
-    out->has_add     = can_add && !out->split_view;
-    out->has_add0    = can_add && !out->split_view && (n_main > 0);
-    out->split_add_a = can_add && out->split_view && (n_row_a < 4);
-    out->split_add_b = can_add && out->split_view && (n_row_b < 4);
+    out->has_add     = can_add;
+    out->has_add0    = can_add && (n_main > 0);
+    out->split_add_a = can_add && split_b >= 0 && (n_row_a < 4);
+    out->split_add_b = can_add && split_b >= 0 && (n_row_b < 4);
 
     /* Explicit focus target mapping for Chain View / Split View */
     enum {
         FW_SEL_ADD  = UI_MAXB,
         FW_SEL_ADD0 = UI_MAXB + 1,
         FW_SEL_ADDA = UI_MAXB + 2,
-        FW_SEL_ADDB = UI_MAXB + 3,
-        FW_SEL_BACK = UI_MAXB + 4
+        FW_SEL_ADDB = UI_MAXB + 3
     };
     if (out->chain_view) {
         if (fw->on_preset == 1)       out->chain_focus = UI_CF_PRESET;
-        else if (fw->on_preset == 10) out->chain_focus = UI_CF_PRESET_NAME;
         else if (fw->on_preset == 2)  out->chain_focus = UI_CF_SCENE;
         else if (fw->on_preset == 3)  out->chain_focus = UI_CF_SCENE_PICK;
         else if (fw->on_preset == 4)  out->chain_focus = UI_CF_GEAR;
@@ -895,7 +878,6 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         else if (fw->sel == FW_SEL_ADD)  out->chain_focus = UI_CF_ADD;
         else if (fw->sel == FW_SEL_ADDA) out->chain_focus = UI_CF_ADDA;
         else if (fw->sel == FW_SEL_ADDB) out->chain_focus = UI_CF_ADDB;
-        else if (fw->sel == FW_SEL_BACK) out->chain_focus = UI_CF_BACK;
         else if (split_b >= 0 && fw->sel == split_b) out->chain_focus = UI_CF_SPLIT;
         else out->chain_focus = UI_CF_BLOCK;
     }
@@ -903,7 +885,7 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
     if (out->moving_block && sel_mapped >= 0) {
         uint8_t lane = out->blocks[sel_mapped].lane;
         int pos = 0, tot = 0;
-        if (out->split_view && lane > 0u) {
+        if (lane > 0u) {
             for (int i = 0; i < cnt; i++) {
                 if (out->blocks[i].lane == lane) {
                     tot++;
@@ -988,30 +970,18 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         out->menu_idx = (adp.manual_menu_idx >= UI_CUSTOM_MENU_ITEMS) ? (UI_CUSTOM_MENU_ITEMS - 1u) : adp.manual_menu_idx;
 
     {
-        a_put(out->menu_pills[0], "SYS");
-        a_put(out->menu_pills[1], out->has_preset_page ? (out->free_chain ? "FREE" : "FIX") : "OPT");
-        {
-            char *o = out->menu_pills[2];
-            *o++ = 'P';
-            o = a_put_pad2(o, out->preset_num ? out->preset_num : 1);
-            if (out->preset_edited) { *o++ = '*'; *o = '\0'; }
-        }
-        a_put(out->menu_pills[3], out->is_perf_mode ? "PERF" : "CHAIN");
-        a_put(out->menu_pills[4], "A440");
-        if (fw->looper && fw->looper->max > 0) {
-            char *o = a_put_u(out->menu_pills[5], fw->looper->max);
-            a_put(o, "S");
-        } else {
-            a_put(out->menu_pills[5], "135S");
-        }
+        /* (only what is true and changes; no made-up values) */
+        for (int i = 0; i < UI_CUSTOM_MENU_ITEMS; i++) out->menu_pills[i][0] = '\0';
+        if (fw->looper && fw->looper->state) a_put(out->menu_pills[1], fw->looper->state == 1u ? "Recording" : "Loop");
         if (fw->drums && fw->drums->run) {
-            char *o = a_put_u(out->menu_pills[6], fw->drums->bpm);
-            a_put(o, "BPM");
-        } else {
-            a_put(out->menu_pills[6], "15 PAT");
+            char *o = a_put_u(out->menu_pills[2], fw->drums->bpm);
+            a_put(o, " BPM");
         }
-        a_put(out->menu_pills[7], "STEREO");
-        a_put(out->menu_pills[8], "EQ");
+        if (fw->prefs && fw->prefs->compare) a_put(out->menu_pills[3], "Saved");
+        else if (out->preset_edited) a_put(out->menu_pills[3], "Edited");
+        a_put_pad2(a_put(out->menu_pills[4], "P"), out->preset_num ? out->preset_num : 1);
+        a_put(out->menu_pills[5], out->free_chain ? "Free chain" : "Fixed chain");
+        a_put(out->menu_pills[6], out->live ? "Live" : out->is_perf_mode ? "Performance" : "Chain");
     }
 
     /* Popup Toast (explicit ui_message takes priority if active, else adapter toast) */
@@ -1020,11 +990,11 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
         out->popup_level = adp.toast_level;
     } else if (fw->msg_ticks > 0 && fw->msg && fw->msg[0]) {
         a_put_up_n(out->popup_text, (int)sizeof(out->popup_text), fw->msg);
-        out->popup_level = a_contains(out->popup_text, "OVERLOAD") || a_contains(out->popup_text, "BATTERY LOW")
+        out->popup_level = a_contains(fw->msg, "verload") || a_contains(fw->msg, "attery low")
                          ? UI_CTOAST_RED : UI_CTOAST_ACCENT;
     }
 
-    /* Hold Progress Overlay (400 ms) */
+    /* a hold's progress */
     out->hold_pct = adp.hold_pct;
     a_put_up_n(out->hold_label, (int)sizeof(out->hold_label), adp.hold_label);
 }

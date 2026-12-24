@@ -17,10 +17,19 @@ Invoca este archivo junto con la descripción del nuevo estilo visual (nombre + 
 
 ## 3. Reglas de layout inmutables
 - **Barra superior**: `30 px` (`y=0..29`, centro visual `14.5`). Pills/botones `y=5, h=19`. Contenido principal empieza en `y ≥ 33` (`y=34` si el estilo usa sombra inferior).
-- **Barra inferior (hint)**: `y=217..239` (`h=23`). Vocabulario unificado: `[ENC]`, `[CLK]`, `[FS1]`, `[FS2]`, `[HOME]`, `[HOLD]` (sin `[ESC]`).
-- **Home**: `<<` (solo si `perf_focus != 0`), `≡`, `BPM`, `DSP XX%` (solo texto), iconos BT/USB, batería según `battery_mode`. Escenas `S1..S4` centradas. Gear de preset settings solo si `perf_focus != 0`. `FS1`/`FS2` compactos en `y=198, h=28`.
-- **Popups**: `fb_dim_screen()` detrás y cápsula en `y=34`.
+- **Barra inferior (hint)**: `y=217..239` (`h=23`). Dice qué hace el encoder **ahora**, en palabras: `TURN: SELECT   PRESS: EDIT   HOME: BACK` (`cs_hint` en `ui_custom_snapshot.inc`); en Ajustes, la ayuda de la fila. Nunca una acción que el firmware no haga, ni un valor inventado.
+- **Home de AEON y LOFI**: `≡`, `BPM`, `DSP XX%`, iconos BT/USB, batería. Escenas `S1..S4` centradas; engranaje solo si `perf_focus != 0`; `FS1`/`FS2` en `y=198, h=28`.
+- **Home de BRUTAL, SOFT, GLASS y las que vengan** (`UI_CSTYLE_BRUTAL` en adelante): una sola, `render_polished_perf_home`; las bandas se calculan desde abajo y cada estilo solo cambia cajas y bloques.
+- **Preset Name Size, Edited Mark, Footswitch Bar y DSP Load** valen para **todos** los estilos.
+- **Mensajes y mantener pulsado**: una franja abajo (`ui_draw_strip`), sin oscurecer la pantalla. `fb_dim_screen()` solo detrás de un diálogo o del menú.
+- **Selección**: `sel_edge(t)`; al editar, el fondo se rellena.
 - **Legibilidad**: usa fuentes AA (`&font_small`, `&font_body`, `&font_title`); respeta `t->is_light` y `t->is_mono` para contraste (`ink_on_acc`).
+
+- **Paletas**: veinte, diez oscuras y diez claras (`custom_themes`; se guardan por índice en `scheme`: las nuevas, al final). Contraste mínimo sobre `bg`, `surface` y `surface2`: `text` 7:1; `muted`, `accent`, `amber`, `green` y `red` 4.5:1; `dim` (apagado) 3:1 sobre `bg` y `surface`. Los colores de bloque (`block_cats`, `block_cats_light`) cumplen 4.5:1 y se distinguen entre sí.
+- **Textos**: escribe los literales en mayúsculas y pásalos por `ui_case()`: BRUTAL, SOFT y GLASS los muestran en minúscula con inicial, los demás tal cual. Fuente AA en esos tres.
+- **Split**: las filas se recorren desde la cadena; pulsar Split abre sus parámetros. No hay vista aparte.
+- **Vista Live** (`render_live_view`): común a los seis estilos.
+- **Gestos** (iguales en todos los estilos): HOME, un paso atrás, y mantenido 0,5 s, a Home; SAVE pregunta, y mantenido 0,6 s, guardado rápido (confirma con Yes / No); en el Tiny, encoder 0,5 s atrás y 1,2 s Home, y encoder + footswitch derecho, guardado rápido.
 
 ## 4. Puntos exactos a editar (y nada más)
 1. `firmware/ui/ui_home_custom.h`
