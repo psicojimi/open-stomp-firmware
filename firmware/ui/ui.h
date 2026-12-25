@@ -93,7 +93,7 @@ struct ui_block {
 /* #79: the blocks' icons (the chain view's tiles): the eight in blocks.h order, then the Wah and the Split */
 enum { UI_IC_NONE, UI_IC_GATE, UI_IC_OD, UI_IC_AMP, UI_IC_CAB, UI_IC_EQ, UI_IC_MOD, UI_IC_DELAY, UI_IC_REV, UI_IC_WAH,
        UI_IC_SPLIT };
-#define UI_MAXB 21               /* v58: blocks the UI can hold (the eight, then the extra copies; v60e: + the Wah;
+#define UI_MAXB 28               /* v58: blocks the UI can hold (the eight, then the extra copies; v60e: + the Wah;
                                     build 83: + the Split; build 139: + the second Amp and Cab) */
 enum { UI_PANEL_NONE, UI_PANEL_LOOPER, UI_PANEL_DRUMS };   /* v52: drawn from ui_set_looper / ui_set_drums */
 

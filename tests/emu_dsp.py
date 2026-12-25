@@ -28,7 +28,7 @@ prm = dict(gate=1, gate_thresh=-60, drive_on=1, drive=0.3, tone=0.7, mix=1, amp=
            rev=0, rev_decay=0.5, rev_tone=0.6, rev_mix=0.3)
 MODEL = IR = LIGHT = None
 AMP_LIGHT, CAB_LEN = 0.0, 0
-P_AMP_LIGHT = 0x448                                  # offsetof(struct dsp_params, amp_light) on the ARM
+P_AMP_LIGHT = 0x718                                  # offsetof(struct dsp_params, amp_light) on the ARM
 ORDER = None                                         # order=7,0,1,... block ids (os_dsp.h DSP_BLOCKS)
 OD = {"od_type": 0.0, "k0": 0.0, "k1": 0.0, "k2": 0.0, "k3": 0.0}   # OD/FX type and its knobs (after `tap`)
 PAR = [20, 0, 100, 0, 250, 1, 0, 800, 0.9, 0, 2500, 1, 0, 3000, 20000, 0]   # Parametric defaults (flat)

@@ -289,28 +289,28 @@ static void pool_check(void)
     enum { DLY = 6, REV = 7, SHIMMER = 4, HALL = 1 };
     polls();
     fxh_want(6, DLY, 0); fxh_want(7, DLY, 1); fxh_want(9, REV, SHIMMER); polls();
-    expect("two delays and a reverb", "------rr-r-", 0);
+    expect("two delays and a reverb", "------rr-r--------", 0);
     uint32_t l6 = pi[6].loads, l9 = pi[9].loads;
     fxh_want(8, DLY, 2); polls();
-    expect("a third delay: no room, the others play on", "------rrnr-", 1);
+    expect("a third delay: no room, the others play on", "------rrnr--------", 1);
     if (pi[6].loads != l6 || pi[9].loads != l9) out_s("FAIL pool: the others loaded again\n");
     fxh_drop(6); polls();
-    expect("one leaves: the third loads by itself", "-------rrr-", 1);
+    expect("one leaves: the third loads by itself", "-------rrr--------", 1);
     fxh_drop(8); fxh_want(6, DLY, 3); polls();             /* (6 loads before 8 is looked at) */
-    expect("a preset change: the old one's room first", "------rr-r-", 1);
+    expect("a preset change: the old one's room first", "------rr-r--------", 1);
     fxh_want(6, DLY, 4); fxh_want(7, DLY, 0); fxh_want(9, REV, HALL); polls();
-    expect("every slot to another type at once", "------rr-r-", 1);
+    expect("every slot to another type at once", "------rr-r--------", 1);
     for (int s = 0; s < FXH_SLOTS; s++) fxh_drop(s);
     polls();
-    expect("all dropped", "-----------", 1);
+    expect("all dropped", "------------------", 1);
     if (fxmods_ram_free() != FXMODS_RAM_SIZE) out_s("FAIL pool: not all given back\n");
     /* in pieces: a reverb in the middle, room for a second delay only on both its sides together */
     fxh_want(6, DLY, 0); polls(); fxh_want(9, REV, SHIMMER); polls(); fxh_drop(6); polls();
     fxh_want(10, REV, SHIMMER); polls(); fxh_want(7, DLY, 1); polls();
-    expect("in pieces", "-------r-rr", 1);
+    expect("in pieces", "-------r-rr-------", 1);
     l9 = pi[9].loads;
     fxh_want(8, DLY, 2); polls();
-    expect("room only in pieces: packed, all play", "-------rrrr", 1);
+    expect("room only in pieces: packed, all play", "-------rrrr-------", 1);
     if (pi[9].loads == l9) out_s("FAIL pool: it wasn't in pieces\n");
     /* the limits an installed module is checked against */
     if (fxmods_ram_room(1) != 131072u || fxmods_ram_room(5) != 131072u || fxmods_ram_room(DLY) != 1081344u ||

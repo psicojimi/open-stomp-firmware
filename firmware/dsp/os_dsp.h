@@ -24,14 +24,15 @@ extern "C" {
 #define DSP_MAX_BLOCK 64
 #define DSP_DELAY_MAX_MS 2000.0f
 #define DSP_BLOCKS 8           /* 0 gate, 1 drive, 2 amp, 3 cab, 4 eq, 5 mod, 6 delay, 7 reverb */
-#define DSP_NX     13          /* v58: extra instances: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb; v60e: + the Wah;
-                                  build 83: + the Split; build 139: + a second Amp and Cab */
+#define DSP_NX     20          /* v58: extra instances: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb; v60e: + the Wah;
+                                  build 83: + the Split; build 139: + a second Amp and Cab;
+                                  + 7 OD/FX (10 in all), extras 13..19, after the others so no id moved */
 #define DSP_X0     DSP_BLOCKS  /* the first extra instance's id in a chain */
 #define DSP_INST   (DSP_BLOCKS + DSP_NX)
 #define DSP_CHAIN  12          /* the longest free chain */
 #define DSP_XK     16          /* knobs per extra instance (the Parametric EQ's 16) */
 #define DSP_XKIND(i) ((i) < 2 ? 1 : (i) < 4 ? 4 : (i) < 6 ? 5 : (i) < 8 ? 6 : (i) < 9 ? 7 : (i) < 10 ? 8 : (i) < 11 ? 9 : \
-                      (i) < 12 ? 2 : 3)
+                      (i) < 12 ? 2 : (i) < 13 ? 3 : 1)
 /* v60e: kind 8, the Wah (extra instance 9 only; no main block): type = its model, k[0] position (0 heel .. 1 toe),
  * k[1] mix, k[2] level (dB) */
 #define DSP_WAH    9

@@ -147,8 +147,10 @@ static const struct ui_param *x_rows(int i, uint8_t *n)
 }
 #define XV(i) static const struct ui_param *xv##i(uint8_t *n) { return x_rows(i, n); }
 XV(0) XV(1) XV(2) XV(3) XV(4) XV(5) XV(6) XV(7) XV(8) XV(9) XV(11) XV(12)
+XV(13) XV(14) XV(15) XV(16) XV(17) XV(18) XV(19)
 static const struct ui_param *(*const xvar[DSP_NX])(uint8_t *) = {xv0, xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv8, xv9,
-                                                                  split_var, xv11, xv12};
+                                                                  split_var, xv11, xv12,
+                                                                  xv13, xv14, xv15, xv16, xv17, xv18, xv19};
 /* the EQ copies' curves */
 static void xeq_resp(int i, const float *hz, int n, float *db)
 {
@@ -358,7 +360,11 @@ UI_COLD __attribute__((noipa)) static int chain_add(int kind, int where)   /* th
         int k = tv_k(tv_kind[i]);
         const struct fxreg *g = fxreg_find(tv_kind[i], tv_val(i));
         if (tv_gen != fxreg_gen()) tv_lists();
-        if (g && g->where == FXR_HIDDEN && tv_n[k]) *tv_type[i] = (float)tv_list[k][0];
+        if (g && g->where == FXR_HIDDEN && tv_n[k]) {       /* (the lowest number left: the factory's first, sorted or not) */
+            int32_t lo = tv_list[k][0];
+            for (int j = 1; j < tv_n[k]; j++) if (tv_list[k][j] < lo) lo = tv_list[k][j];
+            *tv_type[i] = (float)lo;
+        }
     }
     chain_normalize();
     names_update();
@@ -473,7 +479,7 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
     }
     int named = (int)(seen >> WAH_I & 1u);
     if (n < 0 || (chain_free < 0.5f && n != 0 && n != DSP_BLOCKS + named)) {
-        o = put(o, chain_free > 0.5f ? "err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2, wah, split, amp2 cab2)"
+        o = put(o, chain_free > 0.5f ? "err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2, wah, split, amp2 cab2, drive4..drive10)"
                    : wah ? "err chain: all 8 of gate drive amp cab eq mod delay rev, once each (and wah, if you like)"
                          : "err chain: all 8 of gate drive amp cab eq mod delay rev, once each");
         return o;

@@ -456,8 +456,14 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
     char copy_ch = (nlen >= 2 && ub->name[nlen - 2] == ' ' &&
                     ub->name[nlen - 1] >= '2' && ub->name[nlen - 1] <= '9')
                  ? ub->name[nlen - 1] : '\0';
+    bool ten = nlen >= 3 && ub->name[nlen - 3] == ' ' && ub->name[nlen - 2] == '1' && ub->name[nlen - 1] == '0';
 
-    if (copy_ch) {
+    if (ten) {                                             /* ("OD/FX 10": "D10") */
+        dst->id[0] = bc->tag[1] ? bc->tag[1] : bc->tag[0];
+        dst->id[1] = '1';
+        dst->id[2] = '0';
+        dst->id[3] = '\0';
+    } else if (copy_ch) {
         dst->id[0] = bc->tag[0];
         dst->id[1] = bc->tag[1] ? bc->tag[1] : copy_ch;
         dst->id[2] = bc->tag[1] ? copy_ch : '\0';

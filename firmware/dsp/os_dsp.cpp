@@ -251,7 +251,8 @@ extern "C" __attribute__((cold)) void dsp_init(float fs)
     for (int i = 0; i < 2; i++) X->eq[i].init(fs);
     fxh_init(fs);
     static const int kinds[FXH_SLOTS] = {fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_MOD, fxe::K_MOD, fxe::K_MOD,
-                                         fxe::K_DLY, fxe::K_DLY, fxe::K_DLY, fxe::K_REV, fxe::K_REV};
+                                         fxe::K_DLY, fxe::K_DLY, fxe::K_DLY, fxe::K_REV, fxe::K_REV,
+                                         fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD};
     for (int i = 0; i < FXH_SLOTS; i++) fxs[i] = {kinds[i], -1, 1.0f, false, 0.0f, false};
     fx_flags = 0;
     X->eq_r.init(fs); X->geq_r.init(fs);
@@ -371,7 +372,7 @@ int slot_of(int inst)                                      /* an instance's engi
     case DSP_X0 + 7: return 8;
     case 7: return 9;
     case DSP_X0 + 8: return 10;
-    default: return -1;
+    default: return inst >= DSP_X0 + 13 && inst < DSP_INST ? 11 + inst - (DSP_X0 + 13) : -1;   /* (OD/FX 4..10) */
     }
 }
 

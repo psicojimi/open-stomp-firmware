@@ -9,13 +9,14 @@
  * A factory type keeps its own page (blocks.h); an installed module's page is its knobs, in its own units (mk for the
  * main blocks, the copy's xk). Picking one sets its defaults (tv_knobs_poll, x_poll), as a copy's new type does. */
 
-#define TV_N 11                                            /* main OD/FX, Mod, Delay, Reverb; then the copies */
+#define TV_N 18                                            /* main OD/FX, Mod, Delay, Reverb; then the copies */
 static volatile float *const tv_type[TV_N] = {&od_type, &mod_type, &delay_type, &rev_type, &x_type[0], &x_type[1],
-                                              &x_type[4], &x_type[5], &x_type[6], &x_type[7], &x_type[8]};
-static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8};
-static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 1, 1, 5, 5, 6, 6, 7};
+                                              &x_type[4], &x_type[5], &x_type[6], &x_type[7], &x_type[8],
+                                              &x_type[13], &x_type[14], &x_type[15], &x_type[16], &x_type[17], &x_type[18], &x_type[19]};
+static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19};
+static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 1, 1, 5, 5, 6, 6, 7, 1, 1, 1, 1, 1, 1, 1};
 static volatile float tv_ui[TV_N];                         /* the Type rows' values: a place in the list */
-static int16_t tv_seen[TV_N] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static int16_t tv_seen[TV_N] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 static uint8_t tv_miss[TV_N];                              /* the type isn't in the list: an extra last entry */
 static char tv_mname[TV_N][32];
 static __attribute__((section(".sdram"))) int32_t tv_list[4][FXREG_MAX];   /* by kind: the type values */
@@ -28,6 +29,24 @@ static int32_t tv_val(int i) { float f = *tv_type[i]; return f >= (float)OSFX_NU
 static volatile float *tv_knob(int i) { return tv_x[i] < 0 ? mk[i] : xk[tv_x[i]]; }
 static int tv_nfactory(int kind) { return kind == 1 ? OD_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : REV_N; }
 
+static const char *tv_name(int kind, int32_t v);
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* the lists by name, A to Z (what is stored is the type's value, not its place: presets and USB as before) */
+UI_COLD static void tv_sort(int k)
+{
+    for (int i = 1; i < tv_n[k]; i++) {
+        int32_t v = tv_list[k][i];
+        int at = i;
+        for (; at > 0; at--) {
+            const char *a = tv_name(tv_kinds[k], tv_list[k][at - 1]), *b = tv_name(tv_kinds[k], v);
+            while (*a && (*a | 32) == (*b | 32)) { a++; b++; }
+            if ((*a | 32) <= (*b | 32)) break;
+            tv_list[k][at] = tv_list[k][at - 1];
+        }
+        tv_list[k][at] = v;
+    }
+}
+#endif
 static void tv_lists(void)
 {
     int has = 0;                                           /* kinds the registry has factory types of, deleted or not */
@@ -54,6 +73,9 @@ static void tv_lists(void)
             for (int j = 0; j < nf; j++) tv_list[k][j] = j;
             tv_n[k] += nf;
         }
+#ifdef OPENSTOMP_CUSTOM_HOME
+    for (int k = 0; k < 4; k++) tv_sort(k);
+#endif
     tv_gen = fxreg_gen();
 }
 
@@ -72,8 +94,9 @@ static const char *tv_label(int i, int pos)
     return tv_miss[i] ? tv_mname[i] : "?";
 }
 #define TVT(i) static const char *tvt##i(int p) { return tv_label(i, p); }
-TVT(0) TVT(1) TVT(2) TVT(3) TVT(4) TVT(5) TVT(6) TVT(7) TVT(8) TVT(9) TVT(10)
-static const char *(*const tvt[TV_N])(int) = {tvt0, tvt1, tvt2, tvt3, tvt4, tvt5, tvt6, tvt7, tvt8, tvt9, tvt10};
+TVT(0) TVT(1) TVT(2) TVT(3) TVT(4) TVT(5) TVT(6) TVT(7) TVT(8) TVT(9) TVT(10) TVT(11) TVT(12) TVT(13) TVT(14) TVT(15) TVT(16) TVT(17)
+static const char *(*const tvt[TV_N])(int) = {tvt0, tvt1, tvt2, tvt3, tvt4, tvt5, tvt6, tvt7, tvt8, tvt9, tvt10,
+    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17};
 
 static void tv_sync(int i)                                 /* block i's row -> its type, its type -> the row */
 {

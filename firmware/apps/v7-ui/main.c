@@ -524,7 +524,8 @@ static volatile float p_map_own = -1;                       /* build 122 (#64): 
  * -1: not in the chain). Any values (USB, presets) are turned into an order by chain_normalize(); the DSP gets
  * chain_list. v58: chain_free 0 = the fixed chain (the eight, always all there, no copies), 1 = free (chain.h). */
 #define NINST DSP_INST
-static volatile float chain_pos[NINST] = {0, 1, 2, 3, 4, 5, 6, 7, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static volatile float chain_pos[NINST] = {0, 1, 2, 3, 4, 5, 6, 7, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                                          -1, -1, -1, -1, -1, -1, -1};
 #define AMP2_I (DSP_X0 + DSP_AMP2)                          /* build 139: the second Amp and Cab (free chains) */
 #define CAB2_I (DSP_X0 + DSP_CAB2)
 #define WAH_I (DSP_X0 + DSP_WAH)                            /* v60e: the Wah block's instance (fixed chain: first while -1) */
@@ -536,7 +537,8 @@ static volatile int8_t chain_list[DSP_CHAIN] = {0, 1, 2, 3, 4, 5, 6, 7};
 static volatile int chain_len = DSP_BLOCKS;
 static const char *const chain_name[NINST] = {"gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev",
                                               "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2",
-                                              "wah", "split", "amp2", "cab2"};
+                                              "wah", "split", "amp2", "cab2",
+                                              "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10"};
 /* build 83: the Split (free chains, one): its rows are the blocks with chain_row 1 (A) or 2 (B), right after it in
  * the order (chain_normalize puts them there: A, then B, each in its blocks' order); not the Gate (build 139: the
  * Amps and Cabs can be in them). A row
@@ -1210,8 +1212,11 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"split_lvl_b", &xk[DSP_SPLIT][1], -60, 12, 110}, {"split_pan_a", &xk[DSP_SPLIT][2], -1, 1, 110},
     {"split_pan_b", &xk[DSP_SPLIT][3], -1, 1, 110},
     /* build 83: a block's row (od 200 + b: shown while it and the Split are in the chain), Stereo / Mono (180 + b) */
+#define ODK(n, x) XHEAD("drive" #n, x, 9), XK4("drive" #n, x), XKEY("drive" #n, x, 4), XKEY("drive" #n, x, 5), \
+    XKEY("drive" #n, x, 6), XKEY("drive" #n, x, 7), {"pos_drive" #n, &chain_pos[DSP_X0 + (x)], -1, 11, 0}, \
+    ROWK("drive" #n, DSP_X0 + (x)), MONOK("drive" #n, DSP_X0 + (x))
 #define ROWK(n, b) {"row_" n, &chain_row[b], 0, 2, 200 + (b)}   /* (build 139: 200 + b, was 160) */
-#define MONOK(n, b) {"mono_" n, &st_mono[b], 0, 1, 180 + (b)}
+#define MONOK(n, b) {"mono_" n, &st_mono[b], 0, 1, 150 + (b)}   /* (150 + b: 180 + b ran into the rows' 200) */
     ROWK("drive", 1), ROWK("eq", 4), ROWK("mod", 5), ROWK("delay", 6), ROWK("rev", 7), ROWK("drive2", 8),
     ROWK("drive3", 9), ROWK("eq2", 10), ROWK("eq3", 11), ROWK("mod2", 12), ROWK("mod3", 13), ROWK("delay2", 14),
     ROWK("delay3", 15), ROWK("rev2", 16), ROWK("wah", 17),
@@ -1241,6 +1246,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XKEY("mod2", 4, 5), XKEY("mod2", 4, 6), XKEY("mod2", 4, 7), XKEY("mod3", 5, 5), XKEY("mod3", 5, 6), XKEY("mod3", 5, 7),
     XKEY("delay2", 6, 6), XKEY("delay2", 6, 7), XKEY("delay3", 7, 6), XKEY("delay3", 7, 7),
     XKEY("rev2", 8, 4), XKEY("rev2", 8, 5), XKEY("rev2", 8, 6), XKEY("rev2", 8, 7),
+    ODK(4, 13), ODK(5, 14), ODK(6, 15), ODK(7, 16), ODK(8, 17), ODK(9, 18), ODK(10, 19),
     {"p_vol", &p_vol, -24, 12, 0},                         /* build 92 (#19): This preset (older presets: 0 dB) */
     {"map_own", &p_map_own, -1, 1, 0},                     /* build 122 (#64): Follow Global off */
     /* build 139: the second Amp and Cab (od 100 + i: reported while in the chain); the Amps and Cabs in the Split's rows */
@@ -3833,7 +3839,8 @@ UI_COLD static void fx_fail_said(void)                             /* v75: an ef
     struct fxmods_info fi;
     fxmods_slot(fxmods_fail_slot, &fi);
     static const char *const ITCM_RO bk[FXH_SLOTS] = {"OD/FX", "OD/FX", "OD/FX", "Mod", "Mod", "Mod", "Delay",
-                                                      "Delay", "Delay", "Reverb", "Reverb"};
+                                                      "Delay", "Delay", "Reverb", "Reverb",
+                                                      "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX"};
     char m[48], *q = put(m, fi.name[0] ? fi.name : fxmods_fail_slot >= 0 && fxmods_fail_slot < FXH_SLOTS ?
                                                   bk[fxmods_fail_slot] : "Effect");
     if (fi.why == FXH_WHY_MISSING) { put(q, ": effect not installed"); dsp_message(m, "Install it, or pick another type"); }
@@ -4396,7 +4403,7 @@ int main(void)
             for (unsigned i = 0; i < NKEYS; i++) {
                 int g = keys[i].od, grp = g >= 70 ? 4 : g >= 50 ? 3 : g >= 30 ? 2 : g >= 20 ? 1 : 0;
                 if (g >= 200) { if (!inst_in(g - 200) || !inst_in(SPLIT_I)) continue; }   /* a row */
-                else if (g >= 180) { if (!inst_in(g - 180)) continue; }   /* build 83: Stereo / Mono */
+                else if (g >= 150) { if (!inst_in(g - 150)) continue; }   /* build 83: Stereo / Mono */
                 else if (g >= 100) { if (!inst_in(DSP_BLOCKS + g - 100)) continue; }   /* v58: a copy out of the chain */
                 else if (g >= 90) { if (*tv_type[g - 90] < (float)OSFX_NUM_BASE) continue; }   /* v77 */
                 else if (g && g - tbase[grp] != tsel[grp]) continue;     /* other types' knobs */
