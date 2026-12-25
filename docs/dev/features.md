@@ -379,7 +379,7 @@ costs no code space.
   or action. A block's list (`mb_rows`) lies over its page (`ui_page_over`). Entries on a module's or a copy's knob keep
   the effect they were made with (`ccent.pin`, stored as an `@~` entry after theirs) and rest with another one
   (`cc_live`). Actions (`mag`, the preset's `map_p`) are footswitch job numbers plus `MA_TUNER`.., stored as
-  `@=<action>`. USB: `ma [list] | actions | set | del | clear | listen | state`, `cc list ch pd pin`, `cc set ... pin`.
+  `@=<action>`. USB: `ma [list] | actions | set | del | clear | listen | state`, `cc list ch pd pin`, `cc set ... pin|<n>`, `cc del ... live`.
   Test: `tests/emu_midi.py`.
 - **MIDI out and the ports** (build 104, `main.c`). What goes out is a mask (`midi_mo`, key `midi_send`: preset,
   scene, blocks, tuner, tap, clock, mapped CCs) and the ports another (`midi_pm`, key `midi_ports`: USB, Bluetooth,

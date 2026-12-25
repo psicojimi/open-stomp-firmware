@@ -53,6 +53,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Fixed
 
+- **A crash screen that never went away** (build 180): pressing the knob to continue crashed the pedal again, at every
+  start. And opening **Settings > MIDI > Actions** crashed (build 179).
 - **An effect that didn't come on** ([#94](https://github.com/JackMechem/open-stomp-firmware/issues/94)):
   - An effect that had stopped (it took too long, for example) stayed silent until you picked another type. Switching its
     block off and on now starts it again.

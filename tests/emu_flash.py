@@ -3718,8 +3718,12 @@ if "command" in sym and "accept_upload" in sym:
         wr(G1, 0xFFFFFFFF & ~(1 << 20) if 20 <= n_ < 40 else 0xFFFFFFFF)
     hk_ = mu.hook_add(UC_HOOK_MEM_READ, knob_read, begin=G1, end=G1 + 3)
     wr(G2, 0)                                              # (the Lite's knob pin: low, as it floats on the Tiny)
+    xip_ = []                                              # build 180: nothing read from the flash (in place) meanwhile
+    hx_ = mu.hook_add(UC_HOOK_MEM_READ, lambda uc, acc, a, size, v, d: rd(sym["flash_busy"]) and xip_.append(hex(a)),
+                      begin=0x600C0000, end=0x600FFFFF)
     call("crash_show_saved")
-    mu.hook_del(hk_)
+    mu.hook_del(hk_); mu.hook_del(hx_)
+    check("app (build 180): a crash marked as seen reads nothing from the flash while it is written", not xip_, str(xip_[:4]))
     gone_ = struct.unpack_from("<I", bytes(flash[0xF5A000:0xF5A004]))[0]
     seen_ = struct.unpack_from("<I", bytes(flash[0xF5A0FC:0xF5A100]))[0]
     check("app (build 93): on the Tiny Stomp a saved crash record goes away with its own knob press (GPIO1_20), not "

@@ -225,6 +225,13 @@ static int issue_write(int seq, uint32_t off, uint8_t *data, uint32_t len)
     if (seq == SEQ_ERASE4K && ((off & 0xFFFu) || len != 0x1000u)) { refused++; return -4; }
     if (seq == SEQ_PROGRAM && (len == 0 || len > 256u || ((off & 0xFFu) + len) > 256u)) { refused++; return -5; }
     if (seq != SEQ_ERASE4K && seq != SEQ_PROGRAM) { refused++; return -6; }
+    /* build 180: data in the flash itself (a constant in the resource area) can't be read while this command holds the
+     * chip: a bus fault. (Marking a crash as seen did that: its screen never went away.) */
+    uint8_t ram[256];
+    if (seq == SEQ_PROGRAM && (uintptr_t)data >> 28 == 6) {
+        for (uint32_t i = 0; i < len; i++) ram[i] = ((const volatile uint8_t *)data)[i];
+        data = ram;
+    }
     flash_busy++;
     int r = transfer(off, CMD, SEQ_WREN, 0, 0);
     if (!r) r = transfer(off, seq == SEQ_PROGRAM ? WRITE : CMD, seq, data, seq == SEQ_PROGRAM ? len : 0);

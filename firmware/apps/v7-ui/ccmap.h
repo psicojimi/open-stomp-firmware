@@ -221,12 +221,12 @@ static void cc_del_at(int pre, int i)                      /* build 179: one ent
     for (--*n; i < *n; i++) m[i] = m[i + 1];
     cc_changed(pre);
 }
-static int cc_del(int pre, int cc, int t)                  /* t -2: every entry for cc; returns how many went */
+static int cc_del(int pre, int cc, int t, int live)        /* t -2: every entry for cc; live: not a paused one; how many went */
 {
     struct ccent *m = pre ? ccp : ccg;
     int *n = pre ? &nccp : &nccg, k = 0, gone = 0;
     for (int i = 0; i < *n; i++) {
-        if (m[i].cc == cc && (t == -2 || m[i].t == t)) { gone++; continue; }
+        if (m[i].cc == cc && (t == -2 || m[i].t == t) && (!live || cc_live(&m[i]))) { gone++; continue; }
         m[k++] = m[i];
     }
     *n = k;
@@ -351,7 +351,7 @@ static char *cc_usb(char *buf, char *o, const char *a)
         while (*q && *q != ' ') { if (l < 19) tk[nt][l++] = *q; q++; }
         tk[nt++][l] = 0;
     }
-    float f1 = -1, f2 = 0, f3 = 100, f4 = 0;
+    float f1 = -1, f2 = 0, f3 = 100, f4 = 0, f5 = 0;
     int pre = nt > 1 && keyeq(tk[1], "p"), map_ok = nt > 1 && (pre || keyeq(tk[1], "g"));
     if (!nt || keyeq(tk[0], "list")) {                 /* cc n=<g>/<p> g,<cc>,<target>,<lo>,<hi> ... p,... */
         int wch = nt > 1 && keyeq(tk[1], "ch");        /* (build 120: "cc list ch": also ,<ch>, 0 the receive channel;
@@ -383,21 +383,22 @@ static char *cc_usb(char *buf, char *o, const char *a)
                && (nt < 7 || (parse_float(tk[6], &f4) && f4 >= 0 && f4 <= 16))) {   /* (build 120: [ch]) */
         int t = keyeq(tk[3], "none") ? -1 : cc_target_named(tk[3]);
         int lo = f2 < 0 ? 0 : f2 > 100 ? 100 : (int)(f2 + 0.5f), hi = f3 < 0 ? 0 : f3 > 100 ? 100 : (int)(f3 + 0.5f);
+        int32_t pin = nt < 8 ? 0 : keyeq(tk[7], "pin") ? cc_pin_now(t) : parse_float(tk[7], &f5) && f5 > 0.0f && f5 <= 16777216.0f ? (int32_t)f5 : 0;
         if (t == -1 && !keyeq(tk[3], "none")) o = put(o, "err cc: no such target (cc targets)");
         else if (pre && preset_cur < 0) o = put(o, "err cc: no preset loaded");
-        else if (cc_put_pin(pre, (int)f1, t, lo, hi, nt > 7 && keyeq(tk[7], "pin") ? cc_pin_now(t) : 0)) o = put(o, "err cc: the map is full");
+        else if (cc_put_pin(pre, (int)f1, t, lo, hi, pin)) o = put(o, "err cc: the map is full");
         else {
             if (nt >= 7) {                             /* the entry's own channel (0: the receive channel) */
                 struct ccent *m = pre ? ccp : ccg;
                 for (int i = 0, n = pre ? nccp : nccg; i < n; i++)
-                    if (m[i].cc == (int)f1 && m[i].t == t && cc_live(&m[i])) m[i].ch = (uint8_t)(int)(f4 + 0.5f);
+                    if (m[i].cc == (int)f1 && m[i].t == t && (pin ? m[i].pin == pin : cc_live(&m[i]))) m[i].ch = (uint8_t)(int)(f4 + 0.5f);
                 cc_changed(pre);
             }
             o = put(o, "ok cc set");
         }
     } else if (keyeq(tk[0], "del") && map_ok && nt >= 3 && parse_float(tk[2], &f1)) {
         int t = nt >= 4 ? (keyeq(tk[3], "none") ? -1 : cc_target_named(tk[3])) : -2;
-        o = put(o, "ok cc del "); o = fmt_u(o, (uint32_t)cc_del(pre, (int)f1, t));
+        o = put(o, "ok cc del "); o = fmt_u(o, (uint32_t)cc_del(pre, (int)f1, t, nt > 4 && keyeq(tk[4], "live")));
     } else if (keyeq(tk[0], "clear") && map_ok) {
         if (pre) { nccp = 0; cc_changed(1); } else { nccg = 0; cc_changed(0); }
         o = put(o, "ok cc clear");
@@ -415,7 +416,7 @@ static char *cc_usb(char *buf, char *o, const char *a)
         cc_learn_on = nt > 1 ? keyeq(tk[1], "on") : !cc_learn_on;
         cc_learn_ms = main_ms;
         o = put(o, cc_learn_on ? "ok cc learn on" : "ok cc learn off");
-    } else o = put(o, "? cc [list [ch [pd [pin]]]] | cc targets | cc set g|p <cc (128 + 4 pedal + state; 160 + 2 pedal + button: its toggle)> <target|none> [lo% hi% [ch 0-16 [pin]]] | cc del g|p <cc> [target] | "
+    } else o = put(o, "? cc [list [ch [pd [pin]]]] | cc targets | cc set g|p <cc (128 + 4 pedal + state; 160 + 2 pedal + button: its toggle)> <target|none> [lo% hi% [ch 0-16 [pin|<n>]]] | cc del g|p <cc> [target [live]] | "
                       "cc clear g|p | cc learn [on|off|a|b|exp_off|pedal|pedal_off|button <pedal 1-8>]");
     return o;
 }

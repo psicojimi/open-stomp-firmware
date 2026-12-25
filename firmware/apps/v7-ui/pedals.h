@@ -497,8 +497,8 @@ static int pd_rm_armed;
 static uint32_t pd_rm_ms;
 UI_COLD static void pd_forget(int d)                       /* pedal d and its global controls go */
 {
-    for (int i = 0; i < 4; i++) cc_del(0, PD_CC(d, i), -2);
-    for (int b = 0; b < 2; b++) cc_del(0, PD_TG(d, b), -2);
+    for (int i = 0; i < 4; i++) cc_del(0, PD_CC(d, i), -2, 0);
+    for (int b = 0; b < 2; b++) cc_del(0, PD_TG(d, b), -2, 0);
     s_pd[d] = 0; s_pn[d] = 1; s_pb[d][0] = s_pb[d][1] = 0; s_pa[d][0] = s_pa[d][1] = PA_TOGGLE;
     pd_reset(d);
     if (xk_dev == d) xk_id = -1;
@@ -532,7 +532,7 @@ UI_COLD static const char *act_pd_brm(int run)             /* Remove Button b */
     int b = (int)(ui_label_p->v - pb_scope), d = pd_cur;
     if (!run || b < 0 || b > 1 || d < 0) return "";
     s_pb[d][b] = 0; s_pa[d][b] = pd_moves(d) ? PA_STATE : PA_TOGGLE;
-    cc_del(0, PD_TG(d, b), -2);
+    cc_del(0, PD_TG(d, b), -2, 0);
     pdr[d].tg[b] = 0;
     pd_rebuild();
     return b ? "Footswitch 2 removed" : "Footswitch 1 removed";

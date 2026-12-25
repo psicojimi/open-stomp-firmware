@@ -75,11 +75,12 @@ def rows():
     if not r:
         return []
     n = {sym["ml_rows"]: "ml", sym["mb_rows"]: "mb", sym["ma_rows"]: "ma"}.get(r)
-    cnt = p.rd(sym["mb_page"] + (8 if n == "mb" else 44)) & 255 if n != "ma" else None
+    cnt = p.rd(sym["mb_page"] + (8 if n == "mb" else 44)) & 255 if n != "ma" else next(p.rd(a + 8) & 255 for a in range(sym["groups"], sym["groups"] + p.size["groups"], 36)
+                                                                                    if p.rd(a + 4) == r)
     out = []
     for i in range(64):
         name = p.rd(r + 28 * i)
-        if (cnt is not None and i >= cnt) or not name or name < 0x1000:
+        if i >= cnt or not name or name < 0x1000:
             break
         nm = bytes(mu.mem_read(name, 32)).split(b"\0")[0].decode("latin1")
         fmt, fn = mu.mem_read(r + 28 * i + 20, 1)[0], p.rd(r + 28 * i + 24)
@@ -277,6 +278,12 @@ check("a copy's knob: paused with another effect, back with its own", a == 1.0 a
 reply("ma listen"); midi((0xB2, 45, 5)); s1 = reply("ma state"); pot(45, ch=2); s2 = reply("ma state")
 check("the Manager listens: ma listen, ma state", s1 == "ma state on last=cc,45,3,5" and s2.startswith("ma state off last=cc,45,3,") and s2.endswith(" got=cc,45,3"), f"{s1} | {s2}")
 check("ma actions", "13=Scene 1;" in reply("ma actions") and "100=Tuner;" in reply("ma actions"))
+# ---- build 180: only the entry in use goes with "live"; a paused one can be put back with its effect's number
+p.cmd("cc clear g"); p.cmd("drive2_type 1"); p.call("x_poll"); run(); p.cmd("cc set g 30 drive2_k0 0 100 0 pin")
+p.cmd("drive2_type 2"); p.call("x_poll"); run(); p.cmd("cc set g 30 drive2_k0 0 50 0 pin")
+p.cmd("cc del g 30 drive2_k0 live"); r = reply("cc list ch pd pin")
+p.cmd("cc clear g"); p.cmd("cc set g 30 drive2_k0 10 90 3 2"); r2 = reply("cc list ch pd pin")
+check("cc del live, cc set with an effect's number", r == "cc n=1/0 g,30,drive2_k0,0,100,0,2,0" and r2 == "cc n=1/0 g,30,drive2_k0,10,90,3,2,0", r + " | " + r2)
 midi((0xB0, 80, 0)); off = val("gate") if "gate" in KEYS else 0; midi((0xB0, 80, 127))
 check("the built-in jobs still work (CC 80)", off == 0.0 and val("gate") == 1.0)
 p.cmd("chain eq,drive"); p.call("ui_block_button", 4, 0); run()

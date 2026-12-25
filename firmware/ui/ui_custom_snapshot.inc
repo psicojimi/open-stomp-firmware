@@ -373,7 +373,7 @@ UI_COLD static void cs_fill_settings(ui_scr_t *s)
             }
         }
     }
-    const char *h = sgrp >= 0 && G[sgrp].help && !sedit && !s->back_sel ? G[sgrp].help[is_info() ? 0 : ssel] : 0;
+    const char *h = sgrp >= 0 && G[sgrp].help && !sedit && !s->back_sel && (is_info() || ssel < G[sgrp].n) ? G[sgrp].help[is_info() ? 0 : ssel] : 0;
     if (sgrp < 0 && use_cards && ssel >= 0 && !s->back_sel) h = G[card_g(ssel)].desc;   /* (what is in it) */
     if (h) cs_help(s, h);
     else cs_hint(s, s->back_sel ? "BACK" : sgrp < 0 ? "OPEN" : is_info() ? "BACK" : cs_verb(s_param(ssel)), sedit != 0);

@@ -2479,7 +2479,7 @@ UI_COLD static void settings_rows(int all)
         if (all || h != h_sbot) {
             char b[40];
             if (ssel < 0) put(put(b, "Back to "), sdep > 0 ? G[sstk_g[sdep - 1]].name : "Settings");
-            help_bar(ssel < 0 ? b : s_param(ssel)->name, ssel < 0 ? 0 : G[sgrp].help[ssel]);
+            help_bar(ssel < 0 ? b : s_param(ssel)->name, ssel < 0 ? 0 : ssel >= G[sgrp].n ? 0 : G[sgrp].help[ssel]);
             h_sbot = h;
         }
     }

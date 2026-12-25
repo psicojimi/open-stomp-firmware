@@ -172,7 +172,7 @@ static void hang_watch(const uint32_t *frame, uint32_t exc_return)
 __attribute__((noipa)) static void crash_show_saved(void)
 {
     int n = flash_ok ? crash_count() : 0;
-    static const uint32_t seen = 0;
+    static const uint32_t ITCM_RO seen = 0;                /* (not in the flash being programmed) */
     while (n > 0 && crash_word(n - 1, 0) != CRASH_MAGIC) n--;
     if (!n || flash_read(CRASH_OFF + (uint32_t)(n - 1) * CRASH_STEP, &crash_last, sizeof crash_last)) { crash_last.magic = 0; return; }
     if (crash_word(n - 1, CRASH_SEEN) == 0) return;

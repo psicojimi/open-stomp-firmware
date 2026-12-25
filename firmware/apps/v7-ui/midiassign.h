@@ -147,8 +147,17 @@ static struct {
     float own;
 } ml_undo SDRAM_CC;
 
-UI_COLD static void ml_init(void) { memset(&ml, 0, sizeof ml); ml.cc = -1; ml_undo.ok = 0; mb_page[0].n = mb_page[1].n = 0; }   /* (SDRAM_CC
-                                                              isn't zeroed) */
+/* (SDRAM_CC isn't zeroed: at power-on it holds anything. The UI draws a page as it opens, before ml_poll builds its
+ * rows: build 179 crashed there on a leftover help pointer) */
+static void ma_rows_build(void);
+UI_COLD static void ml_init(void)
+{
+    memset(&ml, 0, sizeof ml); ml.cc = -1; ml_undo.ok = 0;
+    memset(mb_page, 0, sizeof mb_page);
+    memset(ma_rows, 0, sizeof ma_rows); memset(mb_rows, 0, sizeof mb_rows); memset(ml_rows, 0, sizeof ml_rows);
+    memset(ma_help, 0, sizeof ma_help); memset(ml_help, 0, sizeof ml_help);
+    ma_rows_build();
+}
 UI_COLD static void ml_listen(void)
 {
     ml.mode = ML_LISTEN; ml.ms = main_ms; ml.any = 0; ml.told = 0; ml.cc = -1; ml.code = 0;

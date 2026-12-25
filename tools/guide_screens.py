@@ -13,6 +13,8 @@ model in the slots is open-stomp-lib's test model (tests/test_nam.sh), under mad
 """
 import json
 import math
+import os
+import random
 import re
 import struct
 import subprocess
@@ -56,6 +58,8 @@ class Pedal:
                            (0xE0000000, 0x100000), (0x9C000000, 0x100000), (0x80000000, 0x200000),
                            (0x80400000, 0x1C00000), (0x600C0000, 0x40000), (0x80200000, 0x100000)):
             mu.mem_map(base, size)
+            if base >> 28 == 8:                               # (at power-on the SDRAM holds anything, not zeros)
+                mu.mem_write(base, random.Random(base ^ int(os.environ.get("OS_TEST_SEED", "1"))).randbytes(size))
         for seg in elf.iter_segments():
             if seg["p_type"] == "PT_LOAD" and seg["p_filesz"]:
                 mu.mem_write(seg["p_paddr"], seg.data())
