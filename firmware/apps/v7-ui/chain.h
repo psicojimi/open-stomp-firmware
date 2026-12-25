@@ -37,7 +37,9 @@ static const struct ui_param *split_var(uint8_t *n) { *n = (uint8_t)(sizeof spli
  * play stereo while the output is Stereo, Output (Stereo / Mono) */
 LABELS2(path_label, "Main", "Row A", "Row B")
 LABELS2(stm_label, "Stereo", "Mono")
-static SDRAM_KEYS struct ui_param xtra[2];
+static SDRAM_KEYS struct ui_param xtra[3];
+static volatile float mb_blk[NINST] SDRAM_CC;              /* (Assign MIDI's v: whose row) */
+static const char *act_mb_open(int run);                   /* build 179 (midiassign.h) */
 static int st_capable(int b)                               /* EQ, Mod, Delay, Reverb; the others only with an installed module */
 {
     if (!mono_ok(b)) return 0;
@@ -53,6 +55,8 @@ static const struct ui_param *chain_extra(int b, uint8_t *n)
         xtra[k++] = (struct ui_param){"Path", &chain_row[b], 0, 2, 1, UI_LIST, 0, path_label};
     if (b >= 0 && b < NINST && st_capable(b) && s_out_stereo > 0.5f)
         xtra[k++] = (struct ui_param){"Output", &st_mono[b], 0, 1, 1, UI_LIST, 0, stm_label};
+    if (b >= 0 && b < NINST)
+        xtra[k++] = (struct ui_param){"Assign MIDI", &mb_blk[b], 0, 0, 0, UI_ACTION, UI_LINK, act_mb_open};
     *n = (uint8_t)k;
     return xtra;
 }

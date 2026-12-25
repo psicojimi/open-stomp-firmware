@@ -38,6 +38,7 @@ typedef struct {
     bool readonly;
     bool is_remove;
     bool valid;
+    uint8_t midi;       /* 1 a CC moves it, 2 paused (a dot in its corner) */
 } ui_scr_param_t;
 
 typedef struct {

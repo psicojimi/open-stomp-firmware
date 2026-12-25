@@ -128,8 +128,7 @@ the preset's controls per state and **Add Control**; they replace the global one
 loaded and are saved with it (SAVE). **Add a Pedal** works from there too, and brings you back. See [A preset's own
 mappings](presets-and-scenes.md#a-preset-s-own-mappings).
 
-MIDI learn works with the pedal you own: Settings > MIDI > **MIDI Learn**, select a control and rock the pedal through
-a quarter of its travel; that maps the state it's in. Over USB, pedal *n*'s state *s* is "CC" 123 + 4 *n* + *s*
+Over USB, pedal *n*'s state *s* is "CC" 123 + 4 *n* + *s*
 (the built-in pedal's states 1 and 2: 128 and 129, as its slots A and B were), its footswitch *b*'s toggle controls
 157 + 2 *n* + *b*.
 

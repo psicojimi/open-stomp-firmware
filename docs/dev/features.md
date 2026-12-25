@@ -374,6 +374,13 @@ costs no code space.
   Since build 104 an entry can have its own channel (`ch`, 0: the receive channel), and MIDI > Incoming lists the
   fixed jobs and the entries; its editor (`cced_*` in `settings.h`) edits a copy of an entry, CC, channel, target and
   range, and `cced_poll` applies it.
+- **Assign MIDI and MIDI actions** (`midiassign.h`). `ml_midi` listens (a pot: 3 middle values over 12 or more; a button:
+  0 / 127 only, then 350 ms of quiet), `ml_busy` says what a message does already, `ml_rows` is the page of one control
+  or action. A block's list (`mb_rows`) lies over its page (`ui_page_over`). Entries on a module's or a copy's knob keep
+  the effect they were made with (`ccent.pin`, stored as an `@~` entry after theirs) and rest with another one
+  (`cc_live`). Actions (`mag`, the preset's `map_p`) are footswitch job numbers plus `MA_TUNER`.., stored as
+  `@=<action>`. USB: `ma [list] | actions | set | del | clear | listen | state`, `cc list ch pd pin`, `cc set ... pin`.
+  Test: `tests/emu_midi.py`.
 - **MIDI out and the ports** (build 104, `main.c`). What goes out is a mask (`midi_mo`, key `midi_send`: preset,
   scene, blocks, tuner, tap, clock, mapped CCs) and the ports another (`midi_pm`, key `midi_ports`: USB, Bluetooth,
   thru); `midi_masks` keeps them in step with their switches. Send On (`midi_tx`) picks the channel, PC Offset

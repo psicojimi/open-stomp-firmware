@@ -6,8 +6,11 @@
  * Value: CC 0..127 runs over the range lo..hi (percent of the target's own range: lo > hi turns it round), linear,
  * along a log scale for frequencies / rates / times (lo > 0, hi >= 10 lo), rounded for lists; switches: >= 64 on.
  * MIDI out: a change made on the pedal (or over USB) to a mapped parameter of the preset is sent as its CC.
- * MIDI learn (Settings > MIDI CCs, or USB "cc learn"): the next CC goes to the control selected on the screen (a
+ * MIDI learn (USB "cc learn"; on the pedal, build 179: midiassign.h): the next CC goes to the control selected on the screen (a
  * page's row or its On / Off card, a Settings row), into the global map or the preset's (Learn into).
+ * build 179: an effect's knob that other effects of its block have too (a module's, a copy's) remembers the effect it was
+ * assigned with (pin, stored as a "@~" entry right after its own): with another effect in the block it is paused.
+ * MIDI actions (midiassign.h) are stored the same way, as "@=<action>".
  * Stored: the global map with the settings, the preset's in the preset, as entries "@<target>" (or "@-": no target)
  * whose value is cc + 128 lo + 16384 hi (exact in a float). Older firmware ignores them.
  * Included by main.c after midi_send(). */
@@ -56,6 +59,17 @@ static int cc_target_named(const char *name)
     for (int t = 0; t < CC_NT; t++) if (keyeq(cc_tname(t), name) && cc_tok(t)) return t;
     return -1;
 }
+/* build 179: the effect target t's knob belongs to now, + 1 (0: always the same parameter: its key names it) */
+static int32_t cc_pin_now(int t)
+{
+    if (t < 0) return 0;
+    volatile float *v = cc_tptr(t);
+    int i = -1;
+    if (v >= &mk[0][0] && v < &mk[0][0] + TV_M * OSFX_MAX_KNOBS) i = (int)(v - &mk[0][0]) / OSFX_MAX_KNOBS;
+    else if (v >= &xk[0][0] && v < &xk[0][0] + DSP_NX * DSP_XK) i = tv_of_x((int)(v - &xk[0][0]) / DSP_XK);
+    return i < 0 ? 0 : tv_val(i) + 1;
+}
+static int cc_live(const struct ccent *e) { return !e->pin || e->pin == cc_pin_now(e->t); }   /* (0: paused) */
 enum { CK_LIN, CK_LOG, CK_INT, CK_SW };
 /* build 127: a module's knob (od_m0.., a copy's drive2_k0..; their keys say -1e6..1e6, any module's): the range and
  * taper of the knob the module its block plays now has (a pedal at the toe wrote 1e6 ms into Talker's Attack,
@@ -135,6 +149,18 @@ static void cc_set_target(int t, float x)
     cc_range(t, &lo, &hi);
     *cc_tptr(t) = x < lo ? lo : x > hi ? hi : x;
 }
+/* build 179: a CC came for a knob whose block plays another effect now: said once for each effect */
+UI_COLD static void cc_paused_note(int cc, int t)
+{
+    static int was_cc = -1;
+    static int32_t was_pin;
+    int32_t now = cc_pin_now(t);
+    if (cc >= EXP_CC || (cc == was_cc && now == was_pin)) return;
+    was_cc = cc; was_pin = now;
+    char m[24];
+    fmt_u(put(m, "CC "), (uint32_t)cc)[0] = 0;
+    ui_message(m, " paused: another effect is loaded");
+}
 /* a CC received: the map's entries for it (the preset's if it has any); 1: it is mapped (the fixed jobs skipped).
  * ch: the message's channel 1..16 (build 104: an entry with its own channel takes that one, the others the receive
  * channel), 0 any (the expression pedal) */
@@ -145,6 +171,7 @@ static int cc_applyf(int cc, float r, int ch)              /* (r 0..1; cc: also 
     for (int i = 0; i < n; i++) {
         if (m[i].cc != cc || (ch && (m[i].ch ? m[i].ch != ch : rx && rx != ch))) continue;
         hit = 1;
+        if (!cc_live(&m[i])) { cc_paused_note(cc, m[i].t); continue; }
         if (m[i].t >= 0) cc_set_target(m[i].t, cc_valuef(&m[i], r));
     }
     return hit;
@@ -162,9 +189,9 @@ static int cc_mapped(int cc)                               /* any entry for cc (
 static void cc_send_key(int k, float x)                    /* MIDI out: preset key k changed (not from MIDI) */
 {
     for (int i = 0, n = ccp_n(); i < n; i++)
-        if (ccp[i].t == k && ccp[i].cc < EXP_CC) midi_send_ch(MO_CC, ccp[i].ch, 0xB0, ccp[i].cc, (uint8_t)cc_out_value(&ccp[i], x));
+        if (ccp[i].t == k && ccp[i].cc < EXP_CC && cc_live(&ccp[i])) midi_send_ch(MO_CC, ccp[i].ch, 0xB0, ccp[i].cc, (uint8_t)cc_out_value(&ccp[i], x));
     for (int i = 0; i < nccg; i++)
-        if (ccg[i].t == k && ccg[i].cc < EXP_CC && !cc_in_preset(ccg[i].cc))
+        if (ccg[i].t == k && ccg[i].cc < EXP_CC && cc_live(&ccg[i]) && !cc_in_preset(ccg[i].cc))
             midi_send_ch(MO_CC, ccg[i].ch, 0xB0, ccg[i].cc, (uint8_t)cc_out_value(&ccg[i], x));
 }
 
@@ -172,17 +199,27 @@ static void cc_send_key(int k, float x)                    /* MIDI out: preset k
 static void cc_rows_build(void);
 static void cc_changed(int pre) { if (!pre) ccg_dirty = 1; cc_rows_build(); }
 /* add (or replace: the same CC and target) an entry; returns 0, or -1 when the map is full */
-static int cc_put(int pre, int cc, int t, int lo, int hi)
+static int cc_put_pin(int pre, int cc, int t, int lo, int hi, int32_t pin)   /* pin 0: a replaced one keeps its own */
 {
     struct ccent *m = pre ? ccp : ccg;
     int *n = pre ? &nccp : &nccg, i = 0;
-    while (i < *n && !(m[i].cc == cc && m[i].t == t)) i++;
+    while (i < *n && !(m[i].cc == cc && m[i].t == t && (pin ? m[i].pin == pin || !m[i].pin : cc_live(&m[i])))) i++;
+    if (!pin && i < *n) pin = m[i].pin;
     uint8_t ch = i < *n ? m[i].ch : 0;                     /* (a replaced one keeps its channel) */
     if (i == *n) { if (*n >= (pre ? CC_P : CC_G)) return -1; (*n)++; }
-    m[i] = (struct ccent){(uint8_t)cc, (uint8_t)lo, (uint8_t)hi, ch, (int16_t)t};
+    m[i] = (struct ccent){(uint8_t)cc, (uint8_t)lo, (uint8_t)hi, ch, (int16_t)t, pin};
     if (pre) p_map_own = 1.0f;                             /* (build 122: a mapping made for the preset is used) */
     cc_changed(pre);
     return 0;
+}
+static int cc_put(int pre, int cc, int t, int lo, int hi) { return cc_put_pin(pre, cc, t, lo, hi, 0); }
+static void cc_del_at(int pre, int i)                      /* build 179: one entry */
+{
+    struct ccent *m = pre ? ccp : ccg;
+    int *n = pre ? &nccp : &nccg;
+    if (i < 0 || i >= *n) return;
+    for (--*n; i < *n; i++) m[i] = m[i + 1];
+    cc_changed(pre);
 }
 static int cc_del(int pre, int cc, int t)                  /* t -2: every entry for cc; returns how many went */
 {
@@ -205,10 +242,19 @@ static uint32_t cc_code(const struct ccent *e)
     return (e->cc & 127u) | (uint32_t)e->lo << 7 | (uint32_t)e->hi << 14 | (e->cc >= EXP_CC ? 1u << 21 : 0u);
 }
 /* (build 104: "@<A..P><target>": its own channel 1..16; older firmware drops those, not knowing the target) */
+static int ma_load_entry(int pre, const char *num, float v);   /* build 179 (midiassign.h): "@=<action>" */
+static int ma_append(int pre, struct preset *p, uint32_t *k);
+static void ma_clear(int pre);
+static void ma_saved(void);
+static int ma_edited(void);
 static int cc_load_entry(int pre, const char *key, float v)   /* a stored "@..." entry; 1 if it was one */
 {
+    static struct ccent *last;                             /* (the entry just read: a "@~" after it is its pin) */
     if (key[0] != '@') return 0;
     const char *nm = key + 1;
+    if (nm[0] == '=') { last = 0; return ma_load_entry(pre, nm + 1, v); }
+    if (nm[0] == '~') { if (last && v >= 1.0f && v <= 16777216.0f) last->pin = (int32_t)v; last = 0; return 1; }
+    last = 0;
     uint8_t ch = 0;
     if (*nm >= 'A' && *nm <= 'P') ch = (uint8_t)(*nm++ - 'A' + 1);
     int none = nm[0] == '-' && !nm[1], t = none ? -1 : cc_target_named(nm);
@@ -220,7 +266,8 @@ static int cc_load_entry(int pre, const char *key, float v)   /* a stored "@..."
     int *n = pre ? &nccp : &nccg;
     if (*n >= (pre ? CC_P : CC_G)) return 1;
     uint8_t lo = (uint8_t)(c >> 7 & 127u), hi = (uint8_t)(c >> 14 & 127u);
-    m[(*n)++] = (struct ccent){(uint8_t)((c & 127u) + (c >> 21 ? EXP_CC : 0u)), lo > 100 ? 100 : lo, hi > 100 ? 100 : hi, ch, (int16_t)t};
+    last = &m[(*n)++];
+    *last = (struct ccent){(uint8_t)((c & 127u) + (c >> 21 ? EXP_CC : 0u)), lo > 100 ? 100 : lo, hi > 100 ? 100 : hi, ch, (int16_t)t, 0};
     return 1;
 }
 static int cc_append(const struct ccent *m, int n, struct preset *p, uint32_t *k)   /* 0, or -1: no room */
@@ -236,32 +283,31 @@ static int cc_append(const struct ccent *m, int n, struct preset *p, uint32_t *k
         for (; c < PRESET_KEY - 1 && *s; c++) e->key[c] = *s++;
         for (; c < PRESET_KEY; c++) e->key[c] = 0;
         e->v = (float)cc_code(&m[i]);
+        if (!m[i].pin) continue;
+        if (*k >= PRESET_MAX) return -1;
+        e = &p->e[(*k)++];                                 /* build 179: its effect ("@~": older firmware drops it) */
+        for (c = 0; c < PRESET_KEY; c++) e->key[c] = c == 0 ? '@' : c == 1 ? '~' : 0;
+        e->v = (float)m[i].pin;
     }
     return 0;
 }
-static int cc_settings_append(struct preset *p, uint32_t *k) { return cc_append(ccg, nccg, p, k); }
-static int cc_preset_append(struct preset *p, uint32_t *k) { return cc_append(ccp, nccp, p, k); }
-static void cc_preset_clear(void) { nccp = 0; }
-static void cc_preset_saved(void) { for (int i = 0; i < nccp; i++) ccp_saved[i] = ccp[i]; nccp_saved = nccp; cc_rows_build(); }
+static int cc_settings_append(struct preset *p, uint32_t *k) { return cc_append(ccg, nccg, p, k) || ma_append(0, p, k) ? -1 : 0; }
+static int cc_preset_append(struct preset *p, uint32_t *k) { return cc_append(ccp, nccp, p, k) || ma_append(1, p, k) ? -1 : 0; }
+static void cc_preset_clear(void) { nccp = 0; ma_clear(1); }
+static void cc_preset_saved(void) { for (int i = 0; i < nccp; i++) ccp_saved[i] = ccp[i]; nccp_saved = nccp; ma_saved(); cc_rows_build(); }
 static int cc_preset_edited(void)
 {
-    if (nccp != nccp_saved) return 1;
+    if (nccp != nccp_saved || ma_edited()) return 1;
     for (int i = 0; i < nccp; i++)
-        if (cc_code(&ccp[i]) != cc_code(&ccp_saved[i]) || ccp[i].t != ccp_saved[i].t || ccp[i].ch != ccp_saved[i].ch) return 1;
+        if (cc_code(&ccp[i]) != cc_code(&ccp_saved[i]) || ccp[i].t != ccp_saved[i].t || ccp[i].ch != ccp_saved[i].ch
+            || ccp[i].pin != ccp_saved[i].pin) return 1;
     return 0;
 }
-static void cc_settings_reset(void) { nccg = 0; cc_changed(0); }
+static void cc_settings_reset(void) { nccg = 0; ma_clear(0); cc_changed(0); }
 
 /* ---- MIDI learn ---- */
 static int cc_learn_on;
 static uint32_t cc_learn_ms;
-static const char *act_cc_learn(int run)
-{
-    if (!run) return cc_learn_on ? "Move a MIDI knob" : "Off";   /* (or the expression pedal: expr.h) */
-    cc_learn_on = !cc_learn_on;
-    cc_learn_ms = main_ms;
-    return cc_learn_on ? "Select a control, move a knob" : "MIDI learn off";
-}
 static char *pd_idname(char *o, int id);                   /* build 124 (pedals.h): "Built-in Pedal, State 2" */
 __attribute__((noipa)) static int cc_learn(int cc)         /* the CC that came while learning (tests call it); 1: learnt */
 {
@@ -274,7 +320,7 @@ __attribute__((noipa)) static int cc_learn(int cc)         /* the CC that came w
     if (cc >= EXP_CC) o = pd_idname(m, cc);
     else { o = put(m, "CC "); o = fmt_u(o, (uint32_t)cc); }
     o = put(o, pre ? " (preset) > " : " > ");
-    if (cc_put(pre, cc, t, 0, 100)) { ui_message(pre ? "The preset's CC map is full" : "The CC map is full", ""); return 0; }
+    if (cc_put_pin(pre, cc, t, 0, 100, cc_pin_now(t))) { ui_message(pre ? "The preset's CC map is full" : "The CC map is full", ""); return 0; }
     cc_learn_on = 0;
     ui_message(m, lab);
     return 1;
@@ -296,9 +342,9 @@ __attribute__((noipa)) static void cc_poll(uint32_t ms)   /* main loop (tests ca
 static char *cc_usb(char *buf, char *o, const char *a)
 {
     const char *q;
-    char tk[7][20];                                    /* the words after "cc" */
+    char tk[8][20];                                    /* the words after "cc" */
     int nt = 0;
-    for (q = a; *q && nt < 7;) {
+    for (q = a; *q && nt < 8;) {
         while (*q == ' ') q++;
         if (!*q) break;
         int l = 0;
@@ -312,6 +358,8 @@ static char *cc_usb(char *buf, char *o, const char *a)
                                                           plain "cc list" as before, for older Managers) */
         int wpd = nt > 2 && keyeq(tk[2], "pd");        /* (build 124: "cc list ch pd": also the pedals' ids above 129,
                                                           which older Managers can't read: without it, left out) */
+        int wpn = nt > 3 && keyeq(tk[3], "pin");       /* (build 179: "cc list ch pd pin": also ,<effect + 1, 0 any>,<1
+                                                          in use, 0 paused>) */
         int ng = 0, np = 0;
         for (int i = 0; i < nccg; i++) ng += wpd || ccg[i].cc < EXP_CC + 2;
         for (int i = 0; i < nccp; i++) np += wpd || ccp[i].cc < EXP_CC + 2;
@@ -325,6 +373,7 @@ static char *cc_usb(char *buf, char *o, const char *a)
                 o = put(o, e->t < 0 ? "none" : cc_tname(e->t)); *o++ = ',';
                 o = fmt_u(o, e->lo); *o++ = ','; o = fmt_u(o, e->hi);
                 if (wch) { *o++ = ','; o = fmt_u(o, e->ch); }
+                if (wpn) { *o++ = ','; o = fmt_u(o, (uint32_t)e->pin); *o++ = ','; o = fmt_u(o, (uint32_t)cc_live(e)); }
             }
     } else if (keyeq(tk[0], "targets")) {              /* every name a CC may drive */
         o = put(o, "cc targets");
@@ -336,12 +385,12 @@ static char *cc_usb(char *buf, char *o, const char *a)
         int lo = f2 < 0 ? 0 : f2 > 100 ? 100 : (int)(f2 + 0.5f), hi = f3 < 0 ? 0 : f3 > 100 ? 100 : (int)(f3 + 0.5f);
         if (t == -1 && !keyeq(tk[3], "none")) o = put(o, "err cc: no such target (cc targets)");
         else if (pre && preset_cur < 0) o = put(o, "err cc: no preset loaded");
-        else if (cc_put(pre, (int)f1, t, lo, hi)) o = put(o, "err cc: the map is full");
+        else if (cc_put_pin(pre, (int)f1, t, lo, hi, nt > 7 && keyeq(tk[7], "pin") ? cc_pin_now(t) : 0)) o = put(o, "err cc: the map is full");
         else {
             if (nt >= 7) {                             /* the entry's own channel (0: the receive channel) */
                 struct ccent *m = pre ? ccp : ccg;
                 for (int i = 0, n = pre ? nccp : nccg; i < n; i++)
-                    if (m[i].cc == (int)f1 && m[i].t == t) m[i].ch = (uint8_t)(int)(f4 + 0.5f);
+                    if (m[i].cc == (int)f1 && m[i].t == t && cc_live(&m[i])) m[i].ch = (uint8_t)(int)(f4 + 0.5f);
                 cc_changed(pre);
             }
             o = put(o, "ok cc set");
@@ -350,7 +399,7 @@ static char *cc_usb(char *buf, char *o, const char *a)
         int t = nt >= 4 ? (keyeq(tk[3], "none") ? -1 : cc_target_named(tk[3])) : -2;
         o = put(o, "ok cc del "); o = fmt_u(o, (uint32_t)cc_del(pre, (int)f1, t));
     } else if (keyeq(tk[0], "clear") && map_ok) {
-        if (pre) { nccp = 0; cc_changed(1); } else cc_settings_reset();
+        if (pre) { nccp = 0; cc_changed(1); } else { nccg = 0; cc_changed(0); }
         o = put(o, "ok cc clear");
     } else if (keyeq(tk[0], "learn") && nt > 1 && (keyeq(tk[1], "a") || keyeq(tk[1], "b") || keyeq(tk[1], "exp_off"))) {
         exp_learn_arm(keyeq(tk[1], "a") ? 1 : keyeq(tk[1], "b") ? 2 : 0);   /* build 89: cc learn a|b|exp_off */
@@ -366,7 +415,7 @@ static char *cc_usb(char *buf, char *o, const char *a)
         cc_learn_on = nt > 1 ? keyeq(tk[1], "on") : !cc_learn_on;
         cc_learn_ms = main_ms;
         o = put(o, cc_learn_on ? "ok cc learn on" : "ok cc learn off");
-    } else o = put(o, "? cc [list [ch [pd]]] | cc targets | cc set g|p <cc (128 + 4 pedal + state; 160 + 2 pedal + button: its toggle)> <target|none> [lo% hi% [ch 0-16]] | cc del g|p <cc> [target] | "
+    } else o = put(o, "? cc [list [ch [pd [pin]]]] | cc targets | cc set g|p <cc (128 + 4 pedal + state; 160 + 2 pedal + button: its toggle)> <target|none> [lo% hi% [ch 0-16 [pin]]] | cc del g|p <cc> [target] | "
                       "cc clear g|p | cc learn [on|off|a|b|exp_off|pedal|pedal_off|button <pedal 1-8>]");
     return o;
 }

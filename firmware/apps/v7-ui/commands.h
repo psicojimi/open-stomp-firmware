@@ -214,6 +214,7 @@ UI_COLD static void command(const char *c)
         o = btn_usb(o, *r ? r + 1 : r);
         goto done;
     }
+    if ((r = word(c, "ma"))) { o = ma_usb(buf, o, *r ? r + 1 : r); goto done; }   /* build 179: MIDI actions (midiassign.h) */
     if ((r = word(c, "cc"))) { o = cc_usb(buf, o, *r ? r + 1 : r); goto done; }   /* v55: the CC maps (ccmap.h) */
     if ((r = word(c, "fsmap"))) { o = fsm_usb(o, *r ? r + 1 : r); goto done; }   /* build 120: Per Preset (fsmap.h) */
     if ((r = word(c, "scene"))) {                        /* scene 1..4 | scene next|prev (v42) */

@@ -249,6 +249,8 @@ class Pedal:
         self.call("pp_init")                                  # (build 122: the Preset page's groups)
         self.call("ui_set_preset_page", s["preset_page"], 5)   # (build 125: the page, the CC editor, Add a Pedal, Calibrate, Footswitch)
         self.call("ui_set_press_hook", s["xk_press"])         # (build 123: Add Control's press)
+        if "ui_set_mark" in s:                                # (build 179: a CC's dot, the knob held on a control)
+            self.call("ui_set_mark", s["ml_mark"] | 1, s["mb_hold"] | 1)
         if tiny:
             self.call("ui_set_menu", s["menu_page"])
         self.call("ui_set_info", s["info_line"])

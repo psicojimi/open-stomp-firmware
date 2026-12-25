@@ -1701,10 +1701,10 @@ if "command" in sym and "accept_upload" in sym:
     # build 104: MIDI > Incoming: the fixed jobs (rows 1..11; CC 70 since build 150), then a row per mapping (from 13); a press opens the CC
     # editor (Remove: row 9; Map: row 8)
     # build 104: a mapping's own channel: CC 40 on channel 3 only (the receive channel: all); stored as "@C<target>"
-    ccl("cc set g 40 delay_mix"); e40 = sym["ccg"] + 6 * (rd(sym["nccg"]) - 1); mu.mem_write(e40 + 3, b"\x03")
+    ccl("cc set g 40 delay_mix"); e40 = sym["ccg"] + 12 * (rd(sym["nccg"]) - 1); mu.mem_write(e40 + 3, b"\x03")
     setf("delay_mix", 0.25); midi((0xB0, 40, 127)); c1 = getf("delay_mix"); midi((0xB2, 40, 127)); c3 = getf("delay_mix")
     call("settings_save"); simg2 = bytes(flash[0x00F59000:0x00F5A000]); wr(sym["nccg"], 0); call("settings_load")
-    ch40 = [mu.mem_read(sym["ccg"] + 6 * i_ + 3, 1)[0] for i_ in range(rd(sym["nccg"])) if mu.mem_read(sym["ccg"] + 6 * i_, 1)[0] == 40]
+    ch40 = [mu.mem_read(sym["ccg"] + 12 * i_ + 3, 1)[0] for i_ in range(rd(sym["nccg"])) if mu.mem_read(sym["ccg"] + 12 * i_, 1)[0] == 40]
     ccl("cc del g 40"); setf("delay_mix", 0.25)
     check("app (build 104): a mapping on its own channel (3) takes only that channel's CC; saved as '@Cdelay_mix' and "
           "read back with it", c1 == 0.25 and c3 == 1.0 and b"@Cdelay_mix" in simg2 and ch40 == [3], f"{c1} {c3} {ch40}")
@@ -3608,8 +3608,8 @@ if "command" in sym and "accept_upload" in sym:
     xp_ = call("chain_extra", 1, BUF); nx1 = bytes(mu.mem_read(BUF, 1))[0]
     nm_ = bytes(mu.mem_read(rd(xp_ & 0xFFFFFFFF), 8)).split(b"\0")[0].decode()      # (ui_param.name: the first word)
     check("app (build 83): a row block's page ends with Path, and Output where it can play stereo (Delay; not a "
-          "factory OD/FX); the Cab: neither",
-          nx1 == 1 and nx6 == 2 and nx3 == 0 and nm_ == "Path", f"{nx1} {nx6} {nx3} {nm_!r}")
+          "factory OD/FX); the Cab: neither (build 179: and Assign MIDI, last, on all)",
+          nx1 == 2 and nx6 == 3 and nx3 == 1 and nm_ == "Path", f"{nx1} {nx6} {nx3} {nm_!r}")
     call("ui_select", 1); call("ui_hold"); mv0 = ustr()
     call("ui_input", 3, 0, 0); call("ui_input", 0, 1, 0); call("chain_normalize"); c_mv = reply("chain")
     check("app (build 83): Split view: hold moves a block; turning past row A's end puts it first in row B",

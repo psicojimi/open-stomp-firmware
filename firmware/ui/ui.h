@@ -68,6 +68,7 @@ struct ui_param {
 #define UI_DEP  2
 #define UI_DEPN 4
 #define UI_MODEL 8
+#define UI_LINK 32       /* build 179: an action on a block's page that opens another page (Assign MIDI) */
 #define UI_DANGER 16     /* an action that deletes (custom UI: in red) */
 /* A response curve (EQ), drawn on the block's page between the header card and the controls (then 3 rows show), and
  * small on its Home tile. response: the response in dB at n frequencies (20 Hz..20 kHz). band: band i's handle (a
@@ -192,6 +193,11 @@ const struct ui_param *ui_settings_rows(void);   /* build 122: the open group's 
 void ui_settings_at(const struct ui_param *p, int pre, int row);   /* build 123: open those rows (pre: the Preset page) at row */
 void ui_set_default_hook(int (*h)(const volatile float *v, float *def));   /* build 156: a control's default (1: has one) */
 void ui_set_press_hook(int (*h)(void));   /* build 123: a press on a page's or Settings' row goes here first (1: taken) */
+/* build 179: a group of rows over a block's page (its Assign MIDI; g[1..]: pages its rows open): HOME back to the page */
+void ui_page_over(const struct ui_group *g, int n);
+/* build 179: mark(v): the control with this value is assigned to MIDI (1: a dot by its name; 2: paused, a dim one; 0: not);
+ * hold(b, v): the knob held on a control of block b's page (not where a hold goes back): 1: it was taken */
+void ui_set_mark(int (*mark)(const volatile float *v), int (*hold)(int b, volatile float *v));
 int ui_settings_editing(void);   /* build 124: a Settings row is being edited (its value turning) */
 void ui_settings_up(void);       /* build 104: back to the group above (HOME's way) */      /* build 104: open group g (from a row's action: as a UI_GO row would) */
 /* build 104: whether x is v's default (1), not (0) or unknown (-1): a dot by a changed Settings row, "Default" in a

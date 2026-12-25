@@ -20,7 +20,9 @@ work the same way.
   channel of its own, **Channel 1** to **Channel 16**.
 - **Incoming**, **Outgoing** and **MIDI Monitor**: pages for what the pedal responds to, what it sends, and the
   messages as they come (below).
-- **MIDI Learn**, **Learn Into** and **Add Mapping**: your own CC map ([Your own CC map](#your-own-cc-map)).
+- **Actions**: scenes, presets, the tuner, the looper and blocks on your controller's buttons
+  ([Buttons for actions](#buttons-for-actions)).
+- **Add by Number**: a CC for a control, typed in ([Your own CC map](#your-own-cc-map)).
 - **PC Offset**: **PC 0 = Preset 1** (default) or **PC 1 = Preset 1**, for controllers that count program changes
   from 1. It goes for the program changes the pedal sends too.
 - **Clock Sets the Tempo** (off by default): MIDI clock sets the tap tempo; each Delay on Sync: Tempo follows it
@@ -68,6 +70,44 @@ did.)
 channel: a quick way to see whether a controller's messages arrive, and on which channel. Press the knob to pause;
 SAVE clears it. It is also **Developer > MIDI and USB Monitor**.
 
+### Assign a knob
+
+1. Open the block's page and press **Assign MIDI**, near its end. It lists the block's controls, each with the
+   controller it has.
+2. Press one. It says **Move your controller** and shows each message as it comes.
+3. Turn the knob you want on your controller. Done: **CC 20 > Mix**.
+
+On the Lite and the full Dual Stomp there is a shorter way: hold the knob on a control of the block's page, then move the
+controller. (On the Tiny Stomp a hold goes back.)
+
+A knob barely touched isn't taken: turn it a good way. If the CC does something already, the pedal says what, and you
+choose **Replace It**, **Use It for Both** or **Try Another** (for a fixed job, **Use It Anyway**: the job stops while
+the CC is assigned). If nothing has come after a few seconds, check the cable and **MIDI > Ports**.
+
+The page then shows the assignment:
+
+- **Works In**: **All presets**, or **This preset** (up to 16; save the preset to keep them).
+- **Reverse**, **From** and **To**: the way it turns, and the part of the control's range it covers.
+- **Change Controller**, **Add Another**, **Remove** and **Undo**.
+
+A control with a CC has a dot by its name on the block's page. A control of an effect module, or of a second block of a
+kind, belongs to the effect you assigned it with: with another effect in that block the CC rests (**paused: another
+effect is loaded**, a grey dot) instead of moving some other knob, and works again when the effect is back. To use it
+with both, assign it there too.
+
+### Buttons for actions
+
+**Settings > MIDI > Actions** lists what a button can do: **Scene 1** to **4**, previous / next scene, previous / next
+preset, **Tuner**, **Tap tempo**, **Footswitch mode**, the looper, and the blocks of the chain on / off (also **On / Off** in a
+block's Assign MIDI). Press one, then press the button on your controller: a CC, a note or a program change. A message
+that does something already is asked about first, as above.
+
+- **Works In**: **All presets**, or **This preset** (up to 8), where it replaces what that button does elsewhere.
+- **Button**: **Each press** (default). For a block, **While held** has it on only while the button is down. For the
+  others, **Latching** is for a switch that sends on at one press and off at the next, so that every press counts.
+
+The fixed messages in the table above keep working next to these.
+
 ### Your own CC map
 
 A mapping makes a CC drive a control: a block's knob or on/off, the global EQ, the drums (on/off, pattern, tempo,
@@ -79,28 +119,12 @@ theirs.
 There are two maps:
 
 - **Global** (up to 32 entries): saved with the pedal's settings.
-- **This preset** (up to 8): saved in the preset when you SAVE it. While that preset is loaded and **Follow Global**
-  is off on its Preset page, its entries for a CC replace the global ones for that CC. Learning into **This preset**
+- **This preset** (up to 16): saved in the preset when you SAVE it. While that preset is loaded and **Follow Global**
+  is off on its Preset page, its entries for a CC replace the global ones for that CC. Assigning in **This preset**
   turns Follow Global off for you.
 
-**MIDI learn:**
-
-1. **Settings > MIDI**: set **Learn Into** to **Global** or **This preset**.
-2. Press **MIDI Learn**. It says **Select a control, move a knob**.
-3. Go to the control: a row on a block page or its On / Off card, **Loop level** on the Looper page, **Pattern**,
-   **Tempo**, **Level** or **Tempo follows tap** on the Drums page (or either page's card), or a Settings row. Select it (no need to start editing).
-4. Move a knob or press a switch on your MIDI controller. The pedal shows **CC N > control**, and learning ends.
-
-Learning stops by itself after a minute with no CC (**MIDI learn off (no CC came)**); pressing **MIDI Learn** again
-stops it too. **Learn Into: This preset** needs a loaded preset; with none, the entry goes into the global map. If
-nothing is selected when the CC comes, the pedal says **MIDI learn: select a control first**; a row that can't be
-mapped says **...: not for MIDI**. A full map says **The CC map is full** (or **The preset's CC map is full**).
-
-On the Looper and Drums pages, the card is Looper mode and the drums' start / stop. In Settings, only the Global EQ's
-rows and the Mixer's **This preset**, **Guitar**, **Looper** and **Drums** can be learned.
-
-**Without a controller:** **Add Mapping** maps a free CC (from 20 up) to the volume, in the map **Learn Into**
-chooses, and opens its editor, where you set the CC and the control yourself.
+**Without a controller,** and for the controls that aren't on a block's page: **Add by Number** maps a free CC (from 20
+up) to the volume and opens its editor, where you set the CC and the control yourself.
 
 **The mappings.** **MIDI > Incoming** lists every mapping under **Mapped**, by its CC and control (for example
 **CC 20**, **Delay mix, Global**). Press one to open its editor:

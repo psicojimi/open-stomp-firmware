@@ -82,9 +82,11 @@ static const struct { const char *cc, *job; uint8_t a, b; } cc_fixed[] = {
     {"CC 68", "Tuner", 68, 68}, {"CC 70", "Home view", 70, 70},
 };
 static const uint8_t cc_fixed_row[] = {1, 2, 3, 5, 7, 8, 9, 10, 11};   /* (their rows: headings between) */
+static void ml_init(void);
+static int ma_has_cc(int cc);                              /* build 179 (midiassign.h) */
 UI_COLD static int cc_fixed_taken(int i)
 {
-    for (int c = cc_fixed[i].a; c <= cc_fixed[i].b && c < 128; c++) if (cc_mapped(c)) return 1;
+    for (int c = cc_fixed[i].a; c <= cc_fixed[i].b && c < 128; c++) if (cc_mapped(c) || ma_has_cc(c)) return 1;
     return 0;
 }
 UI_COLD static const char *act_cc_fixed(int run)
@@ -235,16 +237,16 @@ UI_COLD __attribute__((noipa)) static void cced_poll(void)   /* main loop (tests
     int to = sidx(&cced_pre), x = sidx(&cced_t);
     e.cc = (uint8_t)sidx(&cced_cc); e.ch = (uint8_t)sidx(&cced_ch); e.t = x < ntl ? cc_tl[x] : e.t;
     e.lo = (uint8_t)(cced_lo * 100.0f + 0.5f); e.hi = (uint8_t)(cced_hi * 100.0f + 0.5f);
+    if (e.t != cc_entry(pre, cced_i)->t) e.pin = cc_pin_now(e.t);   /* (build 179) */
     if (to != pre) {                                       /* Map: into the other map */
         if (to && preset_cur < 0) { cced_pre = (float)pre; ui_message("No preset loaded", ""); }
         else {
-            struct ccent o = *cc_entry(pre, cced_i);
-            if (cc_put(to, e.cc, e.t, e.lo, e.hi)) { cced_pre = (float)pre; ui_message("That CC map is full", ""); }
+            if (cc_put_pin(to, e.cc, e.t, e.lo, e.hi, e.pin)) { cced_pre = (float)pre; ui_message("That CC map is full", ""); }
             else {
                 int m = to ? nccp : nccg, j = 0;
-                while (j < m && !(cc_entry(to, j)->cc == e.cc && cc_entry(to, j)->t == e.t)) j++;
+                while (j < m && !(cc_entry(to, j)->cc == e.cc && cc_entry(to, j)->t == e.t && (!e.pin || cc_entry(to, j)->pin == e.pin))) j++;
                 cc_entry(to, j)->ch = e.ch;
-                cc_del(pre, o.cc, o.t);
+                cc_del_at(pre, cced_i);
                 cced_pre_i = to; cced_i = j;
             }
         }
@@ -261,17 +263,17 @@ UI_COLD static const char *act_cc_rm(int run)
     if (!run) return "";
     if (cced_i < 0) return 0;
     int pre = cced_pre_i, i = cced_i;
-    struct ccent e = *cc_entry(pre, i);
     cced_i = -1;
     ui_settings_up();
-    cc_del(pre, e.cc, e.t);
+    cc_del_at(pre, i);
     return "Mapping removed";
 }
+static int act_cc_add_pre;                                 /* (the Preset page's: into its map) */
 UI_COLD static const char *act_cc_add(int run)              /* a new mapping: a free CC (from 20) to the volume */
 {
     if (!run) return "";
-    int pre = s_cc_into > 0.5f && preset_cur >= 0, cc = 20;
-    while (cc < 120 && (cc_mapped(cc) || (cc >= 60 && cc <= 72) || (cc >= MIDI_CC_BLOCK && cc < MIDI_CC_BLOCK + 8))) cc++;
+    int pre = act_cc_add_pre && preset_cur >= 0, cc = 20;
+    while (cc < 120 && (cc_mapped(cc) || ma_has_cc(cc) || (cc >= 60 && cc <= 72) || (cc >= MIDI_CC_BLOCK && cc < MIDI_CC_BLOCK + 8))) cc++;
     int t = cc_target_named("volume");
     if (cc_put(pre, cc, t, 0, 100)) return pre ? "The preset's CC map is full" : "The CC map is full";
     cced_open(pre, (pre ? nccp : nccg) - 1);
@@ -297,10 +299,9 @@ UI_COLD static const char *act_pp_add_cc(int run)          /* a MIDI CC mapping 
 {
     if (!run) return "";
     if (preset_cur < 0) return "No preset loaded";
-    float was = s_cc_into;
-    s_cc_into = 1;
+    act_cc_add_pre = 1;
     const char *m = act_cc_add(1);
-    s_cc_into = was;
+    act_cc_add_pre = 0;
     return m;
 }
 static int pd_pp_rows(struct ui_param *rows, int n, int own);   /* (pedals.h: each pedal's, Add a Pedal) */
@@ -336,6 +337,7 @@ UI_COLD static void pp_rows_build(void)
 }
 UI_COLD __attribute__((noipa)) static void pp_init(void)   /* (tests call it) */
 {
+    ml_init();                                             /* build 179 */
     preset_page[0] = (struct ui_group){"Preset", pp_rows, 0, 0, 0, 0, 0, 0, 0};
     preset_page[1] = (struct ui_group){"CC", g_cced, CCED_N, 0, h_cced, 0, 0, 0, 0};
     preset_page[2] = (struct ui_group){"Add a Pedal", g_pset, sizeof g_pset / sizeof g_pset[0], 0, h_pset, 0, 0, 0, 0};

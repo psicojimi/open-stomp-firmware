@@ -19,7 +19,7 @@ pedal: read [Install](install.md) first, risks included.
 | Presets | 100 presets with 4 scenes each, switched without a gap: delay and reverb tails ring on |
 | Live | Footswitch modes (Presets, Scenes, Stomp), tap tempo, a tuner on both footswitches, coloured footswitch lights |
 | Extras | A looper (about 135 s, overdub, undo), a drum machine (15 patterns) |
-| Control | MIDI over USB and Bluetooth, assignable CCs with MIDI learn, MIDI clock, expression pedals (the Dual Stomp's own, the Tiny Stomp's Exp / Ctrl jack, MIDI pedals and footswitches) |
+| Control | MIDI over USB and Bluetooth, knobs and actions assigned by moving your controller, MIDI clock, expression pedals (the Dual Stomp's own, the Tiny Stomp's Exp / Ctrl jack, MIDI pedals and footswitches) |
 | Audio | Stereo or mono output, a USB audio interface (record the processed or dry sound), Bluetooth audio from a phone, a Mixer page with level meters |
 | Setup | Any action on any button, eight screen themes, and a switch back to the old way for every changed behaviour |
 

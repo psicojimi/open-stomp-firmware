@@ -99,7 +99,7 @@ UI_COLD static const char *cs_run(const struct ui_param *p)
 }
 UI_COLD static const char *cs_verb(const struct ui_param *p)
 {
-    return p->readonly & UI_RO ? "-" : p->fmt == UI_ONOFF ? "SWITCH" : p->fmt == UI_ACTION ? (!p->v ? cs_act(p->name) : cs_run(p) ? "STOP" : "START")
+    return p->readonly & UI_RO ? "-" : p->readonly & UI_LINK ? "OPEN" : p->fmt == UI_ONOFF ? "SWITCH" : p->fmt == UI_ACTION ? (!p->v ? cs_act(p->name) : cs_run(p) ? "STOP" : "START")
          : p->fmt == UI_GO || (p->fmt == UI_LIST && !PF.list_hold && !LONG_LIST(p)) ? "OPEN" : "EDIT";
 }
 
@@ -108,6 +108,13 @@ UI_COLD static void cs_card(ui_scr_param_t *d, const struct ui_param *p, bool se
     cs_copy_up(d->label, (int)sizeof(d->label), p->name);
     d->selected = selected;
     d->valid = true;
+    if (p->readonly & UI_LINK) {                           /* build 179: "Assign MIDI": "Assign", "2 assigned" */
+        const char *l = rlab(p, 0);
+        put(d->label, "MIDI");
+        cs_copy_up(d->value, (int)sizeof(d->value), l && l[0] ? l : "Assign");
+        return;
+    }
+    d->midi = (uint8_t)MARK(p);
     if (p->fmt == UI_ACTION) {                             /* (no value or range of its own) */
         const char *l = cs_run(p);
         while (l && *l && !(*l >= '0' && *l <= '9')) l++;   /* "Learning 45 %": 45 % and its bar */
@@ -170,8 +177,13 @@ UI_COLD static void cs_fill_eq(ui_scr_t *s, int b, const struct ui_param *prm, i
         cs_card(d, &prm[i], sp == i);
         put(d->label, ui_case(prm[i].fmt == UI_DB ? "GAIN" : prm[i].fmt == UI_Q ? "WIDTH (Q)" : "FREQUENCY"));
     }
-    for (int i = 0; i < np && s->nhdr < 3; i++)            /* what is in no band */
-        if (i < first || i >= end) cs_card(&s->hdr[s->nhdr++], &prm[i], sp == i);
+    int skip = 0;                                          /* what is in no band: three at a time, the one in use too */
+    for (int i = 0; i <= sp && i < np; i++) skip += i < first || i >= end;
+    for (int i = 0; i < np && s->nhdr < 3; i++)
+        if ((i < first || i >= end) && --skip < 3) {
+            cs_card(&s->hdr[s->nhdr++], &prm[i], sp == i);
+            if (prm[i].readonly & UI_LINK) put(s->hdr[s->nhdr - 1].value, "MIDI");   /* (no room for its name) */
+        }
 }
 
 /* "None" as an Amp's model or a Cab's IR: said in full (0: something is loaded, or another block) */
@@ -298,6 +310,7 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     }
     if (sp >= 0 && sp < np && !s->back_sel && !editing) {
         if (prm[sp].readonly & UI_MODEL) { cs_help(s, "Saved to the model, for all presets."); return; }
+        if (prm[sp].readonly & UI_LINK) { cs_help(s, "A MIDI controller for this block's knobs."); return; }
         if (prm[sp].fmt == UI_ACTION) { cs_help(s, cs_run(&prm[sp]) ? "Keep playing. Press to stop." : "Press, then play for 8 seconds."); return; }
     }
     cs_hint(s, verb, editing != 0);
@@ -306,7 +319,7 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
 UI_COLD static void cs_fill_settings(ui_scr_t *s)
 {
     s->kind = UI_SCR_SETTINGS;
-    cs_copy_up(s->top_pill, (int)sizeof(s->top_pill), ui_case(ppage ? "PRESET" : "SETTINGS"));
+    cs_copy_up(s->top_pill, (int)sizeof(s->top_pill), ui_case(ppage == 3 ? "MIDI" : ppage ? "PRESET" : "SETTINGS"));
     cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), sgrp < 0 ? "" : G[sgrp].name);
 
     int use_cards = (sgrp < 0 && ncards() > 0);

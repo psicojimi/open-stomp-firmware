@@ -15,6 +15,12 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Assign MIDI, by moving the controller**: a block's page lists its controls; press one, turn your knob, done. The
+  pedal shows what arrives, ignores a knob barely touched, says when a CC is in use already, and can undo. For all
+  presets or only this one. A preset holds 16 (it was 8).
+- **MIDI actions** (Settings > MIDI > Actions): scenes, next / previous, tuner, tap tempo, looper and blocks on any
+  button that sends a CC, a note or a program change. The fixed messages keep working.
+- **An assigned knob keeps to its effect**: with another effect in the block its CC rests instead of moving another knob.
 - **A block of its own for each kind of effect**: **AMP** (parametric amps from effect modules, up to two) and **Comp**
   (Red Comp and RS Comp, which leave OD/FX, and modules; up to two). Presets that had a comp in OD/FX need it added again.
 - **The Gate, the EQ and the Wah take effect modules too.** The factory EQs and Wahs are modules now, loaded only while a

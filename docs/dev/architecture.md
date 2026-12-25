@@ -105,7 +105,8 @@ All paths are under `firmware/` unless they start with `tools/`, `tests/` or `do
 | `fxtypes.h` | The effect blocks' Type rows, from the registry of factory and installed modules |
 | `buttons.h` | Settings > Knob and Buttons > Button Shortcuts: any action on any button or combination |
 | `lights.h` | The footswitch lights' colours and PWM |
-| `ccmap.h` | Assignable MIDI CCs and MIDI learn |
+| `ccmap.h` | Assignable MIDI CCs: the maps, their storage, USB `cc` |
+| `midiassign.h` | Assign MIDI (a control's page, listening), MIDI actions, USB `ma` |
 | `expr.h` | The Dual Stomp's expression pedal |
 | `commands.h` | The USB / Bluetooth command line (`command()`); a feature's own commands are in its header (`cc_usb`, `chain_usb`, `btn_usb`, `fsl_usb`) |
 | `crash.h` | Crash and hang records: saved to flash, drawn on the screen, read back over USB |

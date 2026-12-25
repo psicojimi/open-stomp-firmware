@@ -124,7 +124,10 @@ static const struct ui_group *G;  /* Settings: the groups */
 static const struct ui_group *PG, *Gsv;   /* v59: the Preset page (the gear on Home), Settings' groups while it shows */
 static int PGn = 1;                       /* build 122: its groups (0 the page; the rest: pages its rows open) */
 static const struct ui_group *MG;         /* v62: the menu (knob only: Home's menu icon / a hold on Home) */
-static int ppage, NGsv;                   /* ppage: 1 the Preset page shows, 2 the menu (v62) */
+static int ppage, NGsv;                   /* ppage: 1 the Preset page shows, 2 the menu (v62), 3 rows over a block's page */
+static int OVn, ov_page = -1, ov_sel, ov_top;             /* build 179 (ui_page_over): the block's page under them */
+static int (*mark_hook)(const volatile float *v), (*hold_hook)(int b, volatile float *v);
+static int MARK(const struct ui_param *p) { return mark_hook && p->v && p->fmt != UI_ACTION && p->fmt != UI_GO ? mark_hook(p->v) : 0; }
 static void pp_end(void);
 static int ph_cur = -2;          /* (the preset it last showed: another, the knob hides again) */
 #define PH_NUM_Y   34            /* the number (F_TITLE) */
@@ -1755,7 +1758,8 @@ UI_COLD static void draw_prow(int r)                               /* a control 
     float v = *p->v;
     char buf[36];
     fmt_value(buf, p, v);
-    text(14, y + 3, p->name, p->readonly & UI_RO ? DIM : TEXT, bg, F_BODY);
+    int xe = text(14, y + 3, p->name, p->readonly & UI_RO ? DIM : TEXT, bg, F_BODY), mk = MARK(p);
+    if (mk && xe < 104) rbox(xe + 4, y + 11, 5, 5, 2, mk == 1 ? ACCENT : OFF, bg);   /* build 179: a CC moves it */
     if (p->fmt == UI_LIST || p->fmt == UI_ONOFF) {
         char t[36];
         fit(t, buf, F_BODY, 170);
@@ -1785,7 +1789,7 @@ UI_COLD static uint32_t prow_hash(int r)
         const char *l = rlab(p, 0);
         return hu(hu(hs(hs(H0, p->name), l ? l : ""), (uint32_t)(sel == r)), (uint32_t)(li - rtop));
     }
-    return hu(hu(hf(hs(H0, p->name), *p->v), (uint32_t)(sel == r) | (uint32_t)editing << 1), (uint32_t)(li - rtop));
+    return hu(hu(hf(hs(H0, p->name), *p->v), (uint32_t)(sel == r) | (uint32_t)editing << 1 | (uint32_t)MARK(p) << 2), (uint32_t)(li - rtop));
 }
 UI_COLD static void page_scrollbar(void)
 {
@@ -1911,6 +1915,7 @@ UI_COLD static void draw_dial(int r, int pi)
     if (s) rframe(x + 1, y, w - 2, h, w > 30 ? 7 : 4, 2, ACCENT, bg, PANEL);
     float f0 = p->min < 0 && p->max > 0 && !is_log(p->fmt) ? frac(p, 0) : 0.0f;   /* (either side of 0: from the middle) */
     dial(nar == 2 ? x + 8 + R : x + w / 2, nar == 2 ? y + h / 2 : y + 3 + R, R, frac(p, *p->v), f0, ed ? ACCENT : p->readonly & UI_RO ? DIM : bcol(page), bg);
+    if (MARK(p)) rbox(x + w - 9, y + 4, 5, 5, 2, MARK(p) == 1 ? ACCENT : OFF, bg);   /* build 179 */
     if (nar == 1) return;
     char v[36], t[36];
     fmt_value(v, p, *p->v);
@@ -2495,6 +2500,7 @@ UI_COLD static void draw_settings(void)
     const char *tt = sgrp < 0 ? "Settings" : G[sgrp].name;
     char tb[48];                                           /* (line_of: 48) */
     if (ppage == 2) tt = "Menu";
+    else if (ppage == 3) { fit(tb, sgrp ? G[sgrp].name : B[ov_page].name, F_TITLE, 196); tt = tb; }
     else if (ppage && sgrp <= 0) { int cur = P ? P->current() : -1; fit(tb, cur >= 0 && P->name(cur) ? P->name(cur) : "No preset", F_TITLE, 196); tt = tb; }
     int ic = !ppage && sgrp >= 0 && G[sgrp].icon;          /* a card's page: its icon by the title */
     if (ic) { put(tb, "     "); put(tb + 5, tt); tt = tb; }   /* (room for it) */
@@ -2839,10 +2845,17 @@ static void pg_open(const struct ui_group *g, int which)   /* the Preset page (1
     if (!ppage) { Gsv = G; NGsv = NG; }
     if (which == 2) pg_ret = on_preset;
 #endif
-    G = g; NG = which == 1 ? PGn : 1; ppage = which;
+    G = g; NG = which == 1 ? PGn : which == 3 ? OVn : 1; ppage = which;
     mode = MODE_SETTINGS; page = -1; editing = 0; sgrp = 0; ssel = 0; stop = 0; sedit = 0; sdep = 0; need_full = 1;
 }
 static void pp_open(void) { pg_open(PG, 1); }
+UI_COLD void ui_page_over(const struct ui_group *g, int n)
+{
+    if (page < 0 || mode) return;
+    ov_page = page; ov_sel = sel; ov_top = rtop; OVn = n;
+    pg_open(g, 3);
+}
+void ui_set_mark(int (*mark)(const volatile float *v), int (*hold)(int b, volatile float *v)) { mark_hook = mark; hold_hook = hold; }
 #ifdef OPENSTOMP_CUSTOM_HOME
 enum { MENU_COMPARE = 4 };                                 /* (its row: main.c g_menu) */
 static void menu_open(void) { pg_open(MG, 2); if (PF.compare) ssel = MENU_COMPARE; }   /* (comparing: again at hand) */
@@ -2855,9 +2868,16 @@ static void settings_close(void) { if (ppage) { on_preset = pg_ret; pp_end(); } 
 #else
 static void settings_close(void) { if (ppage) { on_preset = ppage == 2 ? pg_ret : 4; pp_end(); } mode = 0; page = -1; editing = 0; sedit = 0; sgrp = -1; sdep = 0; need_full = 1; }
 #endif
+UI_COLD static int over_close(void)                        /* build 179: back to the block's page under it */
+{
+    if (ppage != 3) return 0;
+    pp_end();
+    mode = 0; page = ov_page; sel = ov_sel; rtop = ov_top; editing = 0; sdep = 0; need_full = 1;
+    return 1;
+}
 UI_COLD static void settings_up(void)                      /* HOME: the group above (its row), or the home (its card) */
 {
-    if (ppage && sdep == 0) { settings_close(); return; }   /* (build 122: a page the Preset page opened: back to it) */
+    if (ppage && sdep == 0) { if (!over_close()) settings_close(); return; }   /* (build 122: a page the Preset page opened: back to it) */
     if (sdep > 0) { sdep--; sgrp = sstk_g[sdep]; ssel = sstk_s[sdep]; stop = sstk_t[sdep]; }
     else { ssel = card_of(sgrp); sgrp = -1; stop = 0; }
     sedit = 0; s_scroll(); need_full = 1;
@@ -3503,6 +3523,12 @@ void ui_select(int b)
     cv = 1;                                                /* (#79: a block selected: the chain view) */
     draw_all();
 }
+/* build 179: the knob held on a control of a block's page: its MIDI (a list's hold is its own; knob only: Back) */
+static int mark_hold(void)
+{
+    return hold_hook && !suspended && mode == 0 && page >= 0 && page < NI && !editing && sel >= 0 && !KO(UI_KO_ON) && !pick_row_held()
+        && row_param(page, sel) < NP(page);
+}
 static int home_hold(void) { return mode == 0 && page < 0 && !ph() && POS && !on_preset && PF.hold_move && !is_add(sel) && sel != SEL_BACK
 #ifdef OPENSTOMP_CUSTOM_HOME
     && !qsave_open
@@ -3527,7 +3553,7 @@ static int ko_hold(void)                                   /* v62: knob only: a 
     return 1;                                              /* elsewhere Back (the Name page: its options) */
 }
 #endif
-int ui_wants_hold(void) { return !suspended && (home_hold() || pick_row_held() != 0 || ko_hold()); }
+int ui_wants_hold(void) { return !suspended && (home_hold() || pick_row_held() != 0 || ko_hold() || mark_hold()); }
 int ui_menu_home(void) { return !suspended && KO(UI_KO_ON) && MG && mode == 0 && page < 0; }
 void ui_menu(void) { if (ui_menu_home()) { menu_open(); draw_all(); } }
 void ui_hold(void)
@@ -3551,6 +3577,11 @@ void ui_hold(void)
         return;
     }
     if (lp) { pick_open(lp, mode); draw_all(); return; }
+    if (mark_hold()) {
+        int pi = row_param(page, sel);
+        if (hold_hook(page, pi < 0 ? B[page].on : PRM(page)[pi].v)) draw_all();
+        return;
+    }
     if (!home_hold() || placeholder(sel) || posof(sel) < 0) return;
     for (int b = 0; b < NI; b++) { move_from[b] = POS[b]; move_row[b] = CH.row ? CH.row[b] : 0.0f; }
     mode = MODE_MOVE;

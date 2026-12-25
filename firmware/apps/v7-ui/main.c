@@ -689,8 +689,10 @@ static void mtr_up(int i, float v) { if (v > mtr_pk[i]) mtr_pk[i] = v; }
 #define RES_XIP_LEN 0x40000u
 #define SDRAM_CC __attribute__((section(".tuner.cc"), aligned(4)))   /* the CC map's tables: not zeroed (ccmap.h) */
 #define CC_G 32                                             /* entries: the global map, a preset's */
-#define CC_P 8
-struct ccent { uint8_t cc, lo, hi, ch; int16_t t; };        /* t: the target (ccmap.h), -1: none; ch: 1..16, 0 the
+#define CC_P 16                                             /* (build 179: 8 before) */
+#define MA_G 32                                            /* build 179: MIDI actions (midiassign.h): global, a preset's */
+#define MA_P 8
+struct ccent { uint8_t cc, lo, hi, ch; int16_t t; int32_t pin; };        /* t: the target (ccmap.h), -1: none; ch: 1..16, 0 the
                                                               receive channel (build 104) */
 #define EXP_CC 128                                          /* v60: the expression pedal's slots A / B as CCs 128 / 129 */
 static int ccg_dirty;                                       /* the global map changed: save the settings */
@@ -2005,7 +2007,6 @@ static const struct ui_block mixer_page = {"Mixer", 0, p_mixer, 6, 0, 0, 0, 0, 0
 /* v55: Settings > MIDI CCs: MIDI learn, Learn into, then the assignments (ccmap.h fills them in) */
 static volatile float s_cc_into = 0;
 LABELS(lab_cc_into, "Global", "This preset")
-static const char *act_cc_learn(int run);
 #define CC_IN_FIXED 12                                     /* build 104: MIDI > Incoming: the fixed jobs' rows, then the map's */
 static struct ui_param cc_rows[CC_IN_FIXED + 1 + CC_G + CC_P] SDRAM_CC;   /* (DTCM and OCRAM are full; cc_rows_build) */
 /* v60: Settings > Expression pedal (expr.h): the full Dual Stomp's pedal and its button. Pedal: Auto = only on that
@@ -2194,7 +2195,7 @@ static const struct ui_group menu_page[] = {{"Menu", g_menu, sizeof g_menu / siz
 #include "icons.h"
 enum { GR_FS, GR_KB, GR_SOUND, GR_MIXER, GR_DSP, GR_LOOK, GR_MIDI, GR_USBBT, GR_POWER, GR_EXP, GR_INFO, GR_DEV,   /* cards */
        GR_FSL, GR_CYCLE, GR_BTN, GR_BTNP, GR_BTNO, GR_GEQ, GR_IN, GR_CCED, GR_OUT, GR_MON, GR_INFOP, GR_PINS, GR_FIND,
-       GR_CTRL, GR_AUDIO, GR_BATT, GR_CRASH, GR_ADV, GR_PEDAL, GR_PSET, GR_PCAL, GR_PFS,
+       GR_CTRL, GR_AUDIO, GR_BATT, GR_CRASH, GR_ADV, GR_PEDAL, GR_PSET, GR_PCAL, GR_PFS, GR_MACT, GR_MLRN,
 #ifdef OPENSTOMP_CUSTOM_HOME
        GR_TPLAY, GR_TSOUND, GR_TLOOK, GR_TCONN, GR_TDEV,   /* the home: groups of the cards above */
 #endif
@@ -2428,6 +2429,15 @@ LABELS(lab_mo_tap, "Off", "CC 64")
 LABELS(lab_mo_clock, "Off", "Clock")
 LABELS(lab_mo_cc, "Off", "Their CC")
 static const char *act_cc_add(int run);
+/* build 179 (midiassign.h): Actions (ma_rows), a control's or an action's page (ml_rows); a block's Assign MIDI list
+ * (mb_rows, over its page) */
+#define MA_ROWS 64
+#define ML_ROWS 14
+#define MB_ROWS 28
+static struct ui_param ma_rows[MA_ROWS] SDRAM_CC, mb_rows[MB_ROWS] SDRAM_CC, ml_rows[ML_ROWS] SDRAM_CC;
+static const char *ma_help[MA_ROWS] SDRAM_CC, *ml_help[ML_ROWS] SDRAM_CC;
+static struct ui_group mb_page[2] SDRAM_CC;
+static const char *lab_ma_n(int k);
 UI_COLD static const char *lab_num(int i) { static char t[2][8]; static unsigned k; char *b = t[k++ & 1]; fmt_u(b, (uint32_t)(i < 0 ? 0 : i))[0] = 0; return b; }
 static const char *lab_in_n(int k);
 UI_COLD static const char *lab_out_n(int k)               /* "5 of 7 on" */
@@ -2442,7 +2452,7 @@ UI_COLD static const char *lab_out_n(int k)               /* "5 of 7 on" */
 static const struct ui_param g_midi[] = {
     HEAD("Channels"), {"Receive On", &s_midi_ch, 0, 16, 1, UI_LIST, 0, lab_midi_ch}, {"Send On", &s_midi_tx, 0, 16, 1, UI_LIST, 0, lab_midi_tx},
     HEAD("Messages"), GO("Incoming", GR_IN, lab_in_n), GO("Outgoing", GR_OUT, lab_out_n), GO("MIDI Monitor", GR_MON, 0),
-    HEAD("CC Mapping"), ACT("MIDI Learn", act_cc_learn), LST("Learn Into", &s_cc_into, 1, lab_cc_into), ACT("Add Mapping", act_cc_add),
+    HEAD("Assign"), GO("Actions", GR_MACT, lab_ma_n), ACT("Add by Number", act_cc_add),
     HEAD("Program Change"), LST("PC Offset", &s_pc_off, 1, lab_pc_off),
     HEAD("Clock"), SW("Clock Sets the Tempo", &s_midi_clock), SW("Send Clock", &s_mo[MO_CLOCK]),
     LST("Delays at a Load", &s_dly_keep, 1, lab_dly_keep),
@@ -2452,8 +2462,8 @@ static const char *const h_midi[] = {
     0, "The channel it listens on.", "The channel it sends on.",
     0, "All messages the pedal responds to: built-in and mapped.", "What the pedal sends when you change something.",
     "Messages in and out, as they come.",
-    0, "Select a control, then move a MIDI knob.", "Where a learnt CC goes: global or this preset.",
-    "Map a CC to a parameter without a controller.",
+    0, "MIDI buttons for scenes, presets, tuner, blocks. Knobs: Assign MIDI on a block's page.",
+    "A CC number to a parameter, without a controller.",
     0, "Which program change loads preset 1.",
     0, "MIDI clock in sets the tap tempo.", "Sends MIDI clock at the tap tempo.", "Delays take the tempo, or keep their saved time.",
     0, "MIDI over USB.", "MIDI over Bluetooth.", "Messages from one port go out of the other.",
@@ -2663,6 +2673,8 @@ static const struct ui_group groups_def[NGROUPS] = {
     [GR_PSET] = GRH("Add a Pedal", g_pset, h_pset),
     [GR_PCAL] = GRH("Calibrate", g_pcal, h_pcal),        /* build 125 */
     [GR_PFS] = GRH("Footswitch", g_pfs, h_pfs),
+    [GR_MACT] = {"Actions", ma_rows, 0, 0, ma_help, 0, 0, 0, 0},   /* build 179 (midiassign.h) */
+    [GR_MLRN] = {"Assign MIDI", ml_rows, 0, 0, ml_help, 0, 0, 0, 0},
 };
 static struct ui_group groups[NGROUPS] OCRAM_BUF;                    /* (as shown: groups_init) */
 /* A new setting goes at the end: the first settings image holds the first ones (settings_save), so a firmware that
@@ -2831,7 +2843,7 @@ static const char *skeys_name(volatile float *v)           /* a setting's key by
 /* build 109: two settings images (presets.c): the global CC map and the first settings in the first, the rest in a
  * second. The CC map and the older settings come first, so a firmware that reads only the first image finds all of
  * them (until build 108 everything had to fit one: 198 of 200 were taken). */
-_Static_assert(CC_G <= PRESET_MAX && NSKEYS + CC_G <= 2 * PRESET_MAX, "the settings and the global CC map don't fit two settings images");
+_Static_assert(2 * CC_G + MA_G <= PRESET_MAX && NSKEYS + 2 * CC_G + MA_G <= 2 * PRESET_MAX, "the settings and the global CC map don't fit two settings images");
 static float set_saved[NSKEYS] OCRAM_BUF, set_seen[NSKEYS] OCRAM_BUF, set_default[NSKEYS] OCRAM_BUF;   /* (build 109: cold) */
 static uint32_t tap_last = 0x80000000u, tap_beat, tap_iv[3];   /* tap tempo (tap_tempo) */
 static int tap_n;
@@ -3339,6 +3351,7 @@ static void midi_clock_tick(uint32_t us)
     int k = ctl_key_of(&delay_time);
     if (k >= 0) ctl_src_k[k] = SRC_MIDI;
 }
+static int ml_midi(uint8_t st, uint8_t d1, uint8_t d2), ma_midi(uint8_t st, uint8_t d1, uint8_t d2);   /* build 179 */
 static int pd_midi(uint8_t st, uint8_t d1, uint8_t d2);   /* build 124 (pedals.h): MIDI pedals / buttons, learning */
 __attribute__((noipa)) static void midi_in(const uint8_t *p, uint32_t us)   /* one USB-MIDI packet (noipa: tests) */
 {
@@ -3354,8 +3367,10 @@ __attribute__((noipa)) static void midi_in(const uint8_t *p, uint32_t us)   /* o
     if (st == 0xFA || st == 0xFC) { mclk_n = 0; return; }
     int ch = sidx(&s_midi_ch), mine = !ch || (st & 15) == ch - 1;
     if (st < 0x80 || st >= 0xF0) return;
+    if (ml_midi(st, d1, d2)) return;                       /* build 179 (midiassign.h): Assign MIDI, listening */
     if (pd_midi(st, d1, d2)) return;                       /* build 124: a MIDI pedal's, a button's, or learning one */
     if ((st & 0xF0) == 0xB0 && mine && cc_learn_on) { cc_learn(d1); return; }   /* v55: MIDI learn: to the selected control */
+    if (ma_midi(st, d1, d2)) return;                       /* build 179: an action's button */
     if ((st & 0xF0) == 0xB0 && cc_applyf(d1, (float)d2 * (1.0f / 127.0f), (st & 15) + 1)) return;   /* v55: an assigned CC
                                                               (its fixed job skipped); build 104: a map's own channel */
     if (!mine) return;
@@ -3460,6 +3475,7 @@ __attribute__((noipa)) static char *meters_status(char *o)
 static char *report_usb(char *buf, char *o);              /* build 104: settings.h */
 static char *restest_usb(char *o, const char *a);         /* build 105: settings.h */
 static char *crashlog_usb(char *o, const char *q);         /* crash.h */
+static char *ma_usb(char *buf, char *o, const char *q);    /* build 179: midiassign.h */
 #include "commands.h"                                      /* the USB / Bluetooth commands */
 
 
@@ -3795,6 +3811,7 @@ __attribute__((noipa)) static int fs_lit(int side, int blinking)   /* the footsw
 #include "expr.h"                                          /* v60: the full Dual Stomp's expression pedal */
 #include "settings.h"                                      /* build 104: Settings' cards, MIDI's switches, Developer */
 #include "pedals.h"                                        /* build 123 (#66): MIDI pedals and buttons, Add Control */
+#include "midiassign.h"                                    /* build 179: Assign MIDI, Actions */
 
 /* v61: the Tiny Stomp (model 3; docs/OTHER-PEDALS.md "Pin map, measured"). Two footswitches (left GPIO1_14, right
  * GPIO1_19), the edit knob (press GPIO1_20; turn A = GPIO1_21, B = GPIO1_17, as its stock app samples them), master
@@ -4147,6 +4164,7 @@ static void inputs_poll(uint32_t ms)                        /* 100 times a secon
     fsm_poll(ms);                                          /* build 117: a mapping's prompt, kept up */
     cced_poll();                                           /* build 104: MIDI > Incoming > a mapping, edited */
     pp_map_poll();                                         /* build 122: the Preset page's Follow Global and mappings */
+    ml_poll();                                             /* build 179: Assign MIDI */
     pd_poll();                                             /* build 124: the pedals: their controls, learning, rows */
     midi_masks();                                          /* build 104: MIDI's switches */
     pins_poll(ms);                                         /* build 104: Developer > Pin Monitor, Find a Port */
@@ -4217,6 +4235,7 @@ int main(void)
     pp_init();                                             /* build 122: the Preset page's groups */
     ui_set_preset_page(preset_page, 5);                     /* v59 (build 124: + Add a Pedal; 125: Calibrate, ..) */
     ui_set_press_hook(xk_press);                            /* build 123 (#66): Add Control: the control pressed */
+    ui_set_mark(ml_mark, mb_hold);                          /* build 179: a control with a CC; the knob held on one */
     ui_set_default_hook(ctl_default);                       /* build 156: a double press: the control's default */
 #ifdef OPENSTOMP_CUSTOM_HOME
     ui_set_menu(menu_page);

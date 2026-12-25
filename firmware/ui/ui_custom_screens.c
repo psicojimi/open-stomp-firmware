@@ -168,7 +168,8 @@ UI_CUSTOM_COLD static void draw_param_card(uint16_t *fb, const ui_scr_param_t *p
     uint16_t vc = p->is_remove ? t->red : p->editing ? t->text : !active ? t->muted : t->text;
     draw_card_box(fb, x, y, w, h, 5, fill,
                   !hl ? t->border : p->is_remove ? t->red : p->editing ? t->accent : sel_edge(t), hl ? 2 : 1);
-    if (fb_measure_aa(p->label, &font_small) <= w - 14)
+    if (p->midi) fb_fill_rect(fb, x + w - 9, y + 5, 4, 4, p->midi == 1 ? t->accent : t->dim);
+    if (fb_measure_aa(p->label, &font_small) <= w - (p->midi ? 20 : 14))
         fb_draw_aa(fb, x + 8, y + 3, p->label, t->muted, &font_small);
     else
         fb_draw_text_max(fb, x + 8, y + 8, p->label, t->muted, 1, w - 12);
@@ -286,7 +287,7 @@ UI_CUSTOM_COLD static void render_page(uint16_t *fb, const ui_scr_t *s, const ui
     draw_top_bar(fb, s, t, s->top_pill, s->cat_fg, s->top_sub);
     int y = 33;
     if (s->has_model_row) {
-        ui_scr_param_t p = {{0}, {0}, 0, false, s->sub_sel, false, false, false, true};
+        ui_scr_param_t p = {{0}, {0}, 0, false, s->sub_sel, false, false, false, true, 0};
         draw_param_card(fb, &p, 6, y, 308, 24, s->cat_fg, active, t);
         int vx = 14 + fb_measure_aa(s->model_lbl, &font_small) + 10;
         const struct lcd_font *f = fb_measure_aa(s->model_val, &font_body) <= 294 - vx ? &font_body : &font_small;

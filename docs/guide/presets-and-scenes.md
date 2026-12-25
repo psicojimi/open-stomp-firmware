@@ -56,7 +56,7 @@ Settings > Expression Pedal:
 
 While the preset is loaded, its mappings take over from the global ones for the same pedal state or CC; the others still
 follow the global ones. They are saved with the preset (SAVE). Turning Follow Global back on keeps them, unused.
-Learning into **This preset** (Settings > MIDI > **Learn Into**) turns Follow Global off for you.
+Assigning a knob in **This preset** ([Assign a knob](midi-bluetooth-usb.md#assign-a-knob)) turns Follow Global off for you.
 Presets that already had mappings of their own keep using them.
 
 **Deleting.** On the Preset page (the gear on Home), press **Delete preset** (**Press again to delete it**), then

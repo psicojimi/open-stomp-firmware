@@ -273,12 +273,12 @@ More in [MIDI](midi-bluetooth-usb.md#midi).
   example **5 of 7 on**.
 - **MIDI Monitor**: opens the page of the last messages in and out ([MIDI Monitor](#midi-monitor)).
 
-**CC Mapping**
+**Assign**
 
-- **MIDI Learn** [Off]: press to start (**Select a control, move a knob**), press again to stop.
-- **Learn Into** [Global]: Global, or This preset (with no preset loaded, learning goes into the global map).
-- **Add Mapping**: maps a free CC (from 20 up, skipping the fixed jobs' CCs) to **volume**, in the map **Learn Into** chooses, and opens its
-  editor.
+- **Actions**: a MIDI button for a scene, a preset change, the tuner, tap tempo, the looper or a block on / off
+  ([Buttons for actions](midi-bluetooth-usb.md#buttons-for-actions)). The row shows how many are assigned. A block's
+  knobs are assigned on its own page ([Assign a knob](midi-bluetooth-usb.md#assign-a-knob)).
+- **Add by Number**: maps a free CC (from 20 up, skipping the fixed jobs' CCs) to **volume** and opens its editor.
 
 **Program Change**
 
