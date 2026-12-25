@@ -730,6 +730,56 @@ int main(int argc, char **argv)
             snprintf(nm, sizeof nm, "%s-07-tuner", modes[m].pfx); shot(dir, nm);
             ui_suspend(0);
         }
+        /* the styles from BOARD on: their Homes (few blocks, 12, a Split, no bars), the chain, a page, an EQ, Settings, the
+         * tuner; dark and light */
+        static const struct { const char *pfx; int dark, light; } sty[UI_CSTYLE_COUNT - UI_CSTYLE_BOARD] = {
+            {"board", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}, {"metro", UI_CTHEME_ABYSSAL_GOLD, UI_CTHEME_DAYLIGHT_PURE},
+            {"terminal", UI_CTHEME_EMERALD_STAGE, UI_CTHEME_RETRO_LCD}, {"vintage", UI_CTHEME_STUDIO_AMBER, UI_CTHEME_TWEED_PAPER},
+            {"neon", UI_CTHEME_TOKYO_NEON, UI_CTHEME_LAVENDER_MIST}, {"ink", UI_CTHEME_OLED_MONO, UI_CTHEME_SOLARIZED_LIGHT},
+            {"rack", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_BRAUN_LAB}, {"pads", UI_CTHEME_MIDNIGHT_VIOLET, UI_CTHEME_ROSE_QUARTZ},
+            {"blueprint", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}, {"stage", UI_CTHEME_CYBER_LIME, UI_CTHEME_STUDIO_MINT}};
+        static const int8_t c12[] = {0, 1, 8, 9, 2, 3, 4, 10, 13, 6, 14, 7}, c4[] = {1, 2, 3, 7};
+        static const int8_t sp[] = {0, 1, 2, 3, 18, 5, 14, 6, 7}, spr[] = {0, 0, 0, 0, 0, 1, 2, 2, 0};
+        static const int8_t sq[] = {2, 3, 18, 1, 8, 4, 5, 6, 14, 15, 7}, sqr[] = {0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 0};
+        const float bar0 = fsbar;
+        for (int m = 0; m < 2 * (UI_CSTYLE_COUNT - UI_CSTYLE_BOARD); m++) {
+            const int i = m / 2, light = m & 1;
+            char nm[48];
+#define SHOT(n) do { snprintf(nm, sizeof nm, "%s%s-%s", sty[i].pfx, light ? "-light" : "", n); shot(dir, nm); } while (0)
+#define PERF() do { for (int g = 0; g < 4 && strcmp(ui_state(), "perf"); g++) ui_home_button(); ui_refresh(); } while (0)
+            ui_custom_force_theme(light ? sty[i].light : sty[i].dark);
+            ui_custom_force_style(UI_CSTYLE_BOARD + i);
+            pperf = 1; pscene = 2; fsbar = bar0; prefs(); ui_set_chain_mode(&fixed);
+            ui_init(blocks, NBLOCKS); ui_set_presets(&ui_p); ui_set_chain(pos); ui_set_settings(groups, 8); ui_set_info(info);
+            gate_on = drive_on = amp_on = cab_on = eq_on = rev_on = 1; mod_on = delay_on = 0;
+            p_load(3); for (int k = 0; k < 40; k++) ui_refresh();
+            PERF(); SHOT("1-home");
+            ui_home_button(); SHOT("2-chain"); PERF();
+            ui_input(1, 0, 0); SHOT("1b-focus");
+            ui_input(1, 0, 0); ui_input(0, 1, 0); SHOT("1c-scenes");
+            ui_input(0, 1, 0);
+            ui_block_button(2, "Amp"); SHOT("3-amp");
+            ui_input(1, 0, 0); ui_input(0, 1, 0); SHOT("3b-editing");
+            ui_input(0, 1, 0); ui_block_button(4, "EQ"); SHOT("4-eq");
+            ui_home_button(); ui_sys_button(); SHOT("5-settings");
+            ui_input(0, 1, 0); ui_input(1, 0, 0); SHOT("5b-rows");
+            ui_home_button();
+            struct ui_tuner tn = {1, 1, 45, 0.0f, 110.0f, 440.0f, 1};
+            ui_suspend(1); ui_tuner_open(); ui_tuner_draw(&tn, 0); SHOT("6-tuner"); ui_suspend(0);
+            free_chain(c12, 12); PERF(); SHOT("7-twelve");
+            ui_home_button(); SHOT("7b-twelve-chain");
+            free_chain(c4, 4); PERF(); SHOT("8-four");
+            free_chain(0, 0); PERF(); SHOT("8b-empty");
+            split_chain(sp, spr, 9); PERF(); SHOT("9-split");
+            ui_home_button(); SHOT("9b-split-chain");
+            split_chain(sq, sqr, 11); PERF(); SHOT("9c-split-full");
+            drive_on = !psaved_drive_on; pscene = 0; fsbar = 0; prefs(); ui_refresh(); SHOT("9d-no-bars");
+            free_chain(c12, 12); PERF(); SHOT("9e-twelve-no-bars");
+            drive_on = 1;
+#undef SHOT
+#undef PERF
+        }
+        fsbar = bar0;
         ui_custom_force_theme(-1);
         ui_custom_force_style(UI_CSTYLE_AEON);
     }

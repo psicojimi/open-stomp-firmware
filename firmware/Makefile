@@ -81,7 +81,7 @@ $(OUT)/drivers/ui.o: ui/ui.c ui/ui.h $(UI_CUSTOM_H) drivers/lcd.h
 	@mkdir -p $(OUT)/drivers
 	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 
-$(OUT)/drivers/ui_home_custom.o: ui/ui_home_custom.c ui/ui_home_custom.h ui/ui.h drivers/lcd.h
+$(OUT)/drivers/ui_home_custom.o: ui/ui_home_custom.c ui/ui_home_styles.inc ui/ui_home_custom.h ui/ui.h drivers/lcd.h
 	@mkdir -p $(OUT)/drivers
 	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 

@@ -175,12 +175,20 @@ char *c_put(char *o, const char *s);
 char *c_put_u(char *o, uint32_t v);
 char *c_put_pad2(char *o, uint32_t v);
 int c_strlen(const char *s);
+/* What the styles share (a bit per style: enum ui_custom_style_id) */
+#define STY(x) (1u << UI_CSTYLE_##x)
+enum {
+    STY_SQUARE = STY(BRUTAL) | STY(TERMINAL) | STY(INK) | STY(BLUEPRINT),       /* no round corners */
+    STY_OPEN = STY(TERMINAL) | STY(NEON) | STY(INK) | STY(BLUEPRINT)            /* the page shows through its boxes and bars */
+};
+bool ui_style_is(uint32_t set);
 void fb_px(uint16_t *fb, int x, int y, uint16_t c);
 void fb_fill_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c);
 void fb_hline(uint16_t *fb, int x, int y, int w, uint16_t c);
 void fb_vline(uint16_t *fb, int x, int y, int h, uint16_t c);
 void fb_fill_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c);
 void fb_draw_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c, int thick);
+void fb_tint_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c, int a);
 void fb_rbox_aa(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c);
 void fb_rframe_aa(uint16_t *fb, int x, int y, int w, int h, int r, int thick, uint16_t edge, uint16_t bg);
 uint16_t blend565(uint16_t dst, uint16_t src, int alpha256);

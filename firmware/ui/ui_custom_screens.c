@@ -49,6 +49,53 @@ UI_CUSTOM_COLD static void fb_draw_pill(uint16_t *fb, int x, int y, int w, int h
 
 #define draw_card_box fb_card_box
 
+/* The bars of BOARD and later */
+__attribute__((noinline)) static void draw_bar_styled(uint16_t *fb, int x, int y, int w, int h, int p, uint16_t fg, uint16_t bg)
+{
+    const int fw = (w * p + 50) / 100, my = y + h / 2, hx = x + (w - h) * p / 100;
+    switch (ui_custom_get_style()) {
+    case UI_CSTYLE_BOARD:                                  /* a slider with a round cap */
+    case UI_CSTYLE_METRO:                                  /* a line and the train on it */
+        fb_fill_rect(fb, x, my - 1, w, 3, bg);
+        fb_fill_rect(fb, x, my - 1, hx - x + h / 2, 3, fg);
+        fb_rbox_aa(fb, hx - 1, y - 1, h + 2, h + 2, h / 2 + 1, fg);
+        if (ui_custom_get_style() == UI_CSTYLE_METRO) fb_rbox_aa(fb, hx + 1, y + 1, h - 2, h - 2, h / 2 - 1, bg);
+        break;
+    case UI_CSTYLE_TERMINAL:                               /* blocks, dots where it is empty */
+    case UI_CSTYLE_RACK: {                                 /* a row of LEDs */
+        const int step = ui_custom_get_style() == UI_CSTYLE_RACK ? 5 : 7, n = (w + 1) / step;
+        int lit = (n * p + 50) / 100;
+        if (p > 0 && lit < 1) lit = 1;
+        for (int i = 0; i < n; i++)
+            if (i < lit || step == 5) fb_fill_rect(fb, x + i * step, y, step - 1 - (step == 5), h, i < lit ? fg : bg);
+            else fb_fill_rect(fb, x + i * step + 2, my - 1, 2, 2, fg);
+        break;
+    }
+    case UI_CSTYLE_VINTAGE:                                /* a meter's scale and its needle */
+        fb_fill_rect(fb, x, y + h - 1, w, 1, fg);
+        for (int i = 0; i <= 10; i++) fb_fill_rect(fb, x + i * (w - 1) / 10, i % 5 ? y + h - 3 : y + h - 5, 1, i % 5 ? 2 : 4, fg);
+        fb_fill_rect(fb, x + (w - 3) * p / 100, y - 2, 3, h + 2, fg);
+        break;
+    case UI_CSTYLE_NEON:
+        fb_fill_rect(fb, x, my, w, 1, bg);
+        fb_tint_rect(fb, x, my - 2, fw, 5, fg, 90);
+        fb_fill_rect(fb, x, my - 1, fw, 3, fg);
+        fb_tint_rect(fb, x, my, fw, 1, 0xFFFF, 150);
+        break;
+    case UI_CSTYLE_INK:
+    case UI_CSTYLE_BLUEPRINT:                              /* a hairline; blueprint: a dimension, with its end marks */
+        fb_fill_rect(fb, x, my, w, 1, fg);
+        if (ui_custom_get_style() == UI_CSTYLE_INK) { fb_fill_rect(fb, x, my - 1, fw, 4, fg); break; }
+        fb_fill_rect(fb, x, y, 1, h, fg);
+        fb_fill_rect(fb, x + w - 1, y, 1, h, fg);
+        fb_fill_rect(fb, hx, y, h, h, fg);
+        break;
+    default:                                               /* PADS, STAGE: solid */
+        fb_rbox_aa(fb, x, y, w, h, 2, bg);
+        if (fw > 0) fb_rbox_aa(fb, x, y, fw < 3 ? 3 : fw, h, 2, fg);
+    }
+}
+
 UI_CUSTOM_COLD static void draw_bar_pct(uint16_t *fb, int x, int y, int w, int h, uint8_t pct,
                                         uint16_t fg, uint16_t bg)
 {
@@ -80,6 +127,7 @@ UI_CUSTOM_COLD static void draw_bar_pct(uint16_t *fb, int x, int y, int w, int h
         fb_fill_rect(fb, hx, y, 4, h, fg);
         return;
     }
+    if (sty >= UI_CSTYLE_BOARD && w >= 12) { draw_bar_styled(fb, x, y, w, h, p, fg, bg); return; }
     int r = (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? (h / 2) : 2;
     int fw = (w * p + 50) / 100;
     if (p > 0 && fw < 2) fw = 2;
@@ -353,7 +401,7 @@ UI_CUSTOM_COLD static void render_eq(uint16_t *fb, const ui_scr_t *s, const ui_c
             fb_fill_rect(fb, cx - 2, top, 4, bh, t->surface2);
             fb_fill_rect(fb, cx - 2, ky < mid ? ky : mid, 4, i_abs(ky - mid), c);
             if (on) draw_card_box(fb, cx - bw / 2 + 1, y + 3, bw - 2, 12, 2, s->params[0].editing ? t->accent : t->surface2, sel_edge(t), 1);
-            fb_rbox_aa(fb, cx - 8, ky - 4, 16, 8, ui_custom_get_style() == UI_CSTYLE_BRUTAL ? 0 : 3, on ? t->accent : t->text);
+            fb_rbox_aa(fb, cx - 8, ky - 4, 16, 8, ui_style_is(STY_SQUARE) ? 0 : 3, on ? t->accent : t->text);
             fb_draw_text_centered(fb, cx, y + 6, s->eq_val[i], on && s->params[0].editing ? ink_on(t) : on ? t->text : t->muted, 1);
             fb_draw_text_centered(fb, cx, y + h - 13, s->eq_tag[i], on ? t->text : t->muted, 1);
         }

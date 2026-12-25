@@ -51,6 +51,11 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
   it. At 0 dB models play as before. **Settings > Sound > Normalize Level** sets how loud learning makes them and moves
   every normalized model together. USB: `normalize`. ([#98](https://github.com/JackMechem/open-stomp-firmware/issues/98))
 
+- **Two Native NAM A2-Lite Amps at once** (build 184, from the original project,
+  [#112](https://github.com/JackMechem/open-stomp-firmware/pull/112)): about 82 % of the processor with both, and one Amp
+  takes about 42 % instead of 47 to 49 %. Models with 2, 4 or 8 channels take more than before, and the largest model that
+  fits is 4 % smaller; a file that doesn't fit is refused when you upload it.
+
 ### Fixed
 
 - **Memory that kept what it held before power-on** is cleared at every start (build 181), so a screen can't read a
@@ -85,6 +90,11 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 - **Six styles** (Settings > Screen > Style): Original, AEON, LOFI, BRUTAL, SOFT and GLASS. Original keeps the look of
   the usual Home and its themes. A first install starts in AEON.
+- **Ten more styles** (build 184), each with a Home of its own: **BOARD** (the chain as a pedalboard, with each pedal's
+  first two knobs), **RACK** (a fader per block), **PADS** (the blocks as large pads), **VINTAGE** (an amp's panel with
+  the Amp's and a pedal's real knobs), **METRO** (the signal's path as an underground map), **BLUEPRINT** (a circuit, with
+  what is bypassed), **TERMINAL** (each block's model, as text), **NEON** (four large scenes), **INK** (type only, the
+  easiest to read in the sun) and **STAGE** (the number and the footswitches, huge). They work with all 20 themes.
 - **20 colour themes** (Settings > Screen > Colours) for the five new styles, 10 dark and 10 light, with checked contrast.
 - **New pages** for the chain, the blocks, the EQ, the cab, the looper, the drums, the mixer and the tuner. A line at the
   bottom says what the knob does. An Amp with no model or a Cab with no IR says so, and Home shows when the drums or a
@@ -108,7 +118,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
   by themselves. Assign what you used in **Settings > MIDI > Actions**. Program changes still load presets, and the
   pedal still sends its own messages (**Outgoing**).
 - **Room for many more effects at once** (builds 182 and 183): the code that isn't audio (screens, settings, presets,
-  tuner, Bluetooth) moved to the large memory (SDRAM), which leaves 158 KB of the fast memory for effect modules in the
+  tuner, Bluetooth) moved to the large memory (SDRAM), which leaves 163 KB of the fast memory for effect modules in the
   custom firmware (it was 57 KB). "No room" is rare now; what a chain can hold is up to the DSP load.
 - **Moving a block** past a Split leaves it where you put it, before the Split or after the rows.
 

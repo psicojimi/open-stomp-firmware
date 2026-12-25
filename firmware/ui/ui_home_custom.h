@@ -66,7 +66,17 @@ enum ui_custom_style_id {
     UI_CSTYLE_BRUTAL = 3,
     UI_CSTYLE_SOFT   = 4,
     UI_CSTYLE_GLASS  = 5,
-    UI_CSTYLE_COUNT  = 6
+    UI_CSTYLE_BOARD  = 6,      /* (6 and later: ui_home_styles.inc) */
+    UI_CSTYLE_METRO  = 7,
+    UI_CSTYLE_TERMINAL = 8,
+    UI_CSTYLE_VINTAGE = 9,
+    UI_CSTYLE_NEON   = 10,
+    UI_CSTYLE_INK    = 11,
+    UI_CSTYLE_RACK   = 12,
+    UI_CSTYLE_PADS   = 13,
+    UI_CSTYLE_BLUEPRINT = 14,
+    UI_CSTYLE_STAGE  = 15,
+    UI_CSTYLE_COUNT  = 16
 };
 
 enum ui_custom_icon_id {

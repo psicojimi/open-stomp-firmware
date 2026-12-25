@@ -1,6 +1,6 @@
 # Custom UI
 
-Build with `CUSTOM_HOME=1` to enable the RGB565 UI engine. On the pedal, open **Settings → Screen → Style** to choose Original, AEON, LOFI, BRUTAL, SOFT or GLASS. **Colours** selects the colour palette independently. A first install starts in AEON with Tokyo Neon.
+Build with `CUSTOM_HOME=1` to enable the RGB565 UI engine. On the pedal, open **Settings → Screen → Style** to choose Original, AEON, LOFI, BRUTAL, SOFT, GLASS, BOARD, RACK, PADS, VINTAGE, METRO, BLUEPRINT, TERMINAL, NEON, INK or STAGE. **Colours** selects the colour palette independently. A first install starts in AEON with Tokyo Neon.
 
 ## Firmware
 
