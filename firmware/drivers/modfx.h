@@ -41,7 +41,7 @@ struct modfx {
 int modfx_sandbox_init(int code_region, int ram_region, uint32_t ram_base, int ram_log2, uint32_t ram_srd,
                        uint32_t dsp_prio);
 
-/* file[0..size): check it (format and ABI: OSFX_FORMAT / OSFX_ABI only, else MODFX_E_FORMAT; CRC; layout) and
+/* file[0..size): check it (format and ABI: osfx_abi.h osfx_loads, else MODFX_E_FORMAT; CRC; layout) and
  * place it: code at code_at (8-aligned, code_room bytes, in the code region's ITCM), RAM at ram_at (64-aligned, ram_room bytes, in the module RAM). 0 or MODFX_E_*.
  * From the main loop, with m not in use by the DSP (m->state is MODFX_EMPTY while it loads). */
 int modfx_load(struct modfx *m, const uint8_t *file, uint32_t size, uint8_t *code_at, uint32_t code_room,

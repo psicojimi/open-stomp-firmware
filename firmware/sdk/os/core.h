@@ -83,7 +83,7 @@ struct Info {
     constexpr bool is_stereo() const { return io_ != Io::Mono; }
 };
 
-constexpr int MAX_KNOBS = 8;
+constexpr int MAX_KNOBS = 16;             /* (more than 8: only on a pedal whose firmware takes ABI 3) */
 constexpr int MAX_BLOCK = 64;
 
 class Knob;

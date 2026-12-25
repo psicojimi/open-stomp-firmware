@@ -9,7 +9,8 @@
 #include <stdint.h>
 #include "ui_home_custom.h"
 
-#define UI_SCR_MAX_PARAMS 12    /* a block's controls, all on one page: up to 3 x 4 */
+#define UI_SCR_MAX_PARAMS 12    /* the cards of a page: up to 3 x 4 */
+#define UI_SCR_PAGE_PARAMS 9    /* a block's controls on one page (more: another page), its Remove besides */
 #define UI_SCR_MAX_ROWS   6     /* 6 rows visible on Settings / Lists / Pickers */
 #define UI_SCR_EQ_PTS     152   /* EQ response curve samples across 308 px (step 2 px) */
 #define UI_SCR_EQ_BANDS   10    /* (graphic; the parametric one has 7) */

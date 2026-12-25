@@ -22,7 +22,14 @@ extern "C" __attribute__((section(".text.osfx_entry"), used)) void osfx_entry(os
     } else if (c->op == OSFX_OP_PROCESS) {
         int n = c->n > OSFX_MAX_BLOCK ? OSFX_MAX_BLOCK : c->n;
         float *y = OSFX_D(EFFECT_NAME).info->is_stereo() && c->chans == 2 ? c->y : nullptr;   /* (chans 1: x alone) */
-        slot.process(c->x, y, n, c->on != 0, c->kn, c->k_ctl, c->bpm);
+        const float *kn = c->kn;
+        float all[OSFX_MAX_KNOBS];
+        if (slot.effect() && slot.effect()->knob_count() > OSFX_CALL_KNOBS) {   /* (ABI 3) */
+            for (int i = 0; i < OSFX_CALL_KNOBS; i++) all[i] = c->kn[i];
+            for (int i = OSFX_CALL_KNOBS; i < OSFX_MAX_KNOBS; i++) all[i] = c->kn_more[i - OSFX_CALL_KNOBS];
+            kn = all;
+        }
+        slot.process(c->x, y, n, c->on != 0, kn, c->k_ctl, c->bpm);
         c->result = 1;
     }
 }

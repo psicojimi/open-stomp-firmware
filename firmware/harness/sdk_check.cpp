@@ -412,10 +412,12 @@ struct Probe : os::Effect<Probe> {
     void knobs_changed() { changed_calls++; }
     float sample(float x) { return x * ramp(a); }
 };
-struct Nine : os::Effect<Nine> {
-    static constexpr os::Info info{"Nine", os::Kind::Other};
-    os::Knob k[9] = {{"1", 0, 1, 0}, {"2", 0, 1, 0}, {"3", 0, 1, 0}, {"4", 0, 1, 0}, {"5", 0, 1, 0},
-                     {"6", 0, 1, 0}, {"7", 0, 1, 0}, {"8", 0, 1, 0}, {"9", 0, 1, 0}};
+struct Many : os::Effect<Many> {
+    static constexpr os::Info info{"Many", os::Kind::Other};
+    os::Knob k[17] = {{"1", 0, 1, 0}, {"2", 0, 1, 0}, {"3", 0, 1, 0}, {"4", 0, 1, 0}, {"5", 0, 1, 0},
+                     {"6", 0, 1, 0}, {"7", 0, 1, 0}, {"8", 0, 1, 0}, {"9", 0, 1, 0},
+                     {"10", 0, 1, 0}, {"11", 0, 1, 0}, {"12", 0, 1, 0}, {"13", 0, 1, 0}, {"14", 0, 1, 0},
+                     {"15", 0, 1, 0}, {"16", 0, 1, 0}, {"17", 0, 1, 0}};
     float sample(float x) { return x; }
 };
 struct Hungry : os::Effect<Hungry> {
@@ -453,7 +455,7 @@ static void core_checks()
     for (int i = 0; i < 50; i++) e->render(x, y, N, kn, KC);
     check(c0 > 2 && changed_calls == c0, "knobs_changed: while gliding, not once settled", changed_calls);
     os::Host h2 = host();
-    check(Nine::make(slot, h2) == nullptr, "more than 8 knobs: refused", 0);
+    check(Many::make(slot, h2) == nullptr, "more than 16 knobs: refused", 0);
     os::Host h3 = host();
     check(Hungry::make(slot, h3) == nullptr && h3.failed(), "memory beyond the arena: refused", 0);
     os::Host h4 = host();

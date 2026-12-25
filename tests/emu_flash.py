@@ -606,8 +606,8 @@ if "command" in sym and "accept_upload" in sym:
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len; build 83: the Split's 6, rows 15, "
           "Stereo / Mono 11; build 86: delay_sync; build 92: p_vol; build 122: map_own; build 139: the second Amp and Cab's "
-          "13, the Amps' and Cabs' rows 4; OD/FX 4..10: 13 each)",
-          len(keyaddr) == 258 + 54 + 35 + 17 + 7 * 13 and "amp2_model" in keyaddr and "cab2_len" in keyaddr and "row_cab2" in keyaddr
+          "13, the Amps' and Cabs' rows 4; OD/FX 4..10: 13 each; build 176: knobs 9 to 16 of 18 blocks)",
+          len(keyaddr) == 258 + 54 + 35 + 17 + 7 * 13 + 18 * 8 and "amp2_model" in keyaddr and "cab2_len" in keyaddr and "row_cab2" in keyaddr
           and "pos_amp2" in keyaddr and "p_vol" in keyaddr and "map_own" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
@@ -1168,7 +1168,7 @@ if "command" in sym and "accept_upload" in sym:
         mu.ctl_remove_cache(a0, a0 + 4)        # (code translated before the hook was added wouldn't see it)
         return hd
     def grab_dsp(uc):                                  # the input's first sample, and the dsp_params it got
-        seen["params"] = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R3), 2028))   # (sizeof (struct dsp_params), 20 extra instances)
+        seen["params"] = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R3), 2156))   # (sizeof (struct dsp_params), 20 extra instances)
         return rf(uc.reg_read(UC_ARM_REG_R0))
     hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play")]
     IN, OL, OR = 0x2023C000, 0x2023C100, 0x2023C200
@@ -1244,7 +1244,7 @@ if "command" in sym and "accept_upload" in sym:
     MTR_IN = 2 * 28 + 1                                                  # (main.c: after os_dsp.h's DSP_METERS; 28 instances)
     mpk = lambda k_: struct.unpack("<f", bytes(mu.mem_read(sym["mtr_pk"] + 4 * k_, 4)))[0]
     mu.mem_write(sym["mtr_pk"], bytes(4 * 61))
-    PV = 2020                                                            # (dsp_params: vol_db, meter; build 139: + 2 copies, 4 bytes of rows; + 7 OD/FX)
+    PV = 2148                                                            # (dsp_params: vol_db, meter; build 139: + 2 copies, 4 bytes of rows; + 7 OD/FX; build 176: mk 16 wide)
     wf(keyaddr["p_vol"], -4.5); run(0, 1.0, 1.0, 1.0); pv_off = seen["params"][PV:PV + 8]; pk_off = mpk(MTR_IN)
     wr(sym["mtr_on"], 1); run(0, 2.0, 1.0, 1.0); pv_on = seen["params"][PV:PV + 8]; pk_on = mpk(MTR_IN)   # (vol_db, meter: the last)
     wr(sym["mtr_on"], 0); wf(keyaddr["p_vol"], 0.0)
@@ -4169,7 +4169,7 @@ if "command" in sym and "accept_upload" in sym:
     # the Type row, the knobs, the DSP
     tvu = sym["tv_ui"]
     cmd(f"mod_type {num}"); call("tv_poll"); call("x_poll")
-    mk1 = struct.unpack("<8f", mu.mem_read(sym["mk"] + 32, 32))
+    mk1 = struct.unpack("<8f", mu.mem_read(sym["mk"] + 64, 32))
     chorus_def = struct.unpack_from("<f", m3, 128 + 32 * 0 + 24)[0]
     check("app (v77): 'mod_type <num>' picks it: the Type row's last place, its knobs at their defaults",
           getf("mod_type") == num and fl(tvu + 4) == 9.0 and mk1[0] == chorus_def, f"{getf('mod_type')} {fl(tvu + 4)} {mk1}")

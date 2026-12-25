@@ -131,7 +131,7 @@ struct dsp_params {
     /* build 77: an installed module's knobs on the four main blocks (natural units, its own order: OSFX_MAX_KNOBS):
      * 0 OD/FX, 1 Mod, 2 Delay, 3 Reverb, used instead of od_k / mod_k / delay_k / rev_k while the block's type is a
      * module's number (>= OSFX_NUM_BASE). The copies (x[i]) take theirs in x[i].k. */
-    float mk[4][8];
+    float mk[4][16];
     /* build 83: each instance's row after the Split (0 the main chain, 1 row A, 2 row B; see DSP_SPLIT), and its
      * Stereo / Mono switch (1: a stereo effect plays mono; the sides glide over 10 ms as for a type change).
      * Appended: zero-filled params are the main chain, stereo effects in stereo, as before. */

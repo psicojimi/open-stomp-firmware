@@ -1238,16 +1238,22 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"stdrive_volume", &od_k[9][0], 0, 1, 9}, {"stdrive_gain", &od_k[9][1], 0, 1, 9}, {"stdrive_filter", &od_k[9][2], 0, 1, 9},
     {"cab_lcut", &cab_lcut, EQ_LCUT_OFF, 1000, 0}, {"cab_hcut", &cab_hcut, 1000, EQ_HCUT_OFF, 0},   /* v39 (older presets: off) */
     /* v77: an installed module's knobs (od 90..93: shown while that block plays one); the copies' last four */
-#define MK(p, b) {p "_m0", &mk[b][0], -1e6f, 1e6f, 90 + b}, {p "_m1", &mk[b][1], -1e6f, 1e6f, 90 + b}, \
-    {p "_m2", &mk[b][2], -1e6f, 1e6f, 90 + b}, {p "_m3", &mk[b][3], -1e6f, 1e6f, 90 + b}, \
-    {p "_m4", &mk[b][4], -1e6f, 1e6f, 90 + b}, {p "_m5", &mk[b][5], -1e6f, 1e6f, 90 + b}, \
-    {p "_m6", &mk[b][6], -1e6f, 1e6f, 90 + b}, {p "_m7", &mk[b][7], -1e6f, 1e6f, 90 + b}
+#define MKK(p, b, j) {p "_m" #j, &mk[b][j], -1e6f, 1e6f, 90 + b}
+#define MK(p, b) MKK(p, b, 0), MKK(p, b, 1), MKK(p, b, 2), MKK(p, b, 3), MKK(p, b, 4), MKK(p, b, 5), MKK(p, b, 6), \
+    MKK(p, b, 7), MKK(p, b, 8), MKK(p, b, 9), MKK(p, b, 10), MKK(p, b, 11), MKK(p, b, 12), MKK(p, b, 13), \
+    MKK(p, b, 14), MKK(p, b, 15)
     MK("od", 0), MK("mod", 1), MK("dly", 2), MK("rev", 3),
     XKEY("drive2", 0, 4), XKEY("drive2", 0, 5), XKEY("drive2", 0, 6), XKEY("drive2", 0, 7),
     XKEY("drive3", 1, 4), XKEY("drive3", 1, 5), XKEY("drive3", 1, 6), XKEY("drive3", 1, 7),
     XKEY("mod2", 4, 5), XKEY("mod2", 4, 6), XKEY("mod2", 4, 7), XKEY("mod3", 5, 5), XKEY("mod3", 5, 6), XKEY("mod3", 5, 7),
     XKEY("delay2", 6, 6), XKEY("delay2", 6, 7), XKEY("delay3", 7, 6), XKEY("delay3", 7, 7),
     XKEY("rev2", 8, 4), XKEY("rev2", 8, 5), XKEY("rev2", 8, 6), XKEY("rev2", 8, 7),
+    /* build 176: a module's knobs 9 to 16 (ABI 3) on the copies */
+#define XK8(p, i) XKEY(p, i, 8), XKEY(p, i, 9), XKEY(p, i, 10), XKEY(p, i, 11), XKEY(p, i, 12), XKEY(p, i, 13), \
+    XKEY(p, i, 14), XKEY(p, i, 15)
+    XK8("drive2", 0), XK8("drive3", 1), XK8("mod2", 4), XK8("mod3", 5), XK8("delay2", 6), XK8("delay3", 7), XK8("rev2", 8),
+    XK8("drive4", 13), XK8("drive5", 14), XK8("drive6", 15), XK8("drive7", 16), XK8("drive8", 17), XK8("drive9", 18),
+    XK8("drive10", 19),
     ODK(4, 13), ODK(5, 14), ODK(6, 15), ODK(7, 16), ODK(8, 17), ODK(9, 18), ODK(10, 19),
     {"p_vol", &p_vol, -24, 12, 0},                         /* build 92 (#19): This preset (older presets: 0 dB) */
     {"map_own", &p_map_own, -1, 1, 0},                     /* build 122 (#64): Follow Global off */

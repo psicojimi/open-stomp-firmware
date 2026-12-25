@@ -255,13 +255,15 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
         }
     }
 
-    /* the cards: all on one page; the looper's (its panel and 12 rows don't fit) four to a page */
+    /* the cards: up to 9 controls on a page (and Remove, after the last); the looper's (its panel and 12 rows don't
+     * fit) four to a page */
     int nc = np - start, rm = has_rm(b) != 0;
     bool paged = s->panel == UI_SCR_P_LOOPER;
     s->wide = paged || (nc + rm <= 4 && (s->panel || ui_custom_get_style() != UI_CSTYLE_STOCK));
-    int per = paged ? 4 : UI_SCR_MAX_PARAMS, rel = sp - start;
-    int pg = rel > 0 ? rel / per : 0, pages = (nc + rm + per - 1) / per;
-    for (int i = pg * per; i < (pg + 1) * per && i < nc + rm; i++) {
+    int per = paged ? 4 : UI_SCR_PAGE_PARAMS, rel = sp - start;
+    int pages = ((paged || !nc ? nc + rm : nc) + per - 1) / per, pg = rel > 0 ? rel / per : 0;
+    if (pg >= pages) pg = pages > 0 ? pages - 1 : 0;       /* (Remove) */
+    for (int i = pg * per; (i < (pg + 1) * per || pg == pages - 1) && i < nc + rm; i++) {
         ui_scr_param_t *d = &s->params[s->nparams++];
         if (i < nc) { cs_card(d, &prm[start + i], rel == i && sp >= start); continue; }
         cs_copy_up(d->label, (int)sizeof(d->label), "Chain");

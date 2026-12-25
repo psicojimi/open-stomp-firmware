@@ -127,7 +127,7 @@ int main(int argc, char **argv)
         size_t nb = x.size() / 32;
         if (kn.size() < nb * (size_t)nk || on.size() < nb) { fprintf(stderr, "short knob / switch files\n"); return 2; }
         os::Slot s;
-        if (!s.start(D, obj, arena.data(), (uint32_t)arena.size(), 48000, 32)) { fprintf(stderr, "the effect didn't start (memory, or more than 8 knobs)\n"); return 3; }
+        if (!s.start(D, obj, arena.data(), (uint32_t)arena.size(), 48000, 32)) { fprintf(stderr, "the effect didn't start (memory, or more than 16 knobs)\n"); return 3; }
         const float kc = 32.0f / (32.0f + 480.0f);             /* the pedal's control glide */
         float z[32] = {}, zr[32] = {};                         /* 0.1 s of silence first: switched on and */
         std::vector<float> xr(x);                              /* (stereo: the right side, from the same input) */
@@ -309,7 +309,7 @@ def cmd_info(a):
     print(f"{inf['name']} ({inf['kind']}{', stereo' if inf['stereo'] else ''}{', rings out' if inf['ring_out'] else ''})"
           f", id {inf['id'] or '(none: build needs one)'}, by {inf['author'] or '?'}, version {inf['version']}")
     if not inf["ok"]:
-        print("  refused: it asks for more memory than the arena, or has more than 8 knobs")
+        print("  refused: it asks for more memory than the arena, or has more than 16 knobs")
     print(f"  object {inf['size']:,} bytes; memory it takes {inf['memory']:,} bytes"
           + (f"; warms up {inf['warm_ms']} ms after a restart" if inf["warm_ms"] else ""))
     for k in inf["knobs"]:
@@ -471,7 +471,7 @@ static float arena[(5u << 20) / 4];                            /* 5 MB */
 alignas(64) static unsigned char obj[sizeof(EFFECT_NAME)];
 static os::Slot s;
 extern "C" {
-float bench_in[32], bench_in_r[32], bench_k[8];
+float bench_in[32], bench_in_r[32], bench_k[16];
 unsigned bench_used, bench_size = sizeof(EFFECT_NAME);
 int bench_setup(void)
 {
@@ -547,7 +547,7 @@ def cmd_bench(a):
     mu.mem_write(STOP, b"\x00\xbf" * 4)
     call("bench_setup")
     if mu.reg_read(UC_ARM_REG_R0) != 1:
-        die("the effect didn't start on the pedal's side (memory: at most 5 MB here; or more than 8 knobs)")
+        die("the effect didn't start on the pedal's side (memory: at most 5 MB here; or more than 16 knobs)")
     used = struct.unpack("<I", mu.mem_read(syms["bench_used"], 4))[0]
     if a.input:
         x = read_wav(a.input)[:int(a.seconds * SR)]
@@ -591,9 +591,10 @@ UNITS = ["", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio", "list"]
 KINDS = ["Drive", "Mod", "Delay", "Reverb", "Other"]
 R_ABS32, R_TARGET1 = 2, 38
 PC_REL = {0, 3, 10, 11, 30, 40, 42, 51, 53, 54, 102, 103}  # none, rel32, thm call/pc8/jump24, v4bx, prel31, ...
-CALL_SIZE = 4 * (12 + 8 + 64 + 64)                  # struct osfx_call (sdk/os/osfx_abi.h)
+CALL_SIZE = 4 * (12 + 8 + 64 + 64 + 8)              # struct osfx_call (sdk/os/osfx_abi.h)
 HDR = "<IHHIIIIIIIIIIIBBBB24s24s16sHHI"                # struct osfx_header, format 2: 128 bytes
-HDR_SIZE, FORMAT, ABI = 128, 2, 2
+HDR_SIZE, FORMAT = 128, 2
+ABI, ABI_MIN = 3, 2                                 # a file says 3 only when it needs it (more than 8 knobs)
 FLAG_RING_OUT, FLAG_STEREO = 1, 2
 ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
 
@@ -714,7 +715,8 @@ def pack(elf_path, inf, stack, cost):
     ident, author, version = identity(inf)
     flags = (FLAG_RING_OUT if inf["ring_out"] else 0) | (FLAG_STEREO if inf.get("stereo") else 0)
     body = knobs + labels + bytes(text) + bytes(data) + b"".join(struct.pack("<I", r) for r in relocs)
-    hdr = struct.pack(HDR, 0x5846534F, FORMAT, ABI, HDR_SIZE + len(body), 0, len(text), len(data), bss,
+    abi = ABI if len(inf["knobs"]) > 8 else ABI_MIN
+    hdr = struct.pack(HDR, 0x5846534F, FORMAT, abi, HDR_SIZE + len(body), 0, len(text), len(data), bss,
                       entry | 1, len(relocs), stack, arena, cost, flags, KINDS.index(inf["kind"]), len(inf["knobs"]),
                       nlab, 0, inf["name"].encode()[:23], ident, author, version, 0, 0)
     f = bytearray(hdr + body)
@@ -730,8 +732,8 @@ def load(f, code_at, ram_at):
         raise ValueError("too short")
     (magic, fmt, abi, size, crc, code_size, data_size, bss, entry, nrel, stack, arena, cost, flags, kind, nk, nlab, _,
      nm, ident, author, version, _, _) = struct.unpack_from(HDR, f)
-    if magic != 0x5846534F or fmt != FORMAT or abi != ABI or size != len(f):
-        raise ValueError("not a module this pedal can load (format %d, ABI %d: this one takes %d, %d)" % (fmt, abi, FORMAT, ABI)
+    if magic != 0x5846534F or fmt != FORMAT or not ABI_MIN <= abi <= ABI or nk > (16 if abi >= 3 else 8) or size != len(f):
+        raise ValueError("not a module this pedal can load (format %d, ABI %d, %d knobs: this one takes %d, %d to %d)" % (fmt, abi, nk, FORMAT, ABI_MIN, ABI)
                          if magic == 0x5846534F else "not a module")
     g = bytearray(f); struct.pack_into("<I", g, 12, 0)
     if zlib.crc32(g) & 0xFFFFFFFF != crc:
@@ -801,7 +803,7 @@ def try_module(f, blocks=96, knobs=None, x=None, outputs=None, chans=1, outputs_
     if x is None:
         t = np.arange(blocks * 32) / SR
         x = (0.5 * np.exp(-(t % 0.25) / 0.08) * np.sin(2 * np.pi * 110 * t)).astype(np.float32)
-    kn = np.zeros(8, np.float32)
+    kn = np.zeros(16, np.float32)
     if knobs is not None:
         kn[:len(knobs)] = knobs
     counts, peak = [], 0.0
@@ -809,7 +811,8 @@ def try_module(f, blocks=96, knobs=None, x=None, outputs=None, chans=1, outputs_
         mu.mem_write(lay["call"], struct.pack("<Iiiifff", 2, 0, 32, 1, 32.0 / 512.0, 120.0, 48000.0))
         mu.mem_write(lay["call"] + 40, struct.pack("<i", chans))
         xb = x[b * 32:(b + 1) * 32].tobytes()
-        mu.mem_write(lay["call"] + 48, kn.tobytes() + xb)
+        mu.mem_write(lay["call"] + 48, kn[:8].tobytes() + xb)
+        mu.mem_write(lay["call"] + 592, kn[8:].tobytes())    # (kn_more: ABI 3)
         if chans == 2:
             mu.mem_write(lay["call"] + 336, xb)
         counts.append(call(2)[0])
@@ -832,7 +835,7 @@ def cmd_build(a):
     name = effect_name(path)
     inf = info(path)
     if not inf["ok"]:
-        die("the effect doesn't start (memory, or more than 8 knobs): osfx.py info")
+        die("the effect doesn't start (memory, or more than 16 knobs): osfx.py info")
     elf = link_module(path, name)
     defaults = [k["def"] for k in inf["knobs"]]
     identity(inf)

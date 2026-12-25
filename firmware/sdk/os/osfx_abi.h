@@ -23,10 +23,14 @@
 
 #define OSFX_MAGIC      0x5846534Fu     /* "OSFX" */
 #define OSFX_FORMAT     2u              /* 2: the header's identity (id, author, version) */
-#define OSFX_ABI        2u              /* struct osfx_call, and what START / PROCESS do (os::Slot's behaviour);
-                                           2: stereo (y, chans) */
+#define OSFX_ABI        3u              /* struct osfx_call, and what START / PROCESS do (os::Slot's behaviour);
+                                           2: stereo (y, chans); 3: up to 16 knobs (kn_more). An older module (2:
+                                           at most 8 knobs) runs as it is: 3 only adds to the end. tools/osfx.py
+                                           says 3 only for a module that needs it, so the others load anywhere */
+#define OSFX_ABI_MIN    2u              /* the oldest the pedal loads */
 #define OSFX_DATA_BASE  0x10000000u     /* where data is linked (code is linked at 0) */
-#define OSFX_MAX_KNOBS  8
+#define OSFX_MAX_KNOBS  16
+#define OSFX_CALL_KNOBS 8               /* of them in kn, the rest in kn_more (ABI 3) */
 #define OSFX_MAX_BLOCK  64
 
 enum { OSFX_OP_START = 1, OSFX_OP_PROCESS = 2 };
@@ -49,9 +53,10 @@ struct osfx_call {                      /* in the module's RAM: the pedal fills 
                                            (only for OSFX_FLAG_STEREO: the host copies x into y when the chain is
                                            still mono there) */
     uint32_t reserved;
-    float kn[OSFX_MAX_KNOBS];           /* PROCESS: the knobs, in the effect's order */
+    float kn[OSFX_CALL_KNOBS];          /* PROCESS: the knobs, in the effect's order (the first 8) */
     float x[OSFX_MAX_BLOCK];            /* PROCESS: the block, processed in place (a mono effect: only x) */
     float y[OSFX_MAX_BLOCK];            /* PROCESS, chans 2: the right side, in place */
+    float kn_more[OSFX_MAX_KNOBS - OSFX_CALL_KNOBS];   /* ABI 3: the knobs from the 9th on */
 };
 
 struct osfx_header {
@@ -78,6 +83,13 @@ struct osfx_knob {
     float lo, hi, def;
     uint8_t unit, taper, nlabels, reserved;
 };
+
+/* a file's versions: ones this pedal loads (more than 8 knobs: ABI 3) */
+static inline int osfx_loads(uint32_t format, uint32_t abi, uint32_t nknobs)
+{
+    return format == OSFX_FORMAT && abi >= OSFX_ABI_MIN && abi <= OSFX_ABI &&
+           nknobs <= (abi >= 3u ? (uint32_t)OSFX_MAX_KNOBS : (uint32_t)OSFX_CALL_KNOBS);
+}
 
 #ifdef __cplusplus
 static_assert(sizeof(osfx_header) == 128 && sizeof(osfx_knob) == 32, "osfx: file layout");

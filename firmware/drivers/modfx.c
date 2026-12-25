@@ -277,10 +277,10 @@ int modfx_load(struct modfx *m, const uint8_t *f, uint32_t size, uint8_t *code_a
     if (size < sizeof(struct osfx_header)) return MODFX_E_FORMAT;
     struct osfx_header h;
     for (uint32_t i = 0; i < sizeof h; i++) ((uint8_t *)&h)[i] = f[i];
-    if (h.magic != OSFX_MAGIC || h.format != OSFX_FORMAT || h.abi != OSFX_ABI || h.file_size != size) return MODFX_E_FORMAT;
+    if (h.magic != OSFX_MAGIC || !osfx_loads(h.format, h.abi, 0) || h.file_size != size) return MODFX_E_FORMAT;
     if (crc32_image(f, size, 12) != h.crc) return MODFX_E_CRC;
     uint32_t o = (uint32_t)sizeof h + 32u * h.nknobs + 12u * h.nlabels;
-    if (h.nknobs > OSFX_MAX_KNOBS || h.code_size > (1u << 24) || h.data_size > (1u << 24) || h.nreloc > (1u << 20) ||
+    if (!osfx_loads(h.format, h.abi, h.nknobs) || h.code_size > (1u << 24) || h.data_size > (1u << 24) || h.nreloc > (1u << 20) ||
         (h.code_size | h.stack | h.data_size) & 3u || h.stack < 256u || !(h.entry & 1u) || h.entry >= h.code_size ||
         o + h.code_size + h.data_size + 4u * h.nreloc != size) return MODFX_E_LAYOUT;
     uint32_t need = modfx_ram_need(&h);
@@ -352,7 +352,7 @@ int modfx_process(struct modfx *m, float *x, float *y, int n, int on, const floa
     c->k_ctl = k_ctl;
     c->bpm = bpm;
     c->chans = y ? 2 : 1;
-    for (int i = 0; i < m->h.nknobs; i++) c->kn[i] = kn[i];
+    for (int i = 0; i < m->h.nknobs; i++) *(i < OSFX_CALL_KNOBS ? &c->kn[i] : &c->kn_more[i - OSFX_CALL_KNOBS]) = kn[i];
     for (int i = 0; i < n; i++) c->x[i] = x[i];
     if (y) for (int i = 0; i < n; i++) c->y[i] = y[i];
     int why = call(m, modfx_limit_process);

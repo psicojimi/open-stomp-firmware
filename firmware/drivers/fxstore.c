@@ -220,13 +220,13 @@ const char *fxstore_put(const uint8_t *f, uint32_t len, const struct fxreg **got
     const struct osfx_header *h = (const struct osfx_header *)f;
     *got = 0;
     if (len < sizeof *h || h->magic != OSFX_MAGIC) return "not a module";
-    if (h->format != OSFX_FORMAT || h->abi != OSFX_ABI) return h->format > OSFX_FORMAT || h->abi > OSFX_ABI ?
+    if (!osfx_loads(h->format, h->abi, 0)) return h->format > OSFX_FORMAT || h->abi > OSFX_ABI ?
         "made for newer firmware" : "made for older firmware";
     if (h->file_size != len) return "length";
     if (len > FXSTORE_FILE_MAX) return "too big";
     if (crc32_image(f, len, 12) != h->crc) return "damaged";
     uint32_t o = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels;
-    if (h->nknobs > OSFX_MAX_KNOBS || !kind_of(h->kind) || o + h->code_size + h->data_size + 4u * h->nreloc != len ||
+    if (!osfx_loads(h->format, h->abi, h->nknobs) || !kind_of(h->kind) || o + h->code_size + h->data_size + 4u * h->nreloc != len ||
         h->stack < 256u || !(h->entry & 1u) || h->entry >= h->code_size) return "damaged";
     uint32_t nl = 0;                                       /* (the list knobs' labels: as many as there are) */
     for (int i = 0; i < h->nknobs; i++) nl += f[sizeof *h + 32u * (uint32_t)i + 30];

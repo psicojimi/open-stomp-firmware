@@ -374,7 +374,8 @@ UI_COLD static void command(const char *c)
         o = put(o, "fxlist n="); o = fmt_u(o, (uint32_t)fxreg_count());
         o = put(o, " store="); o = fmt_u(o, (uint32_t)fxstore_used()); *o++ = '/'; o = fmt_u(o, FXSTORE_PLACES);
         o = put(o, " max="); o = fmt_u(o, FXSTORE_FILE_MAX);
-        o = put(o, " format="); o = fmt_u(o, OSFX_FORMAT); o = put(o, " abi="); o = fmt_u(o, OSFX_ABI);
+        o = put(o, " format="); o = fmt_u(o, OSFX_FORMAT); o = put(o, " abi="); o = fmt_u(o, OSFX_ABI_MIN);
+        o = put(o, " abi_max="); o = fmt_u(o, OSFX_ABI);   /* build 176: (abi= stays 2: Managers before it want theirs) */
         o = put(o, " sum="); o = fmt_u(o, fx_sum());       /* build 131: the Manager keeps a list with the same sum */
         goto done;
     }

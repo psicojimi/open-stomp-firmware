@@ -70,7 +70,8 @@ Knobs go by name, ignoring case and spaces. Percent knobs take `30%` or `0.3`; l
 | `void run(const float *xl, const float *xr, float *yl, float *yr, int n)` | A stereo effect, the whole block |
 | `void reset()` | When switched on again: back to silence, keeping what `init()` worked out. Without it the host makes the effect afresh, `init()` included. Write it when `init()` does heavy work, such as a diode table |
 
-- **Knobs.** Declare them in the order the pedal shows them, up to 8. Each has a name, range, default and unit, a
+- **Knobs.** Declare them in the order the pedal shows them, up to 16 (more than 9: two screens on the pedal;
+  more than 8: only firmware from build 176 on loads the module). Each has a name, range, default and unit, a
   taper, and optionally `os::Glide::None` (a time knob the effect glides itself). For a switch, give a list of
   labels instead (at most 32 labels per effect, over all its list knobs).
   - A knob reads as a float: the value glided once per block toward where the knob is.

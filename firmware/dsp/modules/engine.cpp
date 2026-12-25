@@ -9,7 +9,7 @@
 
 using E = fxe::Pick<ENG_KIND, ENG_TYPE>::E;
 alignas(64) static unsigned char obj[sizeof(E)];
-static_assert(E::NK <= OSFX_MAX_KNOBS, "knobs");
+static_assert(E::NK <= OSFX_CALL_KNOBS, "knobs");
 
 extern "C" void __cxa_pure_virtual() { for (;;) {} }
 
