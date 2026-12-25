@@ -56,8 +56,8 @@ static int info_line(int i, char *l, char *v)
         put(l, "Presets saved"); o = fmt_u(o, (uint32_t)n); o = put(o, " of "); fmt_u(o, PRESET_COUNT);
         return UI_INFO_TEXT;
     }
-    case 11: put(l, "Amp model"); put_cut(o, pk_nam.loaded < 0 ? "None" : pk_nam.name); return UI_INFO_TEXT;
-    case 12: put(l, "Cab IR"); put_cut(o, pk_ir.loaded < 0 ? "None" : pk_ir.name); return UI_INFO_TEXT;
+    case 11: put(l, UI_AMP_MODEL); put_cut(o, pk_nam.loaded < 0 ? "None" : pk_nam.name); return UI_INFO_TEXT;
+    case 12: put(l, UI_CAB_IR); put_cut(o, pk_ir.loaded < 0 ? "None" : pk_ir.name); return UI_INFO_TEXT;
     case 13: put(l, "Theme"); put_cut(o, theme_now.name); return UI_INFO_TEXT;
     case 14: put(l, "Flash"); put(o, flash_ok ? "OK" : "Not available"); return flash_ok ? UI_INFO_GOOD : UI_INFO_WARN;
     case 16:                                               /* build 129: to the mV (a load's sag shows) */

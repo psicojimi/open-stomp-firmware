@@ -172,8 +172,9 @@ UI_CUSTOM_COLD static void draw_param_card(uint16_t *fb, const ui_scr_param_t *p
         fb_draw_aa(fb, x + 8, y + 3, p->label, t->muted, &font_small);
     else
         fb_draw_text_max(fb, x + 8, y + 8, p->label, t->muted, 1, w - 12);
-    int by = y + h - 12, vy = y + 19, vh = (p->bar ? by : y + h - 4) - vy;
-    if (vh < 16) {                                         /* (low: the value on the label's line) */
+    int by = y + h - 12, vy = y + 19, vh = (p->bar ? by : y + h - 4) - vy, bh = 6;
+    if (vh < 16 && h >= 40) { by = y + h - 9; vy = y + 17; vh = (p->bar ? by : y + h - 4) - vy; bh = 4; }   /* (a Cab's 5) */
+    if (vh < 12) {                                         /* (low: the value on the label's line) */
         int vw = fb_measure_aa(p->value, &font_small), max = w - 24 - fb_measure_aa(p->label, &font_small);
         if (vw <= max) fb_draw_aa(fb, x + w - 8 - vw, y + 3, p->value, vc, &font_small);
         else fb_draw_text_max(fb, x + w - 8 - (fb_measure_text(p->value, 1) < max ? fb_measure_text(p->value, 1) : max),
@@ -186,7 +187,7 @@ UI_CUSTOM_COLD static void draw_param_card(uint16_t *fb, const ui_scr_param_t *p
         else
             fb_draw_text_max(fb, x + 6, vy + (vh - 7) / 2, p->value, vc, 1, w - 10);
     }
-    if (p->bar) draw_bar_pct(fb, x + 8, by, w - 16, 6, p->pct, active ? fg : t->dim, hl ? t->bg : t->surface2);
+    if (p->bar) draw_bar_pct(fb, x + 8, by, w - 16, bh, p->pct, active ? fg : t->dim, hl ? t->bg : t->surface2);
 }
 
 UI_CUSTOM_COLD static void draw_cab_panel(uint16_t *fb, const ui_scr_t *s, int y, int h, bool active, const ui_custom_theme_t *t)
@@ -295,7 +296,7 @@ UI_CUSTOM_COLD static void render_page(uint16_t *fb, const ui_scr_t *s, const ui
         y += 28;
     }
     if (s->panel) {
-        const int h = s->has_model_row ? 62 : 78;
+        const int h = !s->has_model_row ? 78 : s->panel == UI_SCR_P_CAB && s->nparams > 4 ? 52 : 62;
         draw_card_box(fb, 6, y, 308, h, 5, t->surface, t->border, 1);
         if (s->panel == UI_SCR_P_CAB) draw_cab_panel(fb, s, y, h, active, t);
         else if (s->panel == UI_SCR_P_LOOPER) draw_looper_panel(fb, s, y, h, t);
@@ -303,7 +304,8 @@ UI_CUSTOM_COLD static void render_page(uint16_t *fb, const ui_scr_t *s, const ui
         else draw_mixer_panel(fb, s, y, h, t);
         y += h + 5;
     }
-    const int nc = s->wide ? 2 : 3, gap = 5, w = (308 - (nc - 1) * gap) / nc, h = (213 - y - gap) / 2;
+    const int nc = s->wide ? 2 : 3, gap = 5, w = (308 - (nc - 1) * gap) / nc;
+    const int nr = s->nparams > 2 * nc ? (s->nparams + nc - 1) / nc : 2, h = (213 - y - (nr - 1) * gap) / nr;
     for (int i = 0; i < s->nparams; i++)
         draw_param_card(fb, &s->params[i], 6 + (i % nc) * (w + gap), y + (i / nc) * (h + gap), w, h, s->cat_fg, active, t);
     draw_bottom_hint(fb, t, s->hint);

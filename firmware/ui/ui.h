@@ -7,6 +7,19 @@
 #pragma once
 #include <stdint.h>
 
+/* What the screen calls the Amp and the Cab (names on screen only: USB, presets and settings keep theirs) */
+#ifdef OPENSTOMP_CUSTOM_HOME
+#define UI_AMP "NAM"
+#define UI_CAB "IR"
+#define UI_AMP_MODEL "NAM model"
+#define UI_CAB_IR "IR"
+#else
+#define UI_AMP "Amp"
+#define UI_CAB "Cab"
+#define UI_AMP_MODEL "Amp model"
+#define UI_CAB_IR "Cab IR"
+#endif
+
 /* build 104: code that only the main loop runs and that needn't be fast (Settings, the USB command line) goes to the
  * resource area in flash and runs from there (app.ld), to leave ITCM for the code that must be fast. Never on anything
  * an interrupt can reach (tests/res_check.py), nor anything that runs while the flash is written. */

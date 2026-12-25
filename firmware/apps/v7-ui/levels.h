@@ -183,7 +183,7 @@ UI_COLD static uint32_t lv_pct(void)
 UI_COLD static const char *lv_start(int e)
 {
     if (!amp_crc[e]) return "No model loaded";
-    if ((e ? x_on[DSP_AMP2] : amp_on) < 0.5f) return "Turn the Amp on first";
+    if ((e ? x_on[DSP_AMP2] : amp_on) < 0.5f) return "Turn the " UI_AMP " on first";
     lv_stop();
     lv_eng = (int8_t)e; lv_crc = amp_crc[e]; lv_t0 = main_ms; lv_last_n = 0;
     dsp_amp_learn(e, 1);

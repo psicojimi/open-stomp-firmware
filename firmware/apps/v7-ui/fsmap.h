@@ -106,7 +106,7 @@ UI_COLD static void fsm_name(int t, char *name, char *val)  /* the setting as a 
     if (pk) {                                              /* (build 119: the slot's name: model and variant) */
         int e = (int)(*v + 0.5f);
         const char *nm = e >= 0 && e < M_COUNT ? pk_entry_name(pk, e) : 0;
-        if (!nm || !nm[0]) nm = pk->kind == SLOT_KIND_NAM ? "Amp model" : "Cab IR";
+        if (!nm || !nm[0]) nm = pk->kind == SLOT_KIND_NAM ? UI_AMP_MODEL : UI_CAB_IR;
         int q = 0;                                         /* (the footswitch bar fits it to its width) */
         while (nm[q] && q < 39) { name[q] = nm[q]; q++; }
         name[q] = 0;

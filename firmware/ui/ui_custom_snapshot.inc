@@ -255,10 +255,11 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
         }
     }
 
-    /* the cards: four to a page with a panel or when four are all (Remove then on a page of its own); else six */
+    /* the cards: all on one page; the looper's (its panel and 12 rows don't fit) four to a page */
     int nc = np - start, rm = has_rm(b) != 0;
-    s->wide = s->panel || (nc <= 4 && ui_custom_get_style() != UI_CSTYLE_STOCK);
-    int per = s->wide ? 4 : UI_SCR_MAX_PARAMS, rel = sp - start;
+    bool paged = s->panel == UI_SCR_P_LOOPER;
+    s->wide = paged || (nc + rm <= 4 && (s->panel || ui_custom_get_style() != UI_CSTYLE_STOCK));
+    int per = paged ? 4 : UI_SCR_MAX_PARAMS, rel = sp - start;
     int pg = rel > 0 ? rel / per : 0, pages = (nc + rm + per - 1) / per;
     for (int i = pg * per; i < (pg + 1) * per && i < nc + rm; i++) {
         ui_scr_param_t *d = &s->params[s->nparams++];

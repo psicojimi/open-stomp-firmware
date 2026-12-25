@@ -74,7 +74,7 @@
 static const struct { const char *name; uint32_t port, bit; int block; uint32_t lport, lbit, lhigh; } mod_btn[] ITCM_RO = {   /* (bt_sample:
                                                               the input tick, an interrupt) */
     {"Gate", GPIO2_BASE, 31, 0, GPIO2_BASE, 26, 0}, {"OD/FX", GPIO2_BASE, 22, 1, GPIO2_BASE, 23, 0},
-    {"Amp", GPIO2_BASE, 25, 2, GPIO1_BASE, 21, 0}, {"Cab", GPIO2_BASE, 21, 3, GPIO2_BASE, 27, 0},
+    {UI_AMP, GPIO2_BASE, 25, 2, GPIO1_BASE, 21, 0}, {UI_CAB, GPIO2_BASE, 21, 3, GPIO2_BASE, 27, 0},
     {"EQ", GPIO1_BASE, 18, 4, GPIO3_BASE, 17, 0}, {"Mod", GPIO1_BASE, 22, 5, GPIO1_BASE, 17, 0},
     {"Delay", GPIO1_BASE, 16, 6, GPIO1_BASE, 11, 0}, {"Reverb", GPIO2_BASE, 30, 7, GPIO2_BASE, 14, 1},
 };
@@ -1769,7 +1769,7 @@ LABELS(lab_module, "Open the page", "Switch on/off")
 LABELS(lab_boot, "Last used", "First saved", "None")
 LABELS(lab_rec, "Processed", "Dry (DI)", "Both (L/R)")
 LABELS(lab_out, "Mono", "Stereo")                          /* build 77 */
-LABELS(lab_ovl, "Off\tNo action: blocks stay on, sound may drop out.", "Lighten first\tAmp to Fitted Filter, long Cabs shortened, then blocks off if needed.",
+LABELS(lab_ovl, "Off\tNo action: blocks stay on, sound may drop out.", "Lighten first\t" UI_AMP " to Fitted Filter, long " UI_CAB "s shortened, then blocks off if needed.",
        "Switch blocks off\tThe heaviest block goes off.")   /* issue #49 (1: "On" before) */
 LABELS(lab_ovl_lim, "80 %", "85 %", "88 %", "90 %", "92 %", "95 %")   /* build 101: ovl_lim_tab */
 LABELS(lab_grace_t, "0.5 s", "1 s", "1.5 s", "2 s", "3 s")            /* build 101: grace_tab */
@@ -2279,19 +2279,19 @@ static const struct ui_param g_btn[] = {
     HEAD("Blocks"), GO("Block Pages", GR_BTNP, 0), GO("Block On/Off", GR_BTNO, 0),
 };
 static const struct ui_param g_btnp[] = {
-    HEAD("Open the Page"), BROW("Gate", 15), BROW("OD/FX", 16), BROW("Amp", 17), BROW("Cab", 18), BROW("EQ", 19),
+    HEAD("Open the Page"), BROW("Gate", 15), BROW("OD/FX", 16), BROW(UI_AMP, 17), BROW(UI_CAB, 18), BROW("EQ", 19),
     BROW("Mod", 20), BROW("Delay", 21), BROW("Reverb", 22),
 };
 static const struct ui_param g_btno[] = {
-    HEAD("Switch On / Off"), BROW("Gate", 23), BROW("OD/FX", 24), BROW("Amp", 25), BROW("Cab", 26), BROW("EQ", 27),
+    HEAD("Switch On / Off"), BROW("Gate", 23), BROW("OD/FX", 24), BROW(UI_AMP, 25), BROW(UI_CAB, 26), BROW("EQ", 27),
     BROW("Mod", 28), BROW("Delay", 29), BROW("Reverb", 30),
 };
 static const struct ui_param g_sound[] = {
     HEAD("Input and Output"), {"Input Trim", &s_in_trim, -12, 12, 1, UI_DB, 0, 0}, LST("Output", &s_out_stereo, 1, lab_out),
     SW("Pedal Sound to Outputs", &s_monitor), SW("Input De-emphasis", &s_in_flat),              /* build 157 (named 158) */
     HEAD("Global EQ"), GO("Global EQ", GR_GEQ, lab_geq),
-    HEAD("Defaults"), LST("New Amp Engine", &s_def_amp, 1, amp_def_label), LST("New Cab Length", &s_def_cab, CAB_LENS - 1, cab_len_label),
-    HEAD("Amp Models"), {"Normalize Level", &s_nz_level, -12, 12, 0.5f, UI_DBH, 0, 0},   /* #98 (levels.h) */
+    HEAD("Defaults"), LST("New " UI_AMP " Engine", &s_def_amp, 1, amp_def_label), LST("New " UI_CAB " Length", &s_def_cab, CAB_LENS - 1, cab_len_label),
+    HEAD(UI_AMP " Models"), {"Normalize Level", &s_nz_level, -12, 12, 0.5f, UI_DBH, 0, 0},   /* #98 (levels.h) */
     HEAD("Presets and Chains"), LST("Tails Across Presets", &s_tails, 2, lab_tails), SW("Wah in Fixed Chains", &s_wah_fixed),
     LST("Delays at a Load", &s_dly_keep, 1, lab_dly_keep),
 };
@@ -2299,7 +2299,7 @@ static const char *const h_sound[] = {
     0, "The input's level, before everything.", "Mono, or stereo out of both outputs.", "Off: only USB gets the sound.",
     "Removes the input's treble lift, as stock. Off: brighter.",
     0, "The output EQ for all presets.",
-    0, "What a new Amp starts with.", "What a new Cab starts with.",
+    0, "What a new " UI_AMP " starts with.", "What a new " UI_CAB " starts with.",
     0, "How loud Normalize sets models. Moves every normalized model.",
     0, "Delay and reverb tails on a preset change.", "Fixed chains get a Wah block.",
     "Delays take the tempo, or keep their saved time.",

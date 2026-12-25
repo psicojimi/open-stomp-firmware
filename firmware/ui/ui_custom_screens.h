@@ -1,6 +1,6 @@
 /* The custom UI's screens other than Home and the chain (320x240), from a snapshot of ui.c's state:
  *   - a page (a block, the looper, the drums, the mixer): a panel when it has one, then its controls as cards
- *     (2 x 2; 3 x 2 without a panel and with more than 4);
+ *     all on one page (2 x 2; 3 columns with more than 4); the looper's 12: pages of 4;
  *   - an EQ: the response, its bands and the band's controls, or a graphic EQ's sliders;
  *   - rows (Settings, lists, pickers), the name page, the tuner, the splash. */
 #pragma once
@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include "ui_home_custom.h"
 
-#define UI_SCR_MAX_PARAMS 6     /* 2x3 grid per page on Block Edit */
+#define UI_SCR_MAX_PARAMS 12    /* a block's controls, all on one page: up to 3 x 4 */
 #define UI_SCR_MAX_ROWS   6     /* 6 rows visible on Settings / Lists / Pickers */
 #define UI_SCR_EQ_PTS     152   /* EQ response curve samples across 308 px (step 2 px) */
 #define UI_SCR_EQ_BANDS   10    /* (graphic; the parametric one has 7) */
@@ -84,7 +84,7 @@ typedef struct {
 
     ui_scr_param_t params[UI_SCR_MAX_PARAMS];   /* the cards of this page of them (an EQ's: the band's) */
     uint8_t nparams;
-    bool wide;                  /* 2 x 2 (else 3 x 2) */
+    bool wide;                  /* 2 columns (else 3) */
 
     /* a cab: its cuts */
     int16_t cut_x[2];           /* 0..288, log frequency; -1: off */

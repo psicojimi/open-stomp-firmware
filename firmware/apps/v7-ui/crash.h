@@ -228,27 +228,27 @@ static int overload_lighten(void)
         xk[DSP_AMP2][2] = 1.0f;
         amp_sync();
         dsp_amp_light_jump_at(1);
-        dsp_message("DSP overload: Amp 2 to Fitted Filter", "");
+        dsp_message("DSP overload: " UI_AMP " 2 to Fitted Filter", "");
         return 1;
     }
     if (inst_in(2) && amp_on > 0.5f && amp_mode < 0.5f && light_loaded()) {
         amp_mode = 1.0f;
         amp_sync();                                        /* (amp_light for the DSP's next block, then: */
         dsp_amp_light_jump();                              /*  no 20 ms of both engines, which overloaded again) */
-        dsp_message("DSP overload: Amp to Fitted Filter", "");
+        dsp_message("DSP overload: " UI_AMP " to Fitted Filter", "");
         return 1;
     }
     int cl = (int)(cab_len + 0.5f);                        /* (0 Full, 1 43 ms, 2 21 ms ...: the setting, which
                                                               ir_used follows only at the next main-loop pass) */
     if (inst_in(3) && cab_on > 0.5f && cl < 2 && ir_used() > cab_len_n[2]) {
         cab_len = 2.0f;                                    /* (21 ms) */
-        dsp_message("DSP overload: Cab length 21 ms", "");
+        dsp_message("DSP overload: " UI_CAB " length 21 ms", "");
         return 1;
     }
     cl = (int)(xk[DSP_CAB2][3] + 0.5f);                    /* build 139: the second Cab */
     if (inst_in(CAB2_I) && x_on[DSP_CAB2] > 0.5f && cl < 2 && ir_used_at(1) > cab_len_n[2]) {
         xk[DSP_CAB2][3] = 2.0f;
-        dsp_message("DSP overload: Cab 2 length 21 ms", "");
+        dsp_message("DSP overload: " UI_CAB " 2 length 21 ms", "");
         return 1;
     }
     return 0;

@@ -274,7 +274,7 @@ static void names_update(void)
 {
     for (int b = 0; b < NINST; b++) {
         int kind = DSP_KIND(b), n = inst_num(b);
-        const char *nm = kind < DSP_BLOCKS ? blocks[kind].name : kind == 9 ? "Split" : "Wah";
+        const char *nm = kind == 2 ? UI_AMP : kind == 3 ? UI_CAB : kind < DSP_BLOCKS ? blocks[kind].name : kind == 9 ? "Split" : "Wah";
         const char *ab = kind < DSP_BLOCKS && blocks[kind].abbr ? blocks[kind].abbr : nm;
         char *o = put(inst_nm[b], nm), *q = put(inst_ab[b], ab);
         if (n) { *o++ = ' '; fmt_u(o, (uint32_t)n); *q++ = ' '; fmt_u(q, (uint32_t)n); }
@@ -296,7 +296,7 @@ __attribute__((noipa)) static void ublk_build(void)
 
 /* ---- adding, removing, converting --------------------------------------------------------------------------- */
 #define NKIND (DSP_BLOCKS + 2)                              /* v60e: + the Wah (kind 8); build 83: the Split (9) */
-static const char *const kind_name[NKIND] = {"Gate", "OD/FX", "Amp", "Cab", "EQ", "Mod", "Delay", "Reverb", "Wah", "Split"};
+static const char *const kind_name[NKIND] = {"Gate", "OD/FX", UI_AMP, UI_CAB, "EQ", "Mod", "Delay", "Reverb", "Wah", "Split"};
 static int kind_max(int kind) { int n = 0; for (int b = 0; b < NINST; b++) n += DSP_KIND(b) == kind; return n; }
 static int kind_count(int kind) { int n = 0; for (int b = 0; b < NINST; b++) n += DSP_KIND(b) == kind && inst_in(b); return n; }
 static int chain_count(void) { int n = 0; for (int b = 0; b < NINST; b++) n += inst_in(b); return n; }
