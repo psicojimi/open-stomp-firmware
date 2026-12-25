@@ -22,8 +22,15 @@
  * the hidden list) in RAM, so a factory module can be hidden and shown again; the rest reads erased */
 static uint8_t fl0[4096];
 static int fl0_set;
+#ifdef OD_CHECK
+static uint8_t fl1[2u * FXSTORE_PLACE];                    /* places 1 and 2: two installed modules */
+#endif
 static uint8_t *fl0_at(uint32_t off, uint32_t len)
 {
+#ifdef OD_CHECK
+    if (off >= FXSTORE_BASE + FXSTORE_PLACE && off + len <= FXSTORE_BASE + FXSTORE_PLACE + sizeof fl1)
+        return fl1 + (off - FXSTORE_BASE - FXSTORE_PLACE);
+#endif
     if (!fl0_set) { for (uint32_t i = 0; i < sizeof fl0; i++) fl0[i] = 0xFFu; fl0_set = 1; }
     return off >= FXSTORE_BASE && off + len <= FXSTORE_BASE + sizeof fl0 ? fl0 + (off - FXSTORE_BASE) : 0;
 }
@@ -46,6 +53,14 @@ int flash_program(uint32_t off, const void *data, uint32_t len)
     for (uint32_t i = 0; i < len; i++) f[i] &= ((const uint8_t *)data)[i];
     return 0;
 }
+#ifdef OD_CHECK
+int flash_same(uint32_t off, const void *data, uint32_t len)
+{
+    const uint8_t *f = fl0_at(off, len);
+    for (uint32_t i = 0; i < len; i++) if (!f || f[i] != ((const uint8_t *)data)[i]) return 0;
+    return 1;
+}
+#endif
 
 #endif
 
@@ -318,6 +333,92 @@ static void pool_check(void)
     out_s("pool checked\n");
 }
 #endif
+#ifdef OD_CHECK
+/* OD/FX 4 and 10 (extra instances 13 and 19, slots 11 and 17) play installed modules, in the chain and through the DSP
+ * interrupt, exactly as OD/FX 2 does; then more OD/FX than the code pool holds: the last find no room, and one loads
+ * by itself when another leaves. The two .osfx files: put at OD_FILES by QEMU's loader, 32 KB apart. */
+#define OD_FILES 0x60900000u
+#define OD_NB    300u
+static float od_ref[OD_NB * 32u];
+static void od_run(uint32_t nb)                            /* nb blocks from the start, what they ask for loaded */
+{
+    for (uint32_t b = 0; b < nb; b++) {
+        blk = b;
+        NVIC_ISPR0 = 1u;
+        while (done != b + 1u) { }
+        while (fxmods_poll()) { }
+    }
+    done = 0;
+}
+static void od_chain(const int8_t *x, int n, const float *type)
+{
+    base(&P);
+    P.drive_on = P.mod_on = P.delay_on = P.rev_on = 0;
+    P.chain_n = (int8_t)(n ? n : -1);
+    for (int i = 0; i < n; i++) {
+        P.chain[i] = (int8_t)(DSP_X0 + x[i]);
+        P.x[x[i]].on = 1; P.x[x[i]].type = type[i];
+        for (int k = 0; k < 8; k++) P.x[x[i]].k[k] = 0.7f;
+    }
+}
+/* what the chain plays now: from the same start each time (every slot dropped first, then settled) */
+static void od_play(const int8_t *x, int n, const float *type)
+{
+    rs = 1u;                                               /* (the input's noise too: every play hears the same) */
+    dsp_init(48000.0f);
+    od_chain(x, 0, type); od_run(200);
+    od_chain(x, n, type); od_run(200); od_run(OD_NB);
+}
+static uint32_t od_differ(void) { uint32_t d = 0; for (uint32_t i = 0; i < OD_NB * 32u; i++) d += out[i] != od_ref[i]; return d; }
+static void od_keep(void) { for (uint32_t i = 0; i < OD_NB * 32u; i++) od_ref[i] = out[i]; }
+static void od_say(int good, const char *what, uint32_t v) { out_s(good ? "od ok " : "FAIL od "); out_s(what); out_s(": "); out_u(v); out_s("\n"); }
+static void od_check(void)
+{
+    float ty[2];
+    struct fxmods_info fi;
+    for (int i = 0; i < 2; i++) {
+        const uint8_t *f = (const uint8_t *)(OD_FILES + 0x8000u * (uint32_t)i);
+        const struct fxreg *g;
+        const char *e = fxstore_put(f, ((const struct osfx_header *)f)->file_size, &g);
+        if (e || !g) { out_s("FAIL od install: "); out_s(e ? e : "?"); out_s("\n"); return; }
+        ty[i] = (float)g->val;
+    }
+    static const int8_t at[2] = {13, 19}, slot[2] = {11, 17}, first[1] = {0};
+    static const char *const nm[2][3] = {{"OD/FX 4 ready", "OD/FX 4 changes the sound (samples)", "OD/FX 4 = OD/FX 2 (samples that differ)"},
+                                         {"OD/FX 10 ready", "OD/FX 10 changes the sound (samples)", "OD/FX 10 = OD/FX 2 (samples that differ)"}};
+    for (int i = 0; i < 2; i++) {
+        od_play(first, 0, ty); od_keep();
+        od_play(&at[i], 1, &ty[i]);
+        fxmods_slot(slot[i], &fi);
+        od_say(fi.state == FXH_READY && fi.loads == 1, nm[i][0], (uint32_t)fi.state);
+        uint32_t d = od_differ();
+        od_say(d > OD_NB * 16u, nm[i][1], d);
+        od_keep();
+        od_play(first, 1, &ty[i]);
+        d = od_differ();
+        od_say(d == 0, nm[i][2], d);
+    }
+    od_play(at, 2, ty);
+    struct fxmods_info f2;
+    fxmods_slot(slot[0], &fi); fxmods_slot(slot[1], &f2);
+    od_say(fi.state == FXH_READY && f2.state == FXH_READY && !fxmods_fails, "both at once (failures)", fxmods_fails);
+    /* nine OD/FX, more code than the pool holds */
+    static const int8_t all[9] = {0, 1, 13, 14, 15, 16, 17, 18, 19};
+    static const float heavy[9] = {9, 9, 9, 9, 9, 9, 9, 9, 9};
+    od_play(all, 9, heavy);
+    uint32_t r = 0, room = 0;
+    for (int s = 0; s < FXH_SLOTS; s++) {
+        fxmods_slot(s, &fi);
+        r += fi.state == FXH_READY; room += fi.state == FXH_FAILED && fi.why == FXH_WHY_ROOM;
+    }
+    od_say(r + room == 9 && room > 0 && fxmods_fails >= room, "nine heavy ones: no room for", room);
+    od_chain(all + 1, 8, heavy); od_run(200);              /* the first leaves */
+    uint32_t r2 = 0;
+    for (int s = 0; s < FXH_SLOTS; s++) { fxmods_slot(s, &fi); r2 += fi.state == FXH_READY; }
+    od_say(r2 == r, "one leaves, another loads: ready", r2);
+    out_s("od checked\n");
+}
+#endif
 #endif
 
 int main(void)
@@ -339,6 +440,10 @@ int main(void)
     dsp_init(48000.0f);
 #ifdef POOL_CHECK
     pool_check();
+    qemu_exit(1);
+#endif
+#ifdef OD_CHECK
+    od_check();
     qemu_exit(1);
 #endif
     uint32_t loads = 0;

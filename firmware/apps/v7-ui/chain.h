@@ -256,7 +256,7 @@ __attribute__((noipa)) static void x_poll(void)            /* a copy's type chan
 }
 
 /* names: "Delay", or "Delay 1", "Delay 2" while there are more than one in the chain (by instance order) */
-static SDRAM_KEYS char inst_nm[NINST][12], inst_ab[NINST][8];
+static SDRAM_KEYS char inst_nm[NINST][12], inst_ab[NINST][12];   /* ("OD/FX 10": 9 with its end) */
 static SDRAM_KEYS struct ui_block ublk[NINST];
 static int inst_num(int b)                                  /* the number in b's name (0: none); build 115: also
                                                               the Stomp jobs' (fs_target) */

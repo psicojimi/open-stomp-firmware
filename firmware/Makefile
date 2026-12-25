@@ -8,6 +8,9 @@ SIZE    = $(CROSS)size
 CFLAGS  = -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -Os -g \
           -ffreestanding -fno-builtin -nostdlib -ffunction-sections -fdata-sections \
           -Wall -Wextra -Werror -Iinclude -Idrivers
+# Every object also writes the headers it includes (its .d, read back at the end of this file): the lists in the rules
+# below are only for a first build
+DEPFLAGS = -MMD -MP
 LDFLAGS = -nostdlib -Wl,--gc-sections -Wl,--no-warn-rwx-segments
 TP      = third_party
 include version.mk
@@ -49,7 +52,7 @@ print-%:
 	@echo '$($*)'
 
 # The SDK effects next to the firmware's own, for tests/sdk_cost.py (not part of the firmware)
-$(OUT)/sdk_bench.elf: sdk/bench/sdk_bench.cpp sdk/bench/sdk_bench.ld $(wildcard sdk/os/*.h sdk/effects/*.h) dsp/fx_types.h dsp/od_fx.h \
+$(OUT)/sdk_bench.elf: sdk/bench/sdk_bench.cpp sdk/bench/sdk_bench.ld $(wildcard sdk/os/*.h sdk/effects/*.h dsp/*.h) \
                       $(patsubst $(TP)/CMSIS-DSP/Source/FilteringFunctions/%.c,$(OUT)/dsp/%.o,$(CMSIS_SRC))
 	@mkdir -p $(OUT)
 	$(CC) $(CPU) -O2 -c apps/common/mini_libc.c -o $(OUT)/sdk_bench_libc.o
@@ -64,7 +67,7 @@ $(OUT)/selector.elf: selector/selector.c selector/tramp.S selector/selector.ld i
 # Drivers go in an archive: an app links a driver (and its strong IRQ handlers) only if it uses it.
 $(OUT)/drivers/%.o: drivers/%.c $(wildcard drivers/*.h include/*.h)
 	@mkdir -p $(OUT)/drivers
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 ifeq ($(CUSTOM_HOME),1)
 $(OUT)/drivers/lcd_text.o: CFLAGS += -I$(OUT)
@@ -76,24 +79,24 @@ $(OUT)/font_packed.h: drivers/font_data.h ../tools/fontpack.py
 
 $(OUT)/drivers/ui.o: ui/ui.c ui/ui.h $(UI_CUSTOM_H) drivers/lcd.h
 	@mkdir -p $(OUT)/drivers
-	$(CC) $(CFLAGS) -Iui -c $< -o $@
+	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 
 $(OUT)/drivers/ui_home_custom.o: ui/ui_home_custom.c ui/ui_home_custom.h ui/ui.h drivers/lcd.h
 	@mkdir -p $(OUT)/drivers
-	$(CC) $(CFLAGS) -Iui -c $< -o $@
+	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 
 $(OUT)/drivers/ui_home_custom_adapter.o: ui/ui_home_custom_adapter.c ui/ui_home_custom.h ui/ui.h
 	@mkdir -p $(OUT)/drivers
-	$(CC) $(CFLAGS) -Iui -c $< -o $@
+	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 	$(OBJCOPY) $(RES_STR) $@
 
 $(OUT)/drivers/ui_custom_screens.o: ui/ui_custom_screens.c ui/ui_custom_screens.h ui/ui_home_custom.h ui/ui.h
 	@mkdir -p $(OUT)/drivers
-	$(CC) $(CFLAGS) -Iui -c $< -o $@
+	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 
 $(OUT)/drivers/tuner_ui.o: ui/tuner_ui.c ui/ui.h drivers/lcd.h
 	@mkdir -p $(OUT)/drivers
-	$(CC) $(CFLAGS) -Iui -c $< -o $@
+	$(CC) $(CFLAGS) -Iui $(DEPFLAGS) -c $< -o $@
 
 $(OUT)/libdrivers.a: $(DRIVERS)
 	rm -f $@
@@ -102,31 +105,31 @@ $(OUT)/libdrivers.a: $(DRIVERS)
 # DSP (C++, CMSIS-DSP, DaisySP) in its own archive. Vendored code builds without -Werror.
 $(OUT)/dsp/nam_a2.o: dsp/nam_a2.cpp dsp/nam_a2.h
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(CXXFLAGS) -O3 -c $< -o $@
+	$(CXX) $(CXXFLAGS) -O3 $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/ir_conv.o: dsp/ir_conv.cpp dsp/ir_conv.h dsp/pconv.h
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(CXXFLAGS) -O3 -c $< -o $@
+	$(CXX) $(CXXFLAGS) -O3 $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/nam_light.o: dsp/nam_light.cpp dsp/nam_light.h dsp/pconv.h dsp/nam_a2.h
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(CXXFLAGS) -O3 -c $< -o $@
+	$(CXX) $(CXXFLAGS) -O3 $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/os_dsp.o: dsp/os_dsp.cpp dsp/os_dsp.h dsp/os4_fir.h dsp/os_math.h dsp/nam_a2.h dsp/nam_light.h dsp/ir_conv.h dsp/os_fx.h dsp/od_fx.h dsp/eq_design.h dsp/fx_types.h
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/looper.o: dsp/looper.c dsp/looper.h
 	@mkdir -p $(OUT)/dsp
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/drums.o: dsp/drums.c dsp/drums.h
 	@mkdir -p $(OUT)/dsp
-	$(CC) $(CFLAGS) -O3 -c $< -o $@
+	$(CC) $(CFLAGS) -O3 $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/tuner.o: dsp/tuner.cpp dsp/tuner.h
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/dcblock.o: $(TP)/DaisySP/Source/Utility/dcblock.cpp
 	@mkdir -p $(OUT)/dsp
-	$(CXX) $(DSPFLAGS) -std=c++17 -fno-exceptions -fno-rtti -c $< -o $@
+	$(CXX) $(DSPFLAGS) -std=c++17 -fno-exceptions -fno-rtti $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/%.o: $(TP)/CMSIS-DSP/Source/FilteringFunctions/%.c
 	@mkdir -p $(OUT)/dsp
-	$(CC) $(DSPFLAGS) -c $< -o $@
+	$(CC) $(DSPFLAGS) $(DEPFLAGS) -c $< -o $@
 # USB: TinyUSB device stack (MIT) + our board glue. TinyUSB REQUIRES -fno-strict-aliasing (its own
 # build sets it): without it GCC dropped every queued event in tud_task_ext (v6..v6f: setups
 # received, never answered).
@@ -140,10 +143,10 @@ USB_SRC = $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c $(TUSB)/device/usbd.c \
 USB_OBJ = $(patsubst $(TP)/%.c,$(OUT)/usb/%.o,$(USB_SRC)) $(OUT)/usb/usb_board.o $(OUT)/usb/usb_audio.o
 $(OUT)/usb/%.o: $(TP)/%.c usb/tusb_config.h usb/fsl_device_registers.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CPU) -Os -g -ffunction-sections -fdata-sections -fno-strict-aliasing $(USBINC) -Iinclude -c $< -o $@
+	$(CC) $(CPU) -Os -g -ffunction-sections -fdata-sections -fno-strict-aliasing $(USBINC) -Iinclude $(DEPFLAGS) -c $< -o $@
 $(OUT)/usb/%.o: usb/%.c usb/tusb_config.h usb/fsl_device_registers.h usb/usb_board.h usb/usb_audio.h include/rt.h
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(USBINC) -c $< -o $@
+	$(CC) $(CFLAGS) $(USBINC) $(DEPFLAGS) -c $< -o $@
 $(OUT)/libusb.a: $(USB_OBJ)
 	rm -f $@
 	$(AR) rcs $@ $^
@@ -160,7 +163,7 @@ $(OUT)/%.elf: $$(if $$(filter v7-ui,$$*),$(OUT)/fxpack.o) $$(wildcard apps/$$*/*
 	@mkdir -p $(OUT)/apps/$*
 	@# (v74: the app's own sources as objects, so app.ld can find apps/v7-ui/main.o's read-only data by name)
 	for f in $(wildcard apps/$*/*.c); do \
-	    $(CC) $(CFLAGS) $(VERFLAGS) -Idsp -Iusb -Iui -I$(TUSB) -I$(TP)/CMSIS-Core/Include -c $$f -o $(OUT)/apps/$*/$$(basename $$f .c).o || exit 1; \
+	    $(CC) $(CFLAGS) $(VERFLAGS) -Idsp -Iusb -Iui -I$(TUSB) -I$(TP)/CMSIS-Core/Include $(DEPFLAGS) -MT $@ -c $$f -o $(OUT)/apps/$*/$$(basename $$f .c).o || exit 1; \
 	done
 	$(CC) $(CFLAGS) $(VERFLAGS) -Idsp -Iusb -Iui -I$(TUSB) -I$(TP)/CMSIS-Core/Include $(LDFLAGS) -T apps/common/app.ld -Wl,-Map=$(OUT)/$*.map \
 	    $(if $(wildcard apps/$*/usb_descriptors.c),$(USB_REQ)) \
@@ -180,6 +183,10 @@ $(OUT)/fxpack.o: $(OUT)/fxpack.S
 $(OUT)/%.bin: $(OUT)/%.elf
 	$(OBJCOPY) -O binary -R .res $< $@
 	$(OBJCOPY) -O binary -j .res $< $(OUT)/$*-res.bin   # v48: the fonts (flash 0x60080000; mkupdate solo writes both)
+
+# (this file too: an object from before it wrote its .d is built again)
+$(DRIVERS) $(DSP_OBJ) $(USB_OBJ): Makefile
+-include $(patsubst %.o,%.d,$(DRIVERS) $(DSP_OBJ) $(USB_OBJ)) $(wildcard $(OUT)/apps/*/*.d)
 
 clean:
 	rm -rf $(OUT)

@@ -12,7 +12,8 @@
 extern "C" {
 #endif
 
-/* slots: 0..2 OD/FX (the main block, extra instances 0, 1), 3..5 Mod, 6..8 Delay, 9..10 Reverb */
+/* slots: 0..2 OD/FX (the main block, extra instances 0, 1), 3..5 Mod, 6..8 Delay, 9..10 Reverb,
+ * 11..17 OD/FX 4 to 10 (drivers/fxmods.c, os_dsp.cpp, and the names in main.c and commands.h go by this) */
 #define FXH_SLOTS 18
 enum { FXH_EMPTY, FXH_LOADING, FXH_READY, FXH_FAILED };
 enum { FXH_WHY_NONE, FXH_WHY_FAULT, FXH_WHY_TIME, FXH_WHY_NAN, FXH_WHY_REFUSED, FXH_WHY_MISSING, FXH_WHY_ROOM,
