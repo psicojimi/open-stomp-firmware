@@ -22,6 +22,8 @@
 #endif
 
 int fxmods_init(void);                                     /* the sandbox (the MPU set up first): 0 if it worked */
+extern uint32_t fxmods_on;                                 /* build 175: the slots (a bit each) whose block is on: they come
+                                                              first for room. Main loop; all, until it is set */
 int fxmods_poll(void);                                     /* the main loop: 1 if it loaded something */
 void fxmods_reload(void);                                  /* v77: the modules changed: what plays loads again */
 

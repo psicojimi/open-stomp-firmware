@@ -50,6 +50,7 @@ static __attribute__((section(".sdram.stage"), aligned(8))) uint8_t stage[STAGE]
 volatile float fxmods_bpm = 120.0f;                        /* v77: the tempo modules get (tap tempo, MIDI clock) */
 volatile uint32_t fxmods_fails;                            /* how many times a module failed (the UI watches it) */
 volatile int fxmods_fail_slot = -1;
+uint32_t fxmods_on = ~0u;                                  /* build 175 (fxmods.h) */
 
 static int ok(int s) { return s >= 0 && s < FXH_SLOTS; }
 
@@ -204,6 +205,35 @@ static void carry_out(int s, uint32_t r, int kind, int32_t type)
     p->done = r;
 }
 
+/* build 175: a slot whose block is on found no room, and what the blocks that are off hold would be enough: they give
+ * it up (the last slots first, only as many as it takes) and it loads. One that gave up is as one that found no room:
+ * it loads when there is, or when its block is switched on (the DSP asks). */
+static int make_room(void)
+{
+    for (int s = 0; s < FXH_SLOTS; s++) {
+        struct slot *p = &S[s];
+        if (!(fxmods_on >> s & 1u) || p->state != FXH_FAILED || !p->lack[CODE]) continue;
+        uint32_t could[POOLS] = {pool_free(CODE), pool_free(RAM)};
+        for (int i = 0; i < FXH_SLOTS; i++)
+            if (!(fxmods_on >> i & 1u)) for (int w = 0; w < POOLS; w++) could[w] += S[i].at[w].len;
+        if (p->lack[CODE] > could[CODE] || p->lack[RAM] > could[RAM]) continue;
+        for (int i = FXH_SLOTS - 1; i >= 0 && !enough(p->lack); i--) {
+            struct slot *q = &S[i];
+            if ((fxmods_on >> i & 1u) || !q->at[CODE].len) continue;
+            uint32_t pm = irq_save(), need[POOLS] = {q->at[CODE].len, q->at[RAM].len};
+            int settled = q->req == q->done;
+            if (settled) { q->state = FXH_FAILED; q->why = FXH_WHY_ROOM; }   /* (first: the DSP plays it dry from here) */
+            irq_restore(pm);
+            if (!settled) return 1;                        /* (the DSP asked for something meanwhile: that first) */
+            release(q);
+            for (int w = 0; w < POOLS; w++) q->lack[w] = need[w];
+        }
+        again(p);
+        return 1;
+    }
+    return 0;
+}
+
 int fxmods_poll(void)
 {
     for (int s = 0; s < FXH_SLOTS; s++) {
@@ -222,7 +252,7 @@ int fxmods_poll(void)
         again(p);
         return 1;
     }
-    return 0;
+    return make_room();
 }
 
 /* v77: the modules changed (one installed, deleted, hidden, shown again): a slot whose type value now means another

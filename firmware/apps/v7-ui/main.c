@@ -626,6 +626,7 @@ static volatile float s_play_knob, s_wrap;
  * loop first clears the chain's tails (dsp_reset, while it rests), then the crossfade runs back. */
 #define TUN_FADE_S 0.012f
 static volatile int tun_req;                               /* main loop: the tuner is up */
+static volatile uint32_t dsp_ran;                           /* build 175: blocks the chain ran (fx_room_poll) */
 static volatile int tun_idle;                              /* interrupt: fully in the tuner, the chain resting */
 static volatile float s_tun_out = 0;                       /* Settings > Tuner > Output: 0 the dry signal, 1 muted */
 static float s_tun, s_tun_g;                               /* interrupt: the crossfade (0 chain .. 1 tuner), the dry's gain */
@@ -819,6 +820,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
         if (loop_pre) looper_process(&LP, dry, loop_out, n);   /* (its time runs on; the chain rests: not heard) */
     } else {
         tun_idle = 0;
+        dsp_ran++;
         if (in_gain != 1.0f || x0 > 0.0f || x1 > 0.0f) {   /* input trim; the chain's input fading for the tuner */
             for (int i = 0; i < n; i++) tin[i] = in[i] * in_gain * (1.0f - (x0 + (x1 - x0) * (float)(i + 1) * inv));
             in = tin;
@@ -1317,6 +1319,9 @@ static int preset_cur = -1, preset_settle;
  * and the model / IR load (the next pass): with a USB reply in between (Open Stomp Manager polls "settings"), that
  * was heard as two or three dropouts. */
 static int preset_hold;
+/* build 175: the blocks (a bit an instance) that went off because their effect had no room (fx_room_poll), while they
+ * are as the preset doesn't have them; room_saved: those just saved so, to say it */
+static uint32_t room_off, room_saved;
 static unsigned preset_gen;
 static unsigned preset_list_gen;                           /* build 131: pgen=, changes only when the list does (a scan
                                                               alone, e.g. "presets", must not: the Manager reads the list
@@ -1541,6 +1546,7 @@ static int p_load_(int i, int record)                     /* record: remember it
     amp_sync();                                            /* v73: (Native warmed while silent, if it was idle) */
     preset_cut = 1;
     preset_ms = main_ms;
+    room_off = 0;
     preset_hold = 1;                                       /* v76: (the main loop resumes the DSP after the pickers) */
     preset_settle = 1;                                     /* snapshot after the pickers follow */
     if (record) preset_set_last(i);
@@ -1591,6 +1597,7 @@ static int p_save_named(int i, const char *name)
     cc_preset_saved();
     fsm_saved();
     scene_vals = (int)(nv - n1);
+    room_saved = room_off; room_off = 0;
     preset_set_last(i);
     return 0;
 }
@@ -3849,11 +3856,62 @@ UI_COLD static void fx_fail_said(void)                             /* v75: an ef
                                                       "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX"};
     char m[48], *q = put(m, fi.name[0] ? fi.name : fxmods_fail_slot >= 0 && fxmods_fail_slot < FXH_SLOTS ?
                                                   bk[fxmods_fail_slot] : "Effect");
+    if (fi.why == FXH_WHY_ROOM) return;                    /* (fx_room_poll: the block goes off) */
     if (fi.why == FXH_WHY_MISSING) { put(q, ": effect not installed"); dsp_message(m, "Install it, or pick another type"); }
     else {
         put(q, fi.state == FXH_FAILED && fi.why <= FXH_WHY_REFUSED ? " stopped" : " can't load");
         dsp_message(m, fxmods_why(fi.why));
     }
+}
+/* build 175: a block that is on but whose effect found no room (the module pools) goes off, and the screen says which.
+ * (A block that is off gives its room to one that is on: fxmods.c make_room.)
+ * Only once it is settled: nothing left to load or pack again (busy), and the DSP has run
+ * for a while with the same ones failed (a preset or a type that changed just now: it hasn't asked yet; the tuner: it
+ * rests). Switched on again, the DSP asks once more: it plays, or goes off again. */
+#define ROOM_BLOCKS (48000u / BLOCK / 4u)                  /* 0.25 s */
+UI_COLD static void room_say(const char *a, uint32_t m)    /* "No room, off: OD/FX 7, 8" */
+{
+    char t[28], *o = t;                                    /* (a message holds 47: a is 20 at most) */
+    int kind = -1;
+    *o = 0;
+    for (int b = 0; b < NINST; b++) {
+        if (!(m >> b & 1u)) continue;
+        char p[16], *q = o > t ? put(p, ", ") : p;
+        int n = inst_num(b);
+        q = kind == DSP_KIND(b) && n ? fmt_u(q, (uint32_t)n) : put(q, inst_nm[b]);
+        if ((o - t) + (q - p) + 4 > (int)sizeof t) { put(o, "..."); break; }
+        o = put(o, p);
+        kind = DSP_KIND(b);
+    }
+    dsp_message(a, t);
+}
+UI_COLD __attribute__((noipa)) static void fx_room_poll(void)
+{
+    static const uint8_t inst[FXH_SLOTS] = {1, DSP_X0, DSP_X0 + 1, 5, DSP_X0 + 4, DSP_X0 + 5, 6, DSP_X0 + 6, DSP_X0 + 7, 7,
+                                            DSP_X0 + 8, DSP_X0 + 13, DSP_X0 + 14, DSP_X0 + 15, DSP_X0 + 16, DSP_X0 + 17,
+                                            DSP_X0 + 18, DSP_X0 + 19};   /* (os_dsp.cpp slot_of) */
+    static uint32_t was, ran0;
+    uint32_t m = 0, act = 0;
+    for (int s = 0; s < FXH_SLOTS; s++) if (inst_in(inst[s]) && *inst_on(inst[s]) > 0.5f) act |= 1u << s;
+    fxmods_on = act;
+    int busy = fxmods_poll();                              /* v75: load the effect modules the blocks ask for */
+    if (room_saved) { room_say("Saved off, no room: ", room_saved); room_saved = 0; }
+    for (int b = 0; room_off && b < NINST; b++)            /* (on again, or out of the chain) */
+        if ((room_off >> b & 1u) && (*inst_on(b) > 0.5f || !inst_in(b))) room_off &= ~(1u << b);
+    for (int s = 0; s < FXH_SLOTS; s++) {
+        int b = inst[s];
+        if (!(act >> s & 1u) || fxh_state(s) != FXH_FAILED) continue;
+        struct fxmods_info fi;
+        fxmods_slot(s, &fi);
+        if (fi.why == FXH_WHY_ROOM) m |= 1u << b;
+    }
+    if (busy || !m || m != was) { was = m; ran0 = dsp_ran; return; }
+    if (dsp_ran - ran0 < ROOM_BLOCKS) return;
+    for (int b = 0; b < NINST; b++) if (m >> b & 1u) *inst_on(b) = 0.0f;
+    fsm_skip = 1;                                           /* (not a block to map, fsmap.h) */
+    room_off |= m;
+    was = 0;
+    room_say("No room, off: ", m);
 }
 static void fx_fail_note(void) { if (fxmods_fails != fx_fails_seen) fx_fail_said(); }
 static void link_poll(uint32_t ms)                          /* USB / Bluetooth: an upload's bytes, else a command line; MIDI in */
@@ -4179,7 +4237,7 @@ int main(void)
             t_pass = t;
         }
         usb_task();
-        if (!fx_sandbox) fxmods_poll();                     /* v75: load the effect modules the blocks ask for */
+        if (!fx_sandbox) fx_room_poll();                    /* v75: load the effect modules; those with no room */
         fx_fail_note();                                    /* v75: one failed: say which */
         uint32_t now = DWT_CYCCNT, d = (now - t_prev) / CYCLES_PER_MS;
         ms += d; t_prev += d * CYCLES_PER_MS;
