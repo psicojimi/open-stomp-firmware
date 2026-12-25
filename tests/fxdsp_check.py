@@ -139,7 +139,7 @@ check("od checked" in od and "FAIL" not in od and "CRASH" not in od, f"OD/FX 4 a
 
 
 def slots_size(f):
-    m = re.search(r"^\S+ (\S+) b S$", run(["arm-none-eabi-nm", "-S", f], "nm").stdout, re.M)
+    m = re.search(r"^\S+ (\S+) [bd] S$", run(["arm-none-eabi-nm", "-S", f], "nm").stdout, re.M)
     return int(m.group(1), 16) if m else 0
 
 

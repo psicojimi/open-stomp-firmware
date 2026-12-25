@@ -41,7 +41,8 @@ struct slot {
     uint32_t reg_num;                                      /* build 80: which module that was (fxmods_reload): its */
     uint8_t reg_where, reg_at;                             /* number, factory or installed, and its place */
 };
-static struct slot S[FXH_SLOTS];
+static __attribute__((section(".ocram"), aligned(8))) struct slot S[FXH_SLOTS];   /* (cached, zeroed at start; DTCM is for the two
+                                                              Amps: the DSP reads a few words of it per block) */
 static uint32_t seq;
 static float fs_ = 48000.0f;
 static __attribute__((section(".sdram.stage"), aligned(8))) uint8_t stage[STAGE];   /* (the file, read out of flash
