@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The firmware's own effects as modules: every OD/FX, Mod, Delay and Reverb type (dsp/fx_engine.h) built as a module
+"""The firmware's own effects as modules: every OD/FX, Comp, Mod, Delay and Reverb type (dsp/fx_engine.h) built as a module
 (dsp/modules/engine.cpp, with the firmware's flags), checked in the emulator like `osfx.py build` checks a module (it
 starts and plays touching nothing outside its own memory; its stack measured), and packed for the resource area:
 
@@ -19,30 +19,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import osfx  # noqa: E402
 
 FW = osfx.FW
-K_OD, K_MOD, K_DLY, K_REV = 1, 5, 6, 7
+K_OD, K_MOD, K_DLY, K_REV, K_COMP = 1, 5, 6, 7, 11
 TYPES = {
-    K_OD: ["Drive", "Red Comp", "RS Comp", "Yellow Dist", "Boost RC", "Boost AC", "Red Drive", "Cruncher", "Face Fuzz",
+    K_OD: ["Drive", None, None, "Yellow Dist", "Boost RC", "Boost AC", "Red Drive", "Cruncher", "Face Fuzz",
            "ST Drive"],
     K_MOD: ["Chorus", "Vibrato", "Flanger", "Phaser", "Uni-Vibe", "Tremolo", "Rotary", "Env Filter", "Detune"],
     K_DLY: ["Digital Delay", "Analog Delay", "Tape Delay", "Mod Delay", "Reverse Delay"],
     K_REV: ["Room", "Hall", "Plate", "Spring", "Shimmer"],
+    K_COMP: ["Red Comp", "RS Comp"],                       # (build 177: a block of their own; OD/FX 1, 2 before)
 }
 IDS = {                                                   # (osfx_abi.h: a preset finds an installed module by its id)
-    K_OD: ["os.drive", "os.red-comp", "os.rs-comp", "os.yellow-dist", "os.boost-rc", "os.boost-ac", "os.red-drive",
+    K_OD: ["os.drive", None, None, "os.yellow-dist", "os.boost-rc", "os.boost-ac", "os.red-drive",
            "os.cruncher", "os.face-fuzz", "os.st-drive"],
     K_MOD: ["os.chorus", "os.vibrato", "os.flanger", "os.phaser", "os.uni-vibe", "os.tremolo", "os.rotary",
             "os.env-filter", "os.detune"],
     K_DLY: ["os.digital-delay", "os.analog-delay", "os.tape-delay", "os.mod-delay", "os.reverse-delay"],
     K_REV: ["os.room", "os.hall", "os.plate", "os.spring", "os.shimmer"],
+    K_COMP: ["os.red-comp", "os.rs-comp"],
 }
 AUTHOR, VERSION = "Open Stomp", 1
-KIND = {K_OD: ("Drive", "od"), K_MOD: ("Mod", "mod"), K_DLY: ("Delay", "dly"), K_REV: ("Reverb", "rev")}
+KIND = {K_OD: ("Drive", "od"), K_MOD: ("Mod", "mod"), K_DLY: ("Delay", "dly"), K_REV: ("Reverb", "rev"),
+        K_COMP: ("Comp", "comp")}
 # the knobs as the block gets them (os_dsp.h), with values the check plays them at
 KNOBS = {
     K_OD: [("1", 0, 1, 0.5), ("2", 0, 1, 0.5), ("3", 0, 1, 0.5), ("4", 0, 1, 0.5)],
     K_MOD: [("1", 0, 10, 1.0), ("2", 0, 1, 0.5), ("3", 0, 1, 0.5), ("4", 0, 1, 0.5), ("5", 0, 1, 0.5)],
     K_DLY: [("Feedback", 0, 1, 0.4), ("Mix", 0, 1, 0.4), ("3", 0, 1, 0.5), ("4", 0, 1, 0.5), ("Time", 20, 2000, 300)],
     K_REV: [("1", 0, 1, 0.5), ("2", 0, 99, 20), ("3", 0, 1, 0.5), ("4", 0, 1, 0.3)],
+    K_COMP: [("1", 0, 1, 0.5), ("2", 0, 1, 0.5)],
 }
 SRC = [os.path.join(FW, "dsp", f) for f in ("modules/engine.cpp", "fx_engine.h", "fx_types.h", "od_fx.h", "os_fx.h",
                                             "os_math.h", "os4_fir.h", "eq_design.h")] + \
@@ -68,7 +72,7 @@ def arenas():
     src = '#include "fx_engine.h"\n#include <cstdio>\n' + "int main() {\n" + "".join(
         f'    printf("{k} {t} %u %zu %d\\n", (unsigned)fxe::Pick<{k}, {t}>::E::ARENA, sizeof(fxe::Pick<{k}, {t}>::E), '
         f'(int)fxe::Pick<{k}, {t}>::E::STEREO);\n'
-        for k in TYPES for t in range(len(TYPES[k]))) + "}\n"
+        for k in TYPES for t in range(len(TYPES[k])) if TYPES[k][t]) + "}\n"
     with tempfile.TemporaryDirectory() as tmp:
         c, exe = os.path.join(tmp, "a.cpp"), os.path.join(tmp, "a")
         open(c, "w").write(src)
@@ -129,9 +133,28 @@ def build_one(kind, t, arena_floats, stereo, cache):
 
 
 def lz(d):
-    """LZ4's block format, greedy with a hash chain: tokens (literals << 4 | match - 4, 15: more bytes follow, 255
-    each), the literals, a u16 offset back (1..65535); the last token has literals only (drivers/fxstore.c unlz)."""
-    n, i, lit, out, chains = len(d), 0, 0, bytearray(), {}
+    """LZ4's block format, the smallest there is with matches found by hash chain (priced back from the end): tokens
+    (literals << 4 | match - 4, 15: more bytes follow, 255 each), the literals, a u16 offset back (1..65535); the last
+    token has literals only (drivers/fxstore.c unlz)."""
+    n, out, chains = len(d), bytearray(), {}
+    best = [(0, 0)] * (n + 1)                                # the longest match at each place, and its offset
+    for i in range(n - 3):
+        key, m = d[i:i + 4], 0
+        for j in reversed(chains.setdefault(key, [])):
+            if i - j > 65535:
+                break
+            if m and (i + m >= n or d[j + m] != d[i + m]):
+                continue
+            k = 4
+            while i + k < n and d[j + k] == d[i + k]:
+                k += 1
+            if k > m:
+                m, best[i] = k, (k, i - j)
+                if k > 600:
+                    break
+        chains[key].append(i)
+        if len(chains[key]) > 512:
+            del chains[key][:128]
 
     def more(v):
         while v >= 255:
@@ -139,39 +162,40 @@ def lz(d):
             v -= 255
         out.append(v)
 
-    def emit(lit_from, lit_to, off, m):
-        ln = lit_to - lit_from
-        out.append((min(ln, 15) << 4) | (min(m - 4, 15) if off else 0))
+    def ext(v):                                              # the bytes past a token's 15
+        return 0 if v < 15 else 1 + (v - 15) // 255
+    # from the end: what the rest costs, starting with a literal or with a match of each length
+    cost, step, lrun = [0] * (n + 1), [0] * (n + 1), [0] * (n + 1)
+    cost[n] = 1
+    for i in range(n - 1, -1, -1):
+        r = lrun[i + 1] + 1
+        c, s, l = cost[i + 1] + 1 + ext(r) - ext(r - 1), 1, r
+        m = best[i][0]
+        for k in range(4, m + 1) if m <= 40 else [*range(4, 20), *range(m - 20, m + 1)]:
+            v = cost[i + k] + 3 + ext(k - 4)
+            if v < c or (v == c and s == 1):
+                c, s, l = v, k, 0
+        cost[i], step[i], lrun[i] = c, s, l
+    i = lit = 0
+    while i < n:
+        if step[i] == 1:
+            i += 1
+            continue
+        ln, m, off = i - lit, step[i], best[i][1]
+        out.append(min(ln, 15) << 4 | min(m - 4, 15))
         if ln >= 15:
             more(ln - 15)
-        out.extend(d[lit_from:lit_to])
-        if off:
-            out.extend(struct.pack("<H", off))
-            if m - 4 >= 15:
-                more(m - 19)
-    while i + 4 <= n:
-        key = d[i:i + 4]
-        best, boff = 0, 0
-        for j in reversed(chains.get(key, ())):
-            if i - j > 65535:
-                break
-            m = 4
-            while i + m < n and d[j + m] == d[i + m]:
-                m += 1
-            if m > best:
-                best, boff = m, i - j
-        chains.setdefault(key, []).append(i)
-        if len(chains[key]) > 48:
-            del chains[key][:16]
-        if best >= 4:
-            emit(lit, i, boff, best)
-            for k in range(i + 1, min(i + best, n - 3)):
-                chains.setdefault(d[k:k + 4], []).append(k)
-            i += best
-            lit = i
-        else:
-            i += 1
-    emit(lit, n, 0, 0)
+        out.extend(d[lit:i])
+        out.extend(struct.pack("<H", off))
+        if m - 4 >= 15:
+            more(m - 19)
+        i += m
+        lit = i
+    ln = n - lit
+    out.append(min(ln, 15) << 4)
+    if ln >= 15:
+        more(ln - 15)
+    out.extend(d[lit:n])
     return bytes(out)
 
 
@@ -211,6 +235,8 @@ def main():
     entries, blobs, reports = [], [], []
     for kind in TYPES:
         for t in range(len(TYPES[kind])):
+            if not TYPES[kind][t]:
+                continue
             f, rep = build_one(kind, t, sizes[(kind, t)][0], sizes[(kind, t)][2], cache)
             open(os.path.join(out, "fxmods", f"{KIND[kind][1]}-{t}.osfx"), "wb").write(f)
             entries.append((kind, t))

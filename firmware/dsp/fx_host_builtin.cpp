@@ -35,7 +35,8 @@ const Ops *find(int kind, int32_t t)                       /* (an installed modu
                               OpsOf<fxe::DlyE<4>>::ops};
     static const Ops rev[] = {OpsOf<fxe::RevE<0>>::ops, OpsOf<fxe::RevE<1>>::ops, OpsOf<fxe::RevE<2>>::ops, OpsOf<fxe::RevE<3>>::ops,
                               OpsOf<fxe::RevE<4>>::ops};
-    static_assert(sizeof od / sizeof od[0] == fxe::TYPES_OD && sizeof mod / sizeof mod[0] == fxe::TYPES_MOD &&
+    static const Ops comp[] = {OpsOf<fxe::CompE<0>>::ops, OpsOf<fxe::CompE<1>>::ops};
+    static_assert(sizeof comp / sizeof comp[0] == fxe::TYPES_COMP && sizeof od / sizeof od[0] == fxe::TYPES_OD && sizeof mod / sizeof mod[0] == fxe::TYPES_MOD &&
                   sizeof dly / sizeof dly[0] == fxe::TYPES_DLY && sizeof rev / sizeof rev[0] == fxe::TYPES_REV, "engines");
     if (t < 0 || t >= fxe::types_of(kind)) return nullptr;
     switch (kind) {
@@ -43,6 +44,7 @@ const Ops *find(int kind, int32_t t)                       /* (an installed modu
     case fxe::K_MOD: return &mod[t];
     case fxe::K_DLY: return &dly[t];
     case fxe::K_REV: return &rev[t];
+    case fxe::K_COMP: return &comp[t];
     default: return nullptr;
     }
 }
@@ -95,8 +97,8 @@ static void make(int s)
     int32_t type = p->type;
     int kind = p->kind;
     p->ops = find(kind, type);
-    p->arena = s < 3 ? nullptr : s < 6 ? mod_mem[s - 3] : s < 9 ? dly_mem[s - 6] : rev_mem[s - 9];
-    p->arena_n = s < 3 ? 0 : s < 6 ? ARENA_MOD : s < 9 ? ARENA_DLY : ARENA_REV;
+    p->arena = kind == fxe::K_MOD ? mod_mem[s - 3] : kind == fxe::K_DLY ? dly_mem[s - 6] : kind == fxe::K_REV ? rev_mem[s - 9] : nullptr;
+    p->arena_n = kind == fxe::K_MOD ? ARENA_MOD : kind == fxe::K_DLY ? ARENA_DLY : kind == fxe::K_REV ? ARENA_REV : 0;
     if (!p->ops) { p->state = FXH_FAILED; return; }
     if (p->ops->size > OBJ || p->ops->arena > p->arena_n) { p->ops = nullptr; p->state = FXH_FAILED; return; }
     p->ops->make(p->obj);

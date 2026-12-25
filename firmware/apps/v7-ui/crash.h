@@ -258,7 +258,7 @@ static int overload_lighten(void)
  * blocks off (as before issue #49). */
 __attribute__((noipa)) static void overload_relief(void)     /* noipa: tests call it */
 {
-    static const uint8_t heaviest[] = {2, 3, 7, 5, 6, 1, 4, 0};   /* Amp, Cab, Reverb, Mod, Delay, OD/FX, EQ, Gate */
+    static const uint8_t heaviest[] = {2, 10, 3, 7, 5, 6, 1, 11, 4, 0};   /* Amp, AMP, Cab, Reverb, Mod, Delay, OD/FX, Comp, EQ, Gate */
     int mode = (int)(s_ovl + 0.5f);
     if (mode == 0) { dsp_message("DSP overload", ""); return; }
     if (mode == 1 && overload_lighten()) return;

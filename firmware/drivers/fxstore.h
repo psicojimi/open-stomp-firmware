@@ -6,7 +6,7 @@
  * record's sector.
  *
  * The registry (fxreg_*): the factory modules (the firmware's pack, drivers/fxmods.c) and the installed ones, with
- * what a block's type value holds for each (val): a factory module its old index (0..9 OD/FX, ...), an installed one
+ * what a block's type value holds for each (val): a factory module its old index (0, 3..9 OD/FX, 0..1 Comp, ...), an installed one
  * its number (osfx_abi.h osfx_number), unless it has a factory module's id: then it replaces that one (the index).
  * Everything here runs in the main loop. */
 #pragma once
@@ -25,7 +25,7 @@ enum { FXR_FACTORY, FXR_INSTALLED, FXR_HIDDEN, FXR_REPLACED };   /* REPLACED: a 
 struct fxreg {
     uint32_t num;                                          /* osfx_number(id) */
     int32_t val;                                           /* a block's type value for it */
-    uint8_t kind;                                          /* the block kind: 1 OD/FX, 5 Mod, 6 Delay, 7 Reverb */
+    uint8_t kind;                                          /* the block kind: 1 OD/FX, 5 Mod, 6 Delay, 7 Reverb, 10 AMP, 11 Comp */
     uint8_t where;                                         /* FXR_* */
     uint8_t at;                                            /* installed: its place (1..63); factory: its pack entry */
     uint8_t nknobs, nlabels;

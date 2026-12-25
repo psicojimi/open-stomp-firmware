@@ -25,12 +25,14 @@ namespace fxe {
 
 constexpr int MAXB = 64;
 constexpr unsigned F_CUT = 1u;                            /* = OSFX_F_CUT (sdk/os/osfx_abi.h) */
-enum { K_OD = 1, K_MOD = 5, K_DLY = 6, K_REV = 7 };       /* the block kinds (os_dsp.h DSP_KIND) */
+enum { K_OD = 1, K_MOD = 5, K_DLY = 6, K_REV = 7, K_AMP = 10, K_COMP = 11 };   /* the block kinds (os_dsp.h DSP_KIND) */
 constexpr int MAX_NK = 5;                                 /* the most knobs an engine takes (a delay: 4 + time) */
-constexpr int TYPES_OD = odfx::T_COUNT, TYPES_MOD = fxt::MOD_TYPES, TYPES_DLY = fxt::DLY_TYPES, TYPES_REV = fxt::REV_TYPES;
+constexpr int TYPES_OD = odfx::T_COUNT, TYPES_MOD = fxt::MOD_TYPES, TYPES_DLY = fxt::DLY_TYPES, TYPES_REV = fxt::REV_TYPES,
+              TYPES_COMP = 2;                            /* (the AMP: none of its own) */
 inline int types_of(int kind)
 {
-    return kind == K_OD ? TYPES_OD : kind == K_MOD ? TYPES_MOD : kind == K_DLY ? TYPES_DLY : kind == K_REV ? TYPES_REV : 0;
+    return kind == K_OD ? TYPES_OD : kind == K_MOD ? TYPES_MOD : kind == K_DLY ? TYPES_DLY : kind == K_REV ? TYPES_REV :
+           kind == K_COMP ? TYPES_COMP : 0;
 }
 
 /* ---- Mod ---------------------------------------------------------------------------------------------------- */
@@ -226,11 +228,15 @@ template <int T> struct OdE {
     }
 };
 
+/* ---- Comp: Red Comp, RS Comp (od_fx.h types 1, 2, in the OD/FX block before build 177) ---------------------------- */
+template <int T> struct CompE : OdE<T + 1> { static constexpr int KIND = K_COMP; };
+
 /* the engine for (kind, type) */
 template <int K, int T> struct Pick;
 template <int T> struct Pick<K_OD, T> { using E = OdE<T>; };
 template <int T> struct Pick<K_MOD, T> { using E = ModE<T>; };
 template <int T> struct Pick<K_DLY, T> { using E = DlyE<T>; };
 template <int T> struct Pick<K_REV, T> { using E = RevE<T>; };
+template <int T> struct Pick<K_COMP, T> { using E = CompE<T>; };
 
 } // namespace fxe

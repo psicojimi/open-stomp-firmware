@@ -27,7 +27,7 @@ declare -A CMD
 for t in chain_check eq_check fx_check od_check ir_check light_check tuner_check cab_check looper_check drums_check sdk_check; do
     CMD[$t]="(cd firmware/harness && ./build/$t)"
 done
-for t in emu_flash emu_usb emu_usb_audio emu_overload emu_mpu emu_tuner emu_room emu_knobs; do
+for t in emu_flash emu_usb emu_usb_audio emu_overload emu_mpu emu_tuner emu_room emu_knobs emu_blocks; do
     CMD[$t]="python3 -I tests/$t.py $ELF"
 done
 CMD[sdk_cost]="(cd firmware && python3 -I ../tests/sdk_cost.py $OUT)"   # the effect SDK within 5 % of the firmware's own cost

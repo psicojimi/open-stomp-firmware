@@ -252,7 +252,8 @@ extern "C" __attribute__((cold)) void dsp_init(float fs)
     fxh_init(fs);
     static const int kinds[FXH_SLOTS] = {fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_MOD, fxe::K_MOD, fxe::K_MOD,
                                          fxe::K_DLY, fxe::K_DLY, fxe::K_DLY, fxe::K_REV, fxe::K_REV,
-                                         fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD};
+                                         fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD,
+                                         fxe::K_AMP, fxe::K_AMP, fxe::K_COMP, fxe::K_COMP};
     for (int i = 0; i < FXH_SLOTS; i++) fxs[i] = {kinds[i], -1, 1.0f, false, 0.0f, false};
     fx_flags = 0;
     X->eq_r.init(fs); X->geq_r.init(fs);
@@ -372,7 +373,7 @@ int slot_of(int inst)                                      /* an instance's engi
     case DSP_X0 + 7: return 8;
     case 7: return 9;
     case DSP_X0 + 8: return 10;
-    default: return inst >= DSP_X0 + 13 && inst < DSP_INST ? 11 + inst - (DSP_X0 + 13) : -1;   /* (OD/FX 4..10) */
+    default: return inst >= DSP_X0 + 13 && inst < DSP_INST ? 11 + inst - (DSP_X0 + 13) : -1;   /* (OD/FX 4..10, AMP, Comp) */
     }
 }
 
@@ -400,6 +401,7 @@ void fx_switch(int s, FxSlot &f, int32_t t, bool on, const float *k, const Ctx &
     if (g1 <= 0.0f) { f.out = false; fxh_want(s, f.kind, t); f.want = t; }
 }
 
+void fx_drop(int inst);
 /* an engine instance, in place on pre[]: type t (as the params give it), its knobs k */
 void fx_run(int inst, bool on, float type, const float *k, const Ctx &c)
 {
@@ -407,6 +409,10 @@ void fx_run(int inst, bool on, float type, const float *k, const Ctx &c)
     if (s < 0) return;
     FxSlot &f = fxs[s];
     int32_t t = tval(type, fxe::types_of(f.kind));
+    if (f.kind == fxe::K_AMP && !is_mod(t)) {                /* (an AMP with no amp picked: the signal passes) */
+        if (f.want >= 0) fx_drop(inst);
+        return;
+    }
     int st = fxh_state(s);
     bool again = on && !f.on && st == FXH_FAILED;          /* (#94: it had stopped or found no room; switched on: once more) */
     f.on = on;
@@ -628,7 +634,7 @@ void run_inst(int inst, const Ctx &c)
     case 8: if (st) to_mono(c.n); wah.run(pre, c.n, x, c.k_ctl, c.inv); break;   /* v60e (mono) */
     case 2: amp_run(1, x.on, x.k[0], x.k[1], x.k[2], c); break;                  /* build 139: the second Amp, Cab */
     case 3: cab_run(1, x.on, x.k[0], x.k[1], x.k[2], c); break;
-    default: fx_run(inst, on, x.type, x.k, c); break;      /* OD/FX, Mod, Delay (k[4]: its time), Reverb */
+    default: fx_run(inst, on, x.type, x.k, c); break;      /* OD/FX, Mod, Delay (k[4]: its time), Reverb, AMP, Comp */
     }
 }
 /* build 83: the Split at chain[k] (dsp_process runs its rows between these): split_begin returns the end of its rows

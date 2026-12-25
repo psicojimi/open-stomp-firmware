@@ -15,6 +15,10 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **A block of its own for each kind of effect**: **AMP** (parametric amps from effect modules, up to two) and **Comp**
+  (Red Comp and RS Comp, which leave OD/FX, and modules; up to two). Presets that had a comp in OD/FX need it added again.
+- **Effect modules with up to 16 knobs**, over two screens when there are more than nine. Files with up to eight still
+  run on earlier firmware.
 - **Effect SDK: `os::PolyShift`**, a pitch shifter for whole chords, up to two octaves either way, for drop tuning,
   octaves and whammy effects. It takes about 2.5 % of the processor. Effects built with it run on the firmware you
   have. ([#13](https://github.com/JackMechem/open-stomp-firmware/issues/13))

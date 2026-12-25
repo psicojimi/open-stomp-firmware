@@ -80,6 +80,8 @@ enum ui_custom_icon_id {
     UI_CICON_RVB,
     UI_CICON_WAH,
     UI_CICON_SPL,
+    UI_CICON_AMP,
+    UI_CICON_CMP,
     UI_CICON_COUNT
 };
 

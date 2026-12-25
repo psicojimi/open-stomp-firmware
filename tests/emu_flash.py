@@ -606,8 +606,8 @@ if "command" in sym and "accept_upload" in sym:
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len; build 83: the Split's 6, rows 15, "
           "Stereo / Mono 11; build 86: delay_sync; build 92: p_vol; build 122: map_own; build 139: the second Amp and Cab's "
-          "13, the Amps' and Cabs' rows 4; OD/FX 4..10: 13 each; build 176: knobs 9 to 16 of 18 blocks)",
-          len(keyaddr) == 258 + 54 + 35 + 17 + 7 * 13 + 18 * 8 and "amp2_model" in keyaddr and "cab2_len" in keyaddr and "row_cab2" in keyaddr
+          "13, the Amps' and Cabs' rows 4; OD/FX 4..10: 13 each; build 176: knobs 9 to 16 of 18 blocks; build 177: 2 AMPs and 2 Comps, 21 each)",
+          len(keyaddr) == 258 + 54 + 35 + 17 + 7 * 13 + 18 * 8 + 4 * 21 and "amp2_model" in keyaddr and "cab2_len" in keyaddr and "row_cab2" in keyaddr
           and "pos_amp2" in keyaddr and "p_vol" in keyaddr and "map_own" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
@@ -994,8 +994,8 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_hold"); sp0 = ustr()
     call("ui_input", 2, 0, 0); call("ui_input", 0, 1, 0); sb = ustr(); t1 = fl(odt)
     call("ui_hold"); call("ui_input", 0, 0, 1); sb2 = ustr()            # open again, HOME: nothing changes
-    check("app: hold on a list row (OD/FX Type) opens it as a list; turn + press picks; HOME cancels",
-          wh == 1 and sp0 == f"pick:{int(t0)}" and sb == "OD/FX:1" and t1 == t0 + 2 and sb2 == "OD/FX:1" and fl(odt) == t1,
+    check("app: hold on a list row (OD/FX Type) opens it as a list; turn + press picks (the third type left: 4); HOME cancels",
+          wh == 1 and sp0 == f"pick:{int(t0)}" and sb == "OD/FX:1" and t0 == 0 and t1 == 4 and sb2 == "OD/FX:1" and fl(odt) == t1,
           f"{wh} {sp0} {sb} {t0}->{t1} {sb2}")
     mu.mem_write(odt, struct.pack("<f", t0))
     call("ui_block_button", 2, 0); call("ui_input", 1, 0, 0); call("ui_hold"); sa = ustr()
@@ -1168,7 +1168,7 @@ if "command" in sym and "accept_upload" in sym:
         mu.ctl_remove_cache(a0, a0 + 4)        # (code translated before the hook was added wouldn't see it)
         return hd
     def grab_dsp(uc):                                  # the input's first sample, and the dsp_params it got
-        seen["params"] = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R3), 2156))   # (sizeof (struct dsp_params), 20 extra instances)
+        seen["params"] = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R3), 2452))   # (sizeof (struct dsp_params), 24 extra instances)
         return rf(uc.reg_read(UC_ARM_REG_R0))
     hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play")]
     IN, OL, OR = 0x2023C000, 0x2023C100, 0x2023C200
@@ -1241,10 +1241,10 @@ if "command" in sym and "accept_upload" in sym:
     g6, goff = gtr(-6.0), gtr(-40.0)
     g0_ = gtr(0.0)
     wf(sym["s_gtr"], 1.0); gg = gtr(-40.0, False); gtr(0.0)
-    MTR_IN = 2 * 28 + 1                                                  # (main.c: after os_dsp.h's DSP_METERS; 28 instances)
+    MTR_IN = 2 * 32 + 1                                                  # (main.c: after os_dsp.h's DSP_METERS; 32 instances)
     mpk = lambda k_: struct.unpack("<f", bytes(mu.mem_read(sym["mtr_pk"] + 4 * k_, 4)))[0]
-    mu.mem_write(sym["mtr_pk"], bytes(4 * 61))
-    PV = 2148                                                            # (dsp_params: vol_db, meter; build 139: + 2 copies, 4 bytes of rows; + 7 OD/FX; build 176: mk 16 wide)
+    mu.mem_write(sym["mtr_pk"], bytes(4 * 69))
+    PV = 2444                                                            # (dsp_params: vol_db, meter; build 139: + 2 copies, 4 bytes of rows; + 7 OD/FX; build 176: mk 16 wide; 177: 4 more instances)
     wf(keyaddr["p_vol"], -4.5); run(0, 1.0, 1.0, 1.0); pv_off = seen["params"][PV:PV + 8]; pk_off = mpk(MTR_IN)
     wr(sym["mtr_on"], 1); run(0, 2.0, 1.0, 1.0); pv_on = seen["params"][PV:PV + 8]; pk_on = mpk(MTR_IN)   # (vol_db, meter: the last)
     wr(sym["mtr_on"], 0); wf(keyaddr["p_vol"], 0.0)
@@ -4113,7 +4113,7 @@ if "command" in sym and "accept_upload" in sym:
     raw_ = open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "fxpack.bin"), "rb").read()
     check("app (v77): the compressed factory pack unpacks (into SDRAM) to the pack, byte for byte",
           bytes(mu.mem_read(sym["fxpack_ram"], len(raw_))) == raw_, len(raw_))
-    i10 = fxinfo(10)                                       # (after the ten OD/FX types)
+    i10 = fxinfo(8)                                       # (after the eight OD/FX types)
     check("app (v77): fxinfo: a factory module (Chorus: Mod, type 0)", i10.get("where") == "factory" and i10.get("kind") == "5"
           and i10.get("val") == "0" and i10.get("name") == "Chorus", str(i10)[:160])
     chorus = (fxdir / "mod-0.osfx").read_bytes()
@@ -4159,8 +4159,8 @@ if "command" in sym and "accept_upload" in sym:
     check("app (v77): refused: a damaged file, a bad transfer, a bad id, older / newer formats, a cut-off file",
           outs == ["err fxput damaged", "err fxput crc", "err fxput bad id", "err fxput made for older firmware",
                    "err fxput made for newer firmware", "err fxput length"], str(outs))
-    clash = fxput(osfx2((fxdir / "dly-0.osfx").read_bytes(), "test.chorus-two"))
-    check("app (v77): an id already used by another kind is refused", clash == "err fxput id taken by another kind", clash)
+    clash = fxput(osfx2((fxdir / "dly-0.osfx").read_bytes(), "os.chorus"))
+    check("app (v77): a factory module's id is refused for another kind", clash == "err fxput id taken by another kind", clash)
     m3 = osfx2(chorus, "test.chorus-two", "Chorus Two", ver=2)
     r_ = fxput(m3)
     check("app (v77): installing the same id again replaces it (a new place, the old one erased)",
@@ -4213,25 +4213,25 @@ if "command" in sym and "accept_upload" in sym:
           and fl(tvu + 4) == 9.0 and getf("mod_type") == num and bytes(mu.mem_read(sym["tv_mname"] + 32, 8)).startswith(b"Missing"),
           f"{d_} {fl(tvu + 4)}")
     check("app (v77): fxdel of a number the pedal doesn't know", fxcmd("fxdel 12345") == "err fxdel no such module")
-    fid = fxinfo(10).get("id", "")
+    fid = fxinfo(8).get("id", "")
     if fid:                                                # (the factory pack in format 2: ids)
         h_ = fxcmd(f"fxdel {fnv(fid)}"); call("tv_poll")
-        hid = fxinfo(10).get("where")
+        hid = fxinfo(8).get("where")
         setf("mod_type", 0); call("tv_poll")
         miss = bytes(mu.mem_read(sym["tv_mname"] + 32, 24)).split(b"\0")[0].decode()
         rs = fxcmd("fxrestore"); call("tv_poll")
         check("app (v77): a factory module: fxdel hides it (a block of it: '<name> (deleted)'), fxrestore shows it again",
               h_ == "ok fxdel" and hid == "hidden" and miss == "Chorus (deleted)" and rs == "ok fxrestore" and
-              fxinfo(10).get("where") == "factory" and fl(tvu + 4) == 0.0, f"{h_} {hid} {miss!r} {rs}")
-        vid = fxinfo(11).get("id", "")
+              fxinfo(8).get("where") == "factory" and fl(tvu + 4) == 0.0, f"{h_} {hid} {miss!r} {rs}")
+        vid = fxinfo(9).get("id", "")
         a_, b_ = fxcmd(f"fxdel {fnv(fid)}"), fxcmd(f"fxdel {fnv(vid)}")
         one = fxcmd(f"fxrestore {fnv(fid)}")
-        w1 = (fxinfo(10).get("where"), fxinfo(11).get("where"))
+        w1 = (fxinfo(8).get("where"), fxinfo(9).get("where"))
         bad = fxcmd(f"fxrestore {fnv(fid)}")               # (not hidden now)
         all_ = fxcmd("fxrestore")
         check("app (v78): fxrestore <num> shows one hidden factory module again, the others stay hidden",
               (a_, b_, one) == ("ok fxdel",) * 2 + ("ok fxrestore",) and w1 == ("factory", "hidden") and
-              bad == "err fxrestore no such module" and all_ == "ok fxrestore" and fxinfo(11).get("where") == "factory",
+              bad == "err fxrestore no such module" and all_ == "ok fxrestore" and fxinfo(9).get("where") == "factory",
               f"{a_} {b_} {one} {w1} {bad} {all_}")
         # replacing one: an installed module with a factory id stands in for it (same type value, presets unchanged)
         r_ = fxput(osfx2(chorus, fid, "Better Chorus", ver=5))
@@ -4241,12 +4241,12 @@ if "command" in sym and "accept_upload" in sym:
         g_ = call("fxreg_play", 5, 0, BUF2, BUF2 + 4)
         fo_ = struct.unpack("<II", bytes(mu.mem_read(BUF2, 8)))
         check("app (v77): installing a factory module's id replaces it: the same type value (0) plays the installed one",
-              r_.startswith("ok fxput") and "val=0 " in r_ and fxinfo(10).get("where") == "replaced" and
+              r_.startswith("ok fxput") and "val=0 " in r_ and fxinfo(8).get("where") == "replaced" and
               inf.get("val") == "0" and inf.get("name") == "Better%20Chorus" and g_ and fo_[0] == 0 and
-              LO3 <= fo_[1] < HI3, f"{r_} {fxinfo(10).get('where')} {inf.get('val')} {fo_}")
+              LO3 <= fo_[1] < HI3, f"{r_} {fxinfo(8).get('where')} {inf.get('val')} {fo_}")
         d_ = fxcmd(f"fxdel {fnv(fid)}")
         check("app (v77): deleting the replacement brings the factory one back", d_ == "ok fxdel" and
-              fxinfo(10).get("where") == "factory" and call("fxreg_count") == 29, d_)
+              fxinfo(8).get("where") == "factory" and call("fxreg_count") == 29, d_)
         # #95: every factory Mod uninstalled: none comes back into the Type list (before, all of them did), and a Mod
         # added then starts as one that is there
         mods_ = [i_ for i_ in range(call("fxreg_count")) if fxinfo(i_).get("kind") == "5" and fxinfo(i_).get("where") == "factory"]
@@ -4293,19 +4293,18 @@ if "command" in sym and "accept_upload" in sym:
     check("app (v74): read-only data in flash: the audio processor (every block on), the input tick and the overload "
           "guard read nothing from the resource area", not hits, " ".join(hex(x) for x in sorted(set(hits))[:8]))
     # #94: an effect that stopped (failed) stays silent while it is on; switched off and on again, it is asked for once more
-    asked = []
-    hw = mu.hook_add(UC_HOOK_CODE, lambda uc, a_, sz_, d_: asked.append(uc.reg_read(UC_ARM_REG_R0)), begin=sym["fxh_want"] & ~1, end=sym["fxh_want"] & ~1)
+    # (asked for: fxh_want leaves the slot FXH_LOADING)
+    st0_ = sym["S"] + 0xAC                                 # (slot 0's state)
     def blocks_(on_, n_=2):
         wf(sym["drive_on"], on_)
-        asked.clear()
         for _ in range(n_): call("app_proc", IOB, IOB + 0x1000, IOB + 0x2000, 32)
-        return asked.count(0)
+        return int(rd(st0_) == 1)
     drv_ = fl(sym["drive_on"]); hc_ = stub("usb_write", grab_write)
     cmd("chain free"); cmd("chain drive"); mu.hook_del(hc_); call("chain_poll")
     blocks_(1.0, 4)
-    wr(sym["S"] + 0xAC, 3)                                 # (slot 0's state: FXH_FAILED)
+    wr(st0_, 3)                                            # (FXH_FAILED)
     q_ = [blocks_(1.0), blocks_(0.0), blocks_(1.0)]
-    mu.hook_del(hw); wf(sym["drive_on"], drv_)
+    wf(sym["drive_on"], drv_)
     check("app (#94): an effect that stopped is started again when its block is switched off and on (once), not before",
           q_ == [0, 0, 1], f"{q_} chain {rd(sym['chain_len'])}")
     # #104: Screen Brightness: what is sent is darker, the picture itself unchanged; 100 %: sent as drawn

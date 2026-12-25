@@ -158,12 +158,12 @@ p.cmd(f"{m} 1")
 n4 = note()[0]
 s = settle()
 check("a block leaves the chain: another has room and stays on", m in on() and len(s) == 1 and note()[0] == n4, str(len(on())))
-# room only in pieces: three heavy ones turn light, then another: every slot is packed again
+# room only in pieces: two heavy ones turn light, then another: every slot is packed again
 FIT = len(kept)
 H = NAMES[:FIT]                                            # (as many as fit in this build)
 make(33, H, [9] * FIT)
 p.cmd("preset 33"); settle()
-p.cmd("drive2_type 1"); settle(5); p.cmd("drive4_type 1"); settle(5); p.cmd("drive3_type 1"); settle()
+p.cmd("drive2_type 0"); settle(5); p.cmd("drive3_type 0"); settle()
 free = p.call("fxmods_code_free")
 loads = lambda: sum(int(x.split()[0].split(",")[0]) for x in out.split("loads=")[1:])
 p.usb_out.clear(); p.cmd("mods"); out = p.usb_out.decode(errors="replace"); l0 = loads()

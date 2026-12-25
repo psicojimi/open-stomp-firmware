@@ -525,7 +525,7 @@ static volatile float p_map_own = -1;                       /* build 122 (#64): 
  * chain_list. v58: chain_free 0 = the fixed chain (the eight, always all there, no copies), 1 = free (chain.h). */
 #define NINST DSP_INST
 static volatile float chain_pos[NINST] = {0, 1, 2, 3, 4, 5, 6, 7, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                                          -1, -1, -1, -1, -1, -1, -1};
+                                          -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 #define AMP2_I (DSP_X0 + DSP_AMP2)                          /* build 139: the second Amp and Cab (free chains) */
 #define CAB2_I (DSP_X0 + DSP_CAB2)
 #define WAH_I (DSP_X0 + DSP_WAH)                            /* v60e: the Wah block's instance (fixed chain: first while -1) */
@@ -538,7 +538,8 @@ static volatile int chain_len = DSP_BLOCKS;
 static const char *const chain_name[NINST] = {"gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev",
                                               "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2",
                                               "wah", "split", "amp2", "cab2",
-                                              "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10"};
+                                              "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
+                                              "ampsim", "ampsim2", "comp", "comp2"};
 /* build 83: the Split (free chains, one): its rows are the blocks with chain_row 1 (A) or 2 (B), right after it in
  * the order (chain_normalize puts them there: A, then B, each in its blocks' order); not the Gate (build 139: the
  * Amps and Cabs can be in them). A row
@@ -551,7 +552,7 @@ static volatile float chain_row[NINST], st_mono[NINST];
 static float row_was[NINST];
 static volatile float s_out_stereo;                         /* (Settings > Audio > Output, below) */
 static int row_ok(int b) { int k = DSP_KIND(b); return b >= 0 && b < NINST && k != 0 && k != 9; }
-static int mono_ok(int b) { int k = DSP_KIND(b); return k == 1 || (k >= 5 && k <= 7); }
+static int mono_ok(int b) { int k = DSP_KIND(b); return k == 1 || (k >= 5 && k <= 7) || k >= 10; }
 /* v58: the extra copies' values (DSP_XKIND: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb): on, type, and that type's
  * controls in the main block's order (chain.h xslot; a delay: k[4] its time, k[5] its tap note). Build 139: the second
  * Amp: type its model (as amp_model), k[0..2] input, output, engine (amp_in, amp_out, amp_mode); the second Cab: type
@@ -745,6 +746,8 @@ static float ovl_cost(int inst)                            /* (the audio interru
     case 6: return dly[ovl_t(x < 0 ? delay_type : tv, 5)] * (x < 0 ? 1.0f : 1.1f);
     case 8: return 1.0f;                                   /* v60e: the Wah */
     case 9: return 0.4f;                                   /* build 83: the Split (two copies, the Merge) */
+    case 10: return 0.1f;                                  /* build 177: an AMP with no amp (else its file's cost) */
+    case 11: return 2.7f;                                  /* the comps, as od[1], [2] on a copy */
     default: return x < 0 ? rev[ovl_t(rev_type, 5)] : rev_x[ovl_t(tv, 5)];
     }
 }
@@ -1254,6 +1257,11 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XK8("drive2", 0), XK8("drive3", 1), XK8("mod2", 4), XK8("mod3", 5), XK8("delay2", 6), XK8("delay3", 7), XK8("rev2", 8),
     XK8("drive4", 13), XK8("drive5", 14), XK8("drive6", 15), XK8("drive7", 16), XK8("drive8", 17), XK8("drive9", 18),
     XK8("drive10", 19),
+    /* build 177: the AMPs and the Comps (od 100 + i, as the other copies) */
+#define XK16(p, i) XK4(p, i), XKEY(p, i, 4), XKEY(p, i, 5), XKEY(p, i, 6), XKEY(p, i, 7), XK8(p, i)
+#define NEWK(p, i, th) XHEAD(p, i, th), XK16(p, i), {"pos_" p, &chain_pos[DSP_X0 + (i)], -1, 11, 0}, \
+    {"row_" p, &chain_row[DSP_X0 + (i)], 0, 2, 200 + DSP_X0 + (i)}, {"mono_" p, &st_mono[DSP_X0 + (i)], 0, 1, 150 + DSP_X0 + (i)}
+    NEWK("ampsim", 20, 0), NEWK("ampsim2", 21, 0), NEWK("comp", 22, DSP_COMP_TYPES - 1), NEWK("comp2", 23, DSP_COMP_TYPES - 1),
     ODK(4, 13), ODK(5, 14), ODK(6, 15), ODK(7, 16), ODK(8, 17), ODK(9, 18), ODK(10, 19),
     {"p_vol", &p_vol, -24, 12, 0},                         /* build 92 (#19): This preset (older presets: 0 dB) */
     {"map_own", &p_map_own, -1, 1, 0},                     /* build 122 (#64): Follow Global off */
@@ -1858,7 +1866,8 @@ static const uint8_t low_bat_tab[] = {0, 5, 10, 20};
 static const uint8_t fsx_kind[] = {1, 1, 4, 4, 5, 5, 6, 6, 7, 8}, fsx_n[] = {2, 3, 2, 3, 2, 3, 2, 3, 2, 0};
 #define FS_X0         (FS_LOOP_B + 1)
 #define FS_PP         (FS_X0 + (int)sizeof fsx_n)          /* build 117 (#57): Per Preset (fsmap.h) */
-#define FS_LAST       (FS_PP + 7)                        /* OD/FX 4..10 on/off: after Per Preset, so saved numbers
+#define FS_LAST       (FS_PP + 11)                       /* OD/FX 4..10 on/off, then AMP, AMP 2, Comp, Comp 2 (build
+                                                              177): after Per Preset, so saved numbers
                                                               (and the pedals' actions, PA_JOB) keep theirs */
 _Static_assert(FS_PP == 29, "s_fs_r's default is Per Preset");
 static int sidx(volatile float *v);
@@ -1880,12 +1889,13 @@ __attribute__((noipa)) static int fs_target(int a)          /* noipa: tests call
     int kind, n;
     if (a >= 2 && a < 2 + (int)NBLOCKS) kind = a - 2, n = -1;
     else if (a >= FS_X0 && a < FS_PP) kind = fsx_kind[a - FS_X0], n = fsx_n[a - FS_X0];
-    else if (a > FS_PP && a <= FS_LAST) kind = 1, n = 3 + a - FS_PP;
+    else if (a > FS_PP && a <= FS_PP + 7) kind = 1, n = 3 + a - FS_PP;
+    else if (a > FS_PP + 7 && a <= FS_LAST) kind = a > FS_PP + 9 ? 11 : 10, n = (a - FS_PP) & 1 ? 2 : -1;
     else return -1;
     if (kind == 8) return WAH_I;
     for (int b = 0; b < NINST; b++)
         if (DSP_KIND(b) == kind && inst_in(b) && (n < 0 || inst_num(b) == n)) return b;
-    if (n < 0) return kind;
+    if (n < 0) return kind == 10 ? DSP_X0 + DSP_AMPS : kind == 11 ? DSP_X0 + DSP_COMP : kind;
     for (int b = DSP_BLOCKS; b < NINST; b++) if (DSP_KIND(b) == kind && inst_num(b) == n) return b;
     return -1;
 }
@@ -1901,7 +1911,11 @@ static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 +
     if (i == FS_LOOP_A) return "Looper: rec / play / dub";
     if (i == FS_LOOP_B) return "Looper: stop / play";
     if (i == FS_PP) return "Per Preset";                   /* build 117 (#57) */
-    if (i > FS_PP && i <= FS_LAST) {
+    if (i > FS_PP + 7 && i <= FS_LAST) {                   /* "AMP on/off", "AMP 2 on/off", the Comps */
+        put(put(put(t, kind_name[i > FS_PP + 9 ? 11 : 10]), (i - FS_PP) & 1 ? " 2" : ""), " on/off");
+        return t;
+    }
+    if (i > FS_PP && i <= FS_PP + 7) {
         put(fmt_u(put(t, "OD/FX "), (uint32_t)(3 + i - FS_PP)), " on/off");
         return t;
     }
@@ -3481,7 +3495,7 @@ __attribute__((noinline)) static char *accept_fxput(char *b)
     const char *e = fxstore_put(rx_buf, up.len, &g);
     if (e || !g) { char *o = put(b, "err fxput "); return put(o, e ? e : "flash"); }
     fxmods_reload();                                       /* (one that plays it: the new one) */
-    ui_message("Effect installed", g->name);
+    ui_message("Effect installed: ", g->name);
     char *o = put(b, "ok fxput num="); o = fmt_u(o, g->num);
     o = put(o, " val="); o = fmt_u(o, (uint32_t)g->val);
     o = put(o, " id="); return put_pct(o, g->id);
@@ -3859,7 +3873,8 @@ UI_COLD static void fx_fail_said(void)                             /* v75: an ef
     fxmods_slot(fxmods_fail_slot, &fi);
     static const char *const ITCM_RO bk[FXH_SLOTS] = {"OD/FX", "OD/FX", "OD/FX", "Mod", "Mod", "Mod", "Delay",
                                                       "Delay", "Delay", "Reverb", "Reverb",
-                                                      "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX"};
+                                                      "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX",
+                                                      UI_AMPSIM, UI_AMPSIM, "Comp", "Comp"};
     char m[48], *q = put(m, fi.name[0] ? fi.name : fxmods_fail_slot >= 0 && fxmods_fail_slot < FXH_SLOTS ?
                                                   bk[fxmods_fail_slot] : "Effect");
     if (fi.why == FXH_WHY_ROOM) return;                    /* (fx_room_poll: the block goes off) */
@@ -3895,7 +3910,7 @@ UI_COLD __attribute__((noipa)) static void fx_room_poll(void)
 {
     static const uint8_t inst[FXH_SLOTS] = {1, DSP_X0, DSP_X0 + 1, 5, DSP_X0 + 4, DSP_X0 + 5, 6, DSP_X0 + 6, DSP_X0 + 7, 7,
                                             DSP_X0 + 8, DSP_X0 + 13, DSP_X0 + 14, DSP_X0 + 15, DSP_X0 + 16, DSP_X0 + 17,
-                                            DSP_X0 + 18, DSP_X0 + 19};   /* (os_dsp.cpp slot_of) */
+                                            DSP_X0 + 18, DSP_X0 + 19, DSP_X0 + 20, DSP_X0 + 21, DSP_X0 + 22, DSP_X0 + 23};   /* (os_dsp.cpp slot_of) */
     static uint32_t was, ran0;
     uint32_t m = 0, act = 0;
     for (int s = 0; s < FXH_SLOTS; s++) if (inst_in(inst[s]) && *inst_on(inst[s]) > 0.5f) act |= 1u << s;

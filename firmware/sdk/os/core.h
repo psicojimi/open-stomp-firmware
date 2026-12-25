@@ -47,7 +47,9 @@
 
 namespace os {
 
-enum class Kind : uint8_t { Drive, Mod, Delay, Reverb, Other };
+enum class Kind : uint8_t { Drive, Mod, Delay, Reverb, Other,
+                            Amp, Comp };                          /* build 177: blocks of their own (OD/FX
+                                                                     on firmware before that) */
 enum class Io : uint8_t { Mono, MonoToStereo, Stereo };          /* (Info::stereo(): Stereo; the host treats
                                                                      MonoToStereo as Stereo) */
 /* None: the effect's output is the block's output; Off fades to the dry signal.

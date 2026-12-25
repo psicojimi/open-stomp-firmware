@@ -9,25 +9,30 @@
  * A factory type keeps its own page (blocks.h); an installed module's page is its knobs, in its own units (mk for the
  * main blocks, the copy's xk). Picking one sets its defaults (tv_knobs_poll, x_poll), as a copy's new type does. */
 
-#define TV_N 18                                            /* main OD/FX, Mod, Delay, Reverb; then the copies */
+#define TV_N 22                                            /* main OD/FX, Mod, Delay, Reverb; then the copies */
 static volatile float *const tv_type[TV_N] = {&od_type, &mod_type, &delay_type, &rev_type, &x_type[0], &x_type[1],
                                               &x_type[4], &x_type[5], &x_type[6], &x_type[7], &x_type[8],
-                                              &x_type[13], &x_type[14], &x_type[15], &x_type[16], &x_type[17], &x_type[18], &x_type[19]};
-static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19};
-static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 1, 1, 5, 5, 6, 6, 7, 1, 1, 1, 1, 1, 1, 1};
+                                              &x_type[13], &x_type[14], &x_type[15], &x_type[16], &x_type[17], &x_type[18], &x_type[19],
+                                              &x_type[20], &x_type[21], &x_type[22], &x_type[23]};
+static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23};
+static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 1, 1, 5, 5, 6, 6, 7, 1, 1, 1, 1, 1, 1, 1, 10, 10, 11, 11};
 static volatile float tv_ui[TV_N];                         /* the Type rows' values: a place in the list */
-static int16_t tv_seen[TV_N] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static int16_t tv_seen[TV_N] = {[0 ... TV_N - 1] = -1};
 static uint8_t tv_miss[TV_N];                              /* the type isn't in the list: an extra last entry */
 static char tv_mname[TV_N][32];
-static __attribute__((section(".sdram"))) int32_t tv_list[4][FXREG_MAX];   /* by kind: the type values */
-static int tv_n[4];
+#define TV_KINDS 6
+static __attribute__((section(".sdram"))) int32_t tv_list[TV_KINDS][FXREG_MAX];   /* by kind: the type values */
+static int tv_n[TV_KINDS];
 static uint32_t tv_gen;
-static const uint8_t tv_kinds[4] = {1, 5, 6, 7};          /* tv_list's rows: OD/FX, Mod, Delay, Reverb */
-static int tv_k(int kind) { return kind == 1 ? 0 : kind == 5 ? 1 : kind == 6 ? 2 : 3; }
+static const uint8_t tv_kinds[TV_KINDS] = {1, 5, 6, 7, 10, 11};   /* tv_list's rows: OD/FX, Mod, Delay, Reverb, AMP, Comp */
+static int tv_k(int kind) { return kind == 1 ? 0 : kind >= 10 ? kind - 6 : kind - 4; }
 static int tv_of_x(int x) { for (int i = 4; i < TV_N; i++) if (tv_x[i] == x) return i; return -1; }
 static int32_t tv_val(int i) { float f = *tv_type[i]; return f >= (float)OSFX_NUM_BASE ? (int32_t)f : (int32_t)(f + 0.5f); }
 static volatile float *tv_knob(int i) { return tv_x[i] < 0 ? mk[i] : xk[tv_x[i]]; }
-static int tv_nfactory(int kind) { return kind == 1 ? OD_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : REV_N; }
+static int tv_nfactory(int kind) { return kind == 1 ? OD_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : kind == 7 ? REV_N :
+                                                   kind == 11 ? DSP_COMP_TYPES : 0; }   /* (the AMP: none) */
+/* v is one of kind's factory types (OD/FX 1 and 2 were the comps, a block of their own since build 177) */
+static int tv_fact(int kind, int32_t v) { return v >= 0 && v < tv_nfactory(kind) && !(kind == 1 && (v == 1 || v == 2)); }
 
 static const char *tv_name(int kind, int32_t v);
 #ifdef OPENSTOMP_CUSTOM_HOME
@@ -47,10 +52,10 @@ UI_COLD static void tv_sort(int k)
     }
 }
 #endif
-static void tv_lists(void)
+UI_COLD static void tv_lists(void)
 {
     int has = 0;                                           /* kinds the registry has factory types of, deleted or not */
-    for (int k = 0; k < 4; k++) tv_n[k] = 0;
+    for (int k = 0; k < TV_KINDS; k++) tv_n[k] = 0;
     for (int pass = 0; pass < 2; pass++)                   /* the factory types (or what replaces them), then the rest */
         for (int j = 0; j < fxreg_count(); j++) {
             const struct fxreg *g = fxreg_at(j);
@@ -65,16 +70,17 @@ static void tv_lists(void)
                 tv_n[k]++;
             } else tv_list[k][tv_n[k]++] = g->val;
         }
-    for (int k = 0; k < 4; k++)                            /* (no factory modules at all: the browser build. All of a
+    for (int k = 0; k < TV_KINDS; k++)                     /* (no factory modules at all: the browser build. All of a
                                                               kind deleted: they stay out of the list, #95) */
         if (!(has >> k & 1)) {
-            int nf = tv_nfactory(tv_kinds[k]);
+            int nf = 0, at = 0;
+            for (int j = 0; j < tv_nfactory(tv_kinds[k]); j++) nf += tv_fact(tv_kinds[k], j);
             for (int j = tv_n[k] - 1; j >= 0; j--) tv_list[k][j + nf] = tv_list[k][j];
-            for (int j = 0; j < nf; j++) tv_list[k][j] = j;
+            for (int j = 0; at < nf; j++) if (tv_fact(tv_kinds[k], j)) tv_list[k][at++] = j;
             tv_n[k] += nf;
         }
 #ifdef OPENSTOMP_CUSTOM_HOME
-    for (int k = 0; k < 4; k++) tv_sort(k);
+    for (int k = 0; k < TV_KINDS; k++) tv_sort(k);
 #endif
     tv_gen = fxreg_gen();
 }
@@ -83,9 +89,10 @@ static void tv_lists(void)
 static const char *tv_name(int kind, int32_t v)
 {
     const struct fxreg *g = fxreg_find(kind, v);
-    if (v >= 0 && v < tv_nfactory(kind) && (!g || g->where != FXR_INSTALLED))
-        return kind == 1 ? od_label(v) : kind == 5 ? mod_label(v) : kind == 6 ? dly_label(v) : rev_label(v);
-    return g ? g->name : "Missing";
+    if (tv_fact(kind, v) && (!g || g->where != FXR_INSTALLED))
+        return kind == 1 ? od_label(v) : kind == 5 ? mod_label(v) : kind == 6 ? dly_label(v) :
+               kind == 11 ? od_label(v + 1) : rev_label(v);
+    return g ? g->name : kind == 10 && v == 0 ? "None" : "Missing";
 }
 static const char *tv_label(int i, int pos)
 {
@@ -95,8 +102,9 @@ static const char *tv_label(int i, int pos)
 }
 #define TVT(i) static const char *tvt##i(int p) { return tv_label(i, p); }
 TVT(0) TVT(1) TVT(2) TVT(3) TVT(4) TVT(5) TVT(6) TVT(7) TVT(8) TVT(9) TVT(10) TVT(11) TVT(12) TVT(13) TVT(14) TVT(15) TVT(16) TVT(17)
+TVT(18) TVT(19) TVT(20) TVT(21)
 static const char *(*const tvt[TV_N])(int) = {tvt0, tvt1, tvt2, tvt3, tvt4, tvt5, tvt6, tvt7, tvt8, tvt9, tvt10,
-    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17};
+    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17, tvt18, tvt19, tvt20, tvt21};
 
 static void tv_sync(int i)                                 /* block i's row -> its type, its type -> the row */
 {
@@ -113,7 +121,7 @@ static void tv_sync(int i)                                 /* block i's row -> i
     tv_miss[i] = pos < 0;
     if (pos < 0) {
         const struct fxreg *g = fxreg_find(tv_kind[i], cur);
-        char *o = put(tv_mname[i], g ? g->name : "Missing");
+        char *o = put(tv_mname[i], tv_name(tv_kind[i], cur));
         if (g) put(o, " (deleted)");
         pos = n;
     }
@@ -163,7 +171,7 @@ static const struct ui_param *tv_page(int i, uint8_t *n)
     int32_t cur = tv_val(i);
     r[k++] = (struct ui_param){"Type", &tv_ui[i], 0, (float)(tv_n[tv_k(kind)] - 1 + tv_miss[i]), 1, UI_LIST, 0, tvt[i]};
     const struct fxreg *g = fxreg_find(kind, cur);
-    if (cur >= 0 && cur < tv_nfactory(kind) && !(g && g->where == FXR_HIDDEN)) {   /* a factory type: its own page */
+    if (tv_fact(kind, cur) && !(g && g->where == FXR_HIDDEN)) {   /* a factory type: its own page */
         uint8_t m;
         const struct ui_param *src = kind_rows(kind, cur, &m);
         /* build 86: a Delay on Tempo shows the tempo's Time (read-only, once there is a tempo); on Own, no Tap note */
@@ -188,7 +196,7 @@ static const struct ui_param *dly_variant(uint8_t *n) { return tv_page(2, n); }
 static const struct ui_param *rev_variant(uint8_t *n) { return tv_page(3, n); }
 
 /* an installed module's defaults into block i's knobs */
-static int tv_defaults(int i)
+UI_COLD static int tv_defaults(int i)
 {
     const struct fxreg *g = fxreg_find(tv_kind[i], tv_val(i));
     if (!g || g->where != FXR_INSTALLED || tv_val(i) < (int32_t)OSFX_NUM_BASE) return 0;

@@ -174,14 +174,16 @@ static void base(struct dsp_params *p)
 }
 static void extras(struct dsp_params *p, int alt)
 {
-    static const int8_t ch[8] = {1, DSP_X0 + 0, 5, DSP_X0 + 4, 6, DSP_X0 + 6, 7, DSP_X0 + 8};
-    p->chain_n = 8;
-    for (int k = 0; k < 8; k++) p->chain[k] = ch[k];
+    static const int8_t ch[10] = {DSP_X0 + DSP_COMP, DSP_X0 + DSP_AMPS, 1, DSP_X0 + 0, 5, DSP_X0 + 4, 6, DSP_X0 + 6, 7, DSP_X0 + 8};
+    p->chain_n = 10;
+    for (int k = 0; k < 10; k++) p->chain[k] = ch[k];
     struct dsp_x *x = p->x;
     x[0].on = 1; x[0].type = 0; x[0].k[0] = 0.6f; x[0].k[1] = 0.5f; x[0].k[2] = 1.0f;
     x[4].on = 1; x[4].type = alt ? 8 : 6; x[4].k[0] = alt ? 12.0f : 1.0f; x[4].k[1] = 0.7f; x[4].k[2] = 0.5f;
     x[6].on = alt ? 0 : 1; x[6].type = 2; x[6].k[0] = 0.4f; x[6].k[1] = 0.4f; x[6].k[2] = 0.5f; x[6].k[3] = 0.5f; x[6].k[4] = 250.0f;
     x[8].on = 1; x[8].type = 4; x[8].k[0] = 0.5f; x[8].k[1] = 0.5f; x[8].k[2] = 0.5f; x[8].k[3] = 0.3f;
+    x[DSP_COMP].on = 1; x[DSP_COMP].type = alt; x[DSP_COMP].k[0] = 0.5f; x[DSP_COMP].k[1] = 0.6f;
+    x[DSP_AMPS].on = 1;                                    /* (no amp: the signal passes) */
     if (alt) { p->delay_type = 3; p->mod_on = 0; }
 }
 static void params(uint32_t b)
@@ -190,7 +192,7 @@ static void params(uint32_t b)
     float f = (float)(b % SEG) / (float)SEG;
     base(&P);
     if (seg >= 1 && seg <= 10) {                           /* every type of every block */
-        P.od_type = (float)(seg % 10); P.mod_type = (float)((seg + 3) % 9);
+        P.od_type = (float)(seg % 10 == 1 || seg % 10 == 2 ? seg + 6 : seg % 10); P.mod_type = (float)((seg + 3) % 9);
         P.delay_type = (float)((seg + 1) % 5); P.rev_type = (float)((seg + 2) % 5);
     }
     if (seg == 11) { P.mod_on = 0; P.delay_on = 0; P.rev_on = 0; P.drive_on = 0; }   /* off: fades, tails */
@@ -294,6 +296,9 @@ static void expect(const char *what, const char *want, uint32_t fails)
         if (fxh_process(s, x, 0, 32, 1, k, 0.1f, 0) != (got[s] == 'r')) plays = 0;
     }
     got[FXH_SLOTS] = 0;
+    int len = 0;                                           /* (want: the slots up to its end; the rest empty) */
+    while (want[len]) len++;
+    for (int s = FXH_SLOTS - 1; s >= len && got[s] == '-'; s--) got[s] = 0;
     int good = same_str(got, want) && plays && fxmods_fails == fails;
     out_s(good ? "pool ok " : "FAIL pool "); out_s(what); out_s(": "); out_s(got);
     if (!good) { out_s(" want "); out_s(want); out_s(" plays "); out_u((uint32_t)plays); out_s(" fails "); out_u(fxmods_fails); }

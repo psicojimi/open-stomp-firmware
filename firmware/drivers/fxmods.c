@@ -279,7 +279,7 @@ COLD void fxmods_reload(void)
 }
 
 /* the most one module may take (checked when it is installed): so that one can't fill the pool */
-COLD uint32_t fxmods_ram_room(int kind) { return kind == 6 ? 0x108000u : kind == 7 ? 0x80000u : 0x20000u; }
+COLD uint32_t fxmods_ram_room(int kind) { return kind == 6 ? 0x108000u : kind == 7 ? 0x80000u : kind == 10 ? 0x40000u : 0x20000u; }
 
 int fxmods_init(void)
 {

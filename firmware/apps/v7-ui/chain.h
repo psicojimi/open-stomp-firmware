@@ -12,7 +12,8 @@
 
 static volatile float *inst_on(int b) { return b < DSP_BLOCKS ? base_on[b] : &x_on[b - DSP_BLOCKS]; }
 static int inst_in(int b) { return chain_pos[b] >= -0.5f; }
-static int x_ntypes(int kind) { return kind == 1 ? OD_TYPES : kind == 4 ? EQ_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : kind == 8 ? DSP_WAH_MODELS : kind == 9 ? 1 : REV_N; }
+static int x_ntypes(int kind) { return kind == 1 ? OD_TYPES : kind == 4 ? EQ_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : kind == 8 ? DSP_WAH_MODELS : kind == 9 ? 1 :
+                                      kind == 10 ? 0 : kind == 11 ? DSP_COMP_TYPES : REV_N; }
 
 /* v60e: the Wah block (kind 8: only the extra instance DSP_WAH, no main block): its rows point at its own values */
 LABELS2(wah_label, "Classic", "Vintage", "Vocal", "Wide", "Bass")
@@ -37,10 +38,11 @@ static const struct ui_param *split_var(uint8_t *n) { *n = (uint8_t)(sizeof spli
 LABELS2(path_label, "Main", "Row A", "Row B")
 LABELS2(stm_label, "Stereo", "Mono")
 static SDRAM_KEYS struct ui_param xtra[2];
-static int st_capable(int b)                               /* Mod, Delay, Reverb; OD/FX only with an installed module */
+static int st_capable(int b)                               /* Mod, Delay, Reverb; OD/FX, AMP, Comp only with an installed module */
 {
     if (!mono_ok(b)) return 0;
-    if (DSP_KIND(b) != 1) return 1;
+    int k = DSP_KIND(b);
+    if (k >= 5 && k <= 7) return 1;
     int tv = b < DSP_BLOCKS ? 0 : tv_of_x(b - DSP_BLOCKS);  /* (fxtypes.h: the main OD/FX is 0) */
     return tv >= 0 && tv_val(tv) >= (int32_t)OSFX_NUM_BASE;
 }
@@ -65,6 +67,7 @@ static const struct ui_param *kind_rows(int kind, int t, uint8_t *n)
     case 6: return dly_rows(t, n);
     case 8: *n = (uint8_t)(sizeof wah_rows / sizeof wah_rows[0]); return wah_rows;
     case 9: return split_var(n);
+    case 11: return od_rows(t + 1, n);                     /* (the comps' controls are still od_k[1], [2]: blocks.h) */
     default: return rev_rows(t, n);
     }
 }
@@ -75,6 +78,7 @@ static const struct ui_param *kind_rows(int kind, int t, uint8_t *n)
 static int xslot(int kind, const volatile float *v)
 {
     switch (kind) {
+    case 11:
     case 1:
         if (v == &drive) return 0;
         if (v == &tone) return 1;
@@ -131,7 +135,7 @@ static const struct ui_param *x_rows(int i, uint8_t *n)
     int kind = DSP_XKIND(i), r = 0;
     if (kind == 2) return amp2_variant(n);                 /* build 139: the second Amp, Cab (blocks.h) */
     if (kind == 3) return cab2_variant(n);
-    if (kind == 1 || (kind >= 5 && kind <= 7)) return tv_page(tv_of_x(i), n);   /* v77: (fxtypes.h) */
+    if (tv_of_x(i) >= 0) return tv_page(tv_of_x(i), n);   /* v77: (fxtypes.h) */
     uint8_t m;
     const struct ui_param *src = kind_rows(kind, x_t(i), &m);
     xrows[i][r] = src[0];
@@ -147,10 +151,11 @@ static const struct ui_param *x_rows(int i, uint8_t *n)
 }
 #define XV(i) static const struct ui_param *xv##i(uint8_t *n) { return x_rows(i, n); }
 XV(0) XV(1) XV(2) XV(3) XV(4) XV(5) XV(6) XV(7) XV(8) XV(9) XV(11) XV(12)
-XV(13) XV(14) XV(15) XV(16) XV(17) XV(18) XV(19)
+XV(13) XV(14) XV(15) XV(16) XV(17) XV(18) XV(19) XV(20) XV(21) XV(22) XV(23)
 static const struct ui_param *(*const xvar[DSP_NX])(uint8_t *) = {xv0, xv1, xv2, xv3, xv4, xv5, xv6, xv7, xv8, xv9,
                                                                   split_var, xv11, xv12,
-                                                                  xv13, xv14, xv15, xv16, xv17, xv18, xv19};
+                                                                  xv13, xv14, xv15, xv16, xv17, xv18, xv19,
+                                                                  xv20, xv21, xv22, xv23};
 /* the EQ copies' curves */
 static void xeq_resp(int i, const float *hz, int n, float *db)
 {
@@ -177,7 +182,7 @@ static const struct ui_curve xeq_curve[2] = {{xeq2_resp, xeq2_band}, {xeq3_resp,
 
 /* a copy's controls at its type's defaults (the main block's, for that type) */
 static int keys_ready;                                     /* key_default holds the defaults */
-static void x_defaults(int i)
+UI_COLD static void x_defaults(int i)
 {
     int kind = DSP_XKIND(i);
     if (kind == 2) { xk[i][0] = 0; xk[i][1] = 0; xk[i][2] = 0; return; }   /* build 139: the second Amp: 0 dB, Native */
@@ -185,6 +190,7 @@ static void x_defaults(int i)
                                                               no cuts, Full */
     int tv = tv_of_x(i);
     if (tv >= 0 && tv_val(tv) >= (int32_t)OSFX_NUM_BASE) { tv_defaults(tv); return; }   /* v77: an installed module */
+    if (kind == 10) return;                                /* (an AMP with no amp: no controls) */
     uint8_t m;
     const struct ui_param *src = kind_rows(kind, x_t(i), &m);
     for (int j = 1; j < m; j++) {
@@ -199,7 +205,7 @@ static void x_sync(void)
     for (int b = 0; b < NINST; b++) row_was[b] = chain_row[b];   /* build 83: (a load: the rows as saved, in order) */
     tv_knobs_sync();                                       /* (v77: the main blocks' too) */
 }
-__attribute__((noipa)) static void x_init(void)            /* at start-up, before key_default is taken */
+UI_COLD __attribute__((noipa)) static void x_init(void)            /* at start-up, before key_default is taken */
 {
     for (int i = 0; i < DSP_NX; i++) {
         x_on[i] = 0; x_type[i] = 0;
@@ -227,6 +233,7 @@ __attribute__((noipa)) static int ctl_default(const volatile float *v, float *o)
         if (i == DSP_SPLIT) { *o = sl == 2 ? -1.0f : sl == 3 ? 1.0f : 0.0f; return 1; }
         if (kind == 2) { *o = 0; return 1; }
         if (kind == 3) { *o = sl == 1 ? EQ_LCUT_OFF : sl == 2 ? EQ_HCUT_OFF : 0.0f; return 1; }
+        if (kind == 10) return 0;
         uint8_t m;
         const struct ui_param *src = kind_rows(kind, x_t(i), &m);
         for (int j = 1; j < m; j++)
@@ -255,6 +262,11 @@ __attribute__((noipa)) static void x_poll(void)            /* a copy's type chan
         }
 }
 
+#define NKIND (DSP_BLOCKS + 4)                              /* v60e: + the Wah (kind 8); build 83: the Split (9); 177: AMP, Comp */
+static const char *const kind_name[NKIND] = {"Gate", "OD/FX", UI_AMP, UI_CAB, "EQ", "Mod", "Delay", "Reverb", "Wah", "Split",
+                                             UI_AMPSIM, "Comp"};
+#define AMPSIM_COLOR RGB565(240, 90, 80)
+#define COMP_COLOR RGB565(160, 210, 80)
 /* names: "Delay", or "Delay 1", "Delay 2" while there are more than one in the chain (by instance order) */
 static SDRAM_KEYS char inst_nm[NINST][12], inst_ab[NINST][12];   /* ("OD/FX 10": 9 with its end) */
 static SDRAM_KEYS struct ui_block ublk[NINST];
@@ -262,10 +274,11 @@ static int inst_num(int b)                                  /* the number in b's
                                                               the Stomp jobs' (fs_target) */
 {
     int kind = DSP_KIND(b), cnt = 0, rank = 1;
-    if (kind >= DSP_BLOCKS) return 0;
+    if (kind == 8 || kind == 9) return 0;
+    int first = b < DSP_BLOCKS || b == DSP_X0 + DSP_AMPS || b == DSP_X0 + DSP_COMP;   /* (a kind's own, not a copy) */
     for (int i = 0; i < NINST; i++)
         if (DSP_KIND(i) == kind && inst_in(i)) { cnt++; if (i < b) rank++; }
-    if (!(cnt > 1 || b >= DSP_BLOCKS)) return 0;
+    if (!(cnt > 1 || !first)) return 0;
     if (!(cnt > 1 && inst_in(b))) {                         /* (out of the chain: its place among its kind's) */
         rank = 1;
         for (int i = 0; i < b; i++) rank += DSP_KIND(i) == kind;
@@ -276,7 +289,7 @@ static void names_update(void)
 {
     for (int b = 0; b < NINST; b++) {
         int kind = DSP_KIND(b), n = inst_num(b);
-        const char *nm = kind == 2 ? UI_AMP : kind == 3 ? UI_CAB : kind < DSP_BLOCKS ? blocks[kind].name : kind == 9 ? "Split" : "Wah";
+        const char *nm = kind == 2 ? UI_AMP : kind == 3 ? UI_CAB : kind < DSP_BLOCKS ? blocks[kind].name : kind_name[kind];
         const char *ab = kind < DSP_BLOCKS && blocks[kind].abbr ? blocks[kind].abbr : nm;
         char *o = put(inst_nm[b], nm), *q = put(inst_ab[b], ab);
         if (n) { *o++ = ' '; fmt_u(o, (uint32_t)n); *q++ = ' '; fmt_u(q, (uint32_t)n); }
@@ -287,18 +300,17 @@ __attribute__((noipa)) static void ublk_build(void)
     for (int b = 0; b < DSP_BLOCKS; b++) { ublk[b] = blocks[b]; ublk[b].name = inst_nm[b]; ublk[b].abbr = inst_ab[b]; }
     for (int i = 0; i < DSP_NX; i++) {
         int kind = DSP_XKIND(i), w = kind >= DSP_BLOCKS;    /* (v60e: the Wah is no copy: kind 0, its own colour) */
-        uint16_t col = kind == 9 ? SPLIT_COLOR : w ? WAH_COLOR : blocks[kind].color;
+        uint16_t col = kind == 9 ? SPLIT_COLOR : kind == 10 ? AMPSIM_COLOR : kind == 11 ? COMP_COLOR : w ? WAH_COLOR : blocks[kind].color;
         ublk[DSP_BLOCKS + i] = (struct ui_block){inst_nm[DSP_BLOCKS + i], &x_on[i], 0, 0, col,
                                                  inst_ab[DSP_BLOCKS + i], xvar[i], kind == 4 ? &xeq_curve[i - 2] : 0, 0,
                                                  (uint8_t)(w ? 0 : kind + 1),
-                                                 (uint8_t)(kind == 9 ? UI_IC_SPLIT : w ? UI_IC_WAH : 0)};   /* (#79) */
+                                                 (uint8_t)(kind == 9 ? UI_IC_SPLIT : kind == 10 ? UI_IC_AMPSIM : kind == 11 ? UI_IC_COMP :
+                                                           w ? UI_IC_WAH : 0)};   /* (#79) */
     }
     names_update();
 }
 
 /* ---- adding, removing, converting --------------------------------------------------------------------------- */
-#define NKIND (DSP_BLOCKS + 2)                              /* v60e: + the Wah (kind 8); build 83: the Split (9) */
-static const char *const kind_name[NKIND] = {"Gate", "OD/FX", UI_AMP, UI_CAB, "EQ", "Mod", "Delay", "Reverb", "Wah", "Split"};
 static int kind_max(int kind) { int n = 0; for (int b = 0; b < NINST; b++) n += DSP_KIND(b) == kind; return n; }
 static int kind_count(int kind) { int n = 0; for (int b = 0; b < NINST; b++) n += DSP_KIND(b) == kind && inst_in(b); return n; }
 static int chain_count(void) { int n = 0; for (int b = 0; b < NINST; b++) n += inst_in(b); return n; }
@@ -355,12 +367,13 @@ UI_COLD __attribute__((noipa)) static int chain_add(int kind, int where)   /* th
         x_seen[i] = x_type[i];
         if (b == AMP2_I) xk[i][2] = s_def_amp; else xk[i][3] = s_def_cab;
     }
-    for (int i = 0; i < TV_N; i++) {                       /* #95: its type was deleted: the first one there is */
+    for (int i = 0; i < TV_N; i++) {                       /* #95: its type was deleted (or an AMP that has none
+                                                              yet): the first one there is */
         if ((tv_x[i] < 0 ? tv_kind[i] : DSP_X0 + tv_x[i]) != b) continue;
         int k = tv_k(tv_kind[i]);
         const struct fxreg *g = fxreg_find(tv_kind[i], tv_val(i));
         if (tv_gen != fxreg_gen()) tv_lists();
-        if (g && g->where == FXR_HIDDEN && tv_n[k]) {       /* (the lowest number left: the factory's first, sorted or not) */
+        if ((g ? g->where == FXR_HIDDEN : tv_kind[i] == 10) && tv_n[k]) {       /* (the lowest number left: the factory's first, sorted or not) */
             int32_t lo = tv_list[k][0];
             for (int j = 1; j < tv_n[k]; j++) if (tv_list[k][j] < lo) lo = tv_list[k][j];
             *tv_type[i] = (float)lo;
@@ -384,7 +397,7 @@ __attribute__((noipa)) static void chain_remove(int b)
 }
 /* Settings > Chain: fixed -> free keeps the blocks that are on, in order; free -> fixed brings back the eight (the
  * ones that weren't in it at the end, off) and drops the copies */
-__attribute__((noipa)) static const char *act_chain(int k)
+UI_COLD __attribute__((noipa)) static const char *act_chain(int k)
 {
     if (!k) return chain_free > 0.5f ? "Free" : "Fixed";
     if (chain_free < 0.5f) {
@@ -404,7 +417,7 @@ __attribute__((noipa)) static const char *act_chain(int k)
     names_update();
     return dropped ? "Fixed chain (copies removed)" : "Fixed chain";
 }
-__attribute__((noipa)) static const char *act_chain_clear(int k)
+UI_COLD __attribute__((noipa)) static const char *act_chain_clear(int k)
 {
     if (!k) return "";
     if (chain_free < 0.5f) return "Make the chain free first";
@@ -479,7 +492,7 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
     }
     int named = (int)(seen >> WAH_I & 1u);
     if (n < 0 || (chain_free < 0.5f && n != 0 && n != DSP_BLOCKS + named)) {
-        o = put(o, chain_free > 0.5f ? "err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2, wah, split, amp2 cab2, drive4..drive10)"
+        o = put(o, chain_free > 0.5f ? "err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2, wah, split, amp2 cab2, drive4..drive10, ampsim ampsim2, comp comp2)"
                    : wah ? "err chain: all 8 of gate drive amp cab eq mod delay rev, once each (and wah, if you like)"
                          : "err chain: all 8 of gate drive amp cab eq mod delay rev, once each");
         return o;

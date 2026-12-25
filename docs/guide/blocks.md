@@ -100,6 +100,23 @@ for example after a fuzz.
 
 </details>
 
+## Comp
+
+Compressors, in a Free chain, up to two. Pick the **Type**: Red Comp, RS Comp, or an installed
+[effect module](effect-modules.md) made for this block. (Before build 177 they were types of OD/FX.)
+
+| Type | Controls | How it works |
+|---|---|---|
+| **Red Comp** | **Output** (-18 to +12 dB), **Sensitivity** | A firm compressor: ratio 8:1, fast (3 ms attack, 250 ms release). Sensitivity sets how low the threshold goes (-8 to -42 dB): more sensitivity, more squash and sustain. Make-up gain follows the threshold. A little dark, like the pedals it's modelled on. |
+| **RS Comp** | **Sustain**, **Level** (-18 to +12 dB) | Softer and smoother: ratio 5:1, a wide 12 dB knee, 9 ms attack, 400 ms release. Sustain sets the threshold (-8 to -38 dB). |
+
+## AMP
+
+Parametric amps, in a Free chain, up to two: amp simulations with their own knobs (up to 16, over two screens when there
+are more than nine), instead of a capture as in the Amp (NAM) block. The firmware brings none: install one as an
+[effect module](effect-modules.md) and pick it under **Type**. Until then the block passes the signal. Put a cabinet
+after it.
+
 ## OD/FX
 
 Pick the **Type** first; the controls below change with it.
@@ -109,8 +126,6 @@ Pick the **Type** first; the controls below change with it.
 | Type | Kind | Controls |
 |---|---|---|
 | **Drive** | The original Open Stomp drive | **Gain**, **Tone**, **Blend** (dry / driven mix) |
-| **Red Comp** | Compressor, strong | **Output**, **Sensitivity** |
-| **RS Comp** | Compressor, softer | **Sustain**, **Level** |
 | **Yellow Dist** | Distortion | **Output**, **Distortion** |
 | **Boost RC** | Boost with bass and treble | **Gain**, **Volume**, **Bass**, **Treble** |
 | **Boost AC** | Boost with bass and treble | **Gain**, **Volume**, **Bass**, **Treble** |
@@ -125,7 +140,7 @@ whatever the gain; the level control gives -15 to +15 dB around that.
 <details class="more">
 <summary>More about OD/FX</summary>
 
-The OD/FX block is a drive, a boost or a compressor, depending on its **Type**. All knobs show 0 to 10 (5.0 is noon)
+The OD/FX block is a drive or a boost, depending on its **Type**. All knobs show 0 to 10 (5.0 is noon)
 except **Blend**, which is a percentage. Every type except Drive starts with all its knobs at 5.0.
 
 **Drive** (the original Open Stomp drive)
@@ -135,13 +150,6 @@ except **Blend**, which is a percentage. Every type except Drive starts with all
 | **Gain** | 0 to 10 | 3.0 | 0 to 40 dB of gain into a smooth, slightly asymmetric clipper. The output is turned down as the gain goes up, so it stays at a similar volume. |
 | **Tone** | 0 to 10 | 7.0 | A low-pass filter after the clipping, from 800 Hz (0, dark) to 16 kHz (10, open). |
 | **Blend** | 0 to 100 % | 100 % | Driven signal against your clean signal: below 100 % keeps some of the clean attack and low end under the drive. |
-
-**Compressors**
-
-| Type | Controls | How it works |
-|---|---|---|
-| **Red Comp** | **Output** (-18 to +12 dB), **Sensitivity** | A firm compressor: ratio 8:1, fast (3 ms attack, 250 ms release). Sensitivity sets how low the threshold goes (-8 to -42 dB): more sensitivity, more squash and sustain. Make-up gain follows the threshold. A little dark, like the pedals it's modelled on. |
-| **RS Comp** | **Sustain**, **Level** (-18 to +12 dB) | Softer and smoother: ratio 5:1, a wide 12 dB knee, 9 ms attack, 400 ms release. Sustain sets the threshold (-8 to -38 dB). |
 
 **Drives, distortions, fuzz and boosts.** These run at four times the sample rate inside (oversampled), so the clipping
 stays smooth instead of turning harsh and fizzy. For Yellow Dist, Red Drive, Cruncher, Face Fuzz and ST Drive the

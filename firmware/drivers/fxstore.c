@@ -9,6 +9,13 @@ extern uint8_t fxpack_ram[];           /* (.sdram, the pack's size) where it is 
 #define PACKZ_MAGIC 0x5A505846u        /* "FXPZ" */
 static const uint8_t *fxpack;          /* the pack, unpacked (0 until pack(): none if it doesn't unpack) */
 
+/* only the main loop's, and rarely: in flash (as fxmods.c; not what writes the flash) */
+#ifdef FXMODS_NO_COLD
+#define COLD
+#else
+#define COLD __attribute__((section(".res.code"), noinline))
+#endif
+
 #define PACK_MAGIC 0x4B505846u                             /* "FXPK" */
 #define REC_MAGIC  0x54535846u                             /* "FXST" */
 #define HID_MAGIC  0x44485846u                             /* "FXHD" */
@@ -32,7 +39,7 @@ static uint32_t gen = 1;
 
 
 /* tools/fxmods.py lz(): LZ4's block format. n bytes out of the zn in s, or 0 */
-static uint32_t unlz(const uint8_t *s, uint32_t zn, uint8_t *d, uint32_t n)
+COLD static uint32_t unlz(const uint8_t *s, uint32_t zn, uint8_t *d, uint32_t n)
 {
     const uint8_t *e = s + zn;
     uint32_t o = 0, b;
@@ -62,7 +69,12 @@ static void pack(void)                 /* once (the first registry build, at sta
         rd32le(fxpack_ram) == PACK_MAGIC) fxpack = fxpack_ram;
 }
 static uint32_t place_off(int p) { return FXSTORE_BASE + (uint32_t)p * FXSTORE_PLACE; }
-static int kind_of(uint8_t k) { static const uint8_t t[5] = {1, 5, 6, 7, 1}; return k < 5 ? t[k] : 0; }   /* osfx.py KINDS */
+static int kind_of(const struct osfx_header *h)
+{
+    static const uint8_t t[7] = {1, 5, 6, 7, 1, 10, 11};   /* osfx.py KINDS */
+    uint8_t k = h->format >= 2 && h->block ? h->block : h->kind;
+    return k < 7 ? t[k] : 0;
+}
 static void cpy(char *d, const char *s, int n) { int i = 0; for (; i < n && s[i]; i++) d[i] = s[i]; d[i] = 0; }
 static int same(const char *a, const char *b) { for (int i = 0; i < OSFX_ID_LEN; i++) { if (a[i] != b[i]) return 0; if (!a[i]) return 1; } return 1; }
 
@@ -86,7 +98,7 @@ static int id_ok(const char *id)
 static void fill(struct fxreg *r, const uint8_t *f, uint32_t size)
 {
     const struct osfx_header *h = (const struct osfx_header *)f;
-    r->kind = (uint8_t)kind_of(h->kind);
+    r->kind = (uint8_t)kind_of(h);
     r->nknobs = h->nknobs > OSFX_MAX_KNOBS ? OSFX_MAX_KNOBS : h->nknobs;
     r->nlabels = h->nlabels > FXREG_LABELS ? FXREG_LABELS : h->nlabels;
     r->flags = h->flags; r->size = size; r->cost = h->cost;
@@ -129,7 +141,7 @@ static const char *write_hidden(void)
 
 static __attribute__((section(".ocram"), aligned(8))) uint8_t head[sizeof(struct osfx_header) + 32u * OSFX_MAX_KNOBS +
                                                                  12u * FXREG_LABELS];
-int fxreg_build(void)
+COLD int fxreg_build(void)
 {
     nreg = 0; used = 0;
     read_hidden();
@@ -226,7 +238,7 @@ const char *fxstore_put(const uint8_t *f, uint32_t len, const struct fxreg **got
     if (len > FXSTORE_FILE_MAX) return "too big";
     if (crc32_image(f, len, 12) != h->crc) return "damaged";
     uint32_t o = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels;
-    if (!osfx_loads(h->format, h->abi, h->nknobs) || !kind_of(h->kind) || o + h->code_size + h->data_size + 4u * h->nreloc != len ||
+    if (!osfx_loads(h->format, h->abi, h->nknobs) || !kind_of(h) || o + h->code_size + h->data_size + 4u * h->nreloc != len ||
         h->stack < 256u || !(h->entry & 1u) || h->entry >= h->code_size) return "damaged";
     uint32_t nl = 0;                                       /* (the list knobs' labels: as many as there are) */
     for (int i = 0; i < h->nknobs; i++) nl += f[sizeof *h + 32u * (uint32_t)i + 30];
@@ -234,14 +246,16 @@ const char *fxstore_put(const uint8_t *f, uint32_t len, const struct fxreg **got
     char id[OSFX_ID_LEN + 1];
     cpy(id, h->id, OSFX_ID_LEN);
     if (!id_ok(id)) return "bad id";
-    int kind = kind_of(h->kind);
+    int kind = kind_of(h);
     if (h->code_size > fxmods_code_size()) return "code too big";
     if (modfx_ram_need(h) > fxmods_ram_room(kind)) return "needs too much memory";
     uint32_t num = osfx_number(id);
     for (int i = 0; i < nreg; i++)                         /* (two ids, one number: refused) */
         if (R[i].num == num && !same(R[i].id, id)) return "id clash";
     for (int i = 0; i < nreg; i++)
-        if (same(R[i].id, id) && R[i].kind != kind) return "id taken by another kind";
+        if (same(R[i].id, id) && R[i].kind != kind && R[i].where != FXR_INSTALLED) return "id taken by another kind";
+                                                           /* (build 177: an installed one may move to another kind of
+                                                              block: an amp from OD/FX to AMP) */
     int old = place_of(id), p = free_place();
     if (!p) return "full";
     uint32_t a = place_off(p);

@@ -15,7 +15,7 @@ typedef struct {
     uint8_t icon;
 } block_cat_t;
 
-static const block_cat_t UI_CUSTOM_RO block_cats[10] = {
+static const block_cat_t UI_CUSTOM_RO block_cats[12] = {
     {"GATE", "GATE",      UI_RGB565(0x51, 0xB8, 0x3C), UI_RGB565(0x18, 0x32, 0x18), UI_CICON_GAT},
     {"OD",  "OVERDRIVE", UI_RGB565(0xF5, 0x82, 0x30), UI_RGB565(0x3F, 0x25, 0x15), UI_CICON_OD},
     {"NAM", "NAM",       UI_RGB565(0x36, 0xC6, 0xC4), UI_RGB565(0x12, 0x36, 0x38), UI_CICON_NAM},
@@ -25,10 +25,12 @@ static const block_cat_t UI_CUSTOM_RO block_cats[10] = {
     {"DLY", "DELAY",     UI_RGB565(0x1F, 0xA5, 0xFA), UI_RGB565(0x0C, 0x2E, 0x45), UI_CICON_DLY},
     {"REV", "REVERB",    UI_RGB565(0xFC, 0x9D, 0xB6), UI_RGB565(0x41, 0x2C, 0x35), UI_CICON_RVB},
     {"WAH", "WAH",       UI_RGB565(0xEF, 0xC8, 0x2A), UI_RGB565(0x3E, 0x36, 0x13), UI_CICON_WAH},
-    {"SPL", "SPLIT",     UI_RGB565(0x36, 0xC6, 0xC4), UI_RGB565(0x12, 0x36, 0x38), UI_CICON_SPL}
+    {"SPL", "SPLIT",     UI_RGB565(0x36, 0xC6, 0xC4), UI_RGB565(0x12, 0x36, 0x38), UI_CICON_SPL},
+    {"AMP", "AMP",       UI_RGB565(0xF2, 0x5C, 0x54), UI_RGB565(0x40, 0x1C, 0x1C), UI_CICON_AMP},
+    {"CMP", "COMP",      UI_RGB565(0x9C, 0xD6, 0x4A), UI_RGB565(0x2A, 0x38, 0x16), UI_CICON_CMP}
 };
 
-static const block_cat_t UI_CUSTOM_RO block_cats_light[10] = {
+static const block_cat_t UI_CUSTOM_RO block_cats_light[12] = {
     {"GATE", "GATE",      UI_RGB565(0x0A, 0x6B, 0x10), UI_RGB565(0xBF, 0xD9, 0xC1), UI_CICON_GAT},
     {"OD",  "OVERDRIVE", UI_RGB565(0x8F, 0x2F, 0x08), UI_RGB565(0xE2, 0xC9, 0xBF), UI_CICON_OD},
     {"NAM", "NAM",       UI_RGB565(0x1F, 0x64, 0x75), UI_RGB565(0xC5, 0xD7, 0xDB), UI_CICON_NAM},
@@ -38,7 +40,9 @@ static const block_cat_t UI_CUSTOM_RO block_cats_light[10] = {
     {"DLY", "DELAY",     UI_RGB565(0x00, 0x3F, 0x71), UI_RGB565(0xBD, 0xCD, 0xDA), UI_CICON_DLY},
     {"REV", "REVERB",    UI_RGB565(0xA4, 0x0C, 0x59), UI_RGB565(0xE7, 0xC0, 0xD4), UI_CICON_RVB},
     {"WAH", "WAH",       UI_RGB565(0x6B, 0x5A, 0x00), UI_RGB565(0xD9, 0xD4, 0xBD), UI_CICON_WAH},
-    {"SPL", "SPLIT",     UI_RGB565(0x1F, 0x64, 0x75), UI_RGB565(0xC5, 0xD7, 0xDB), UI_CICON_SPL}
+    {"SPL", "SPLIT",     UI_RGB565(0x1F, 0x64, 0x75), UI_RGB565(0xC5, 0xD7, 0xDB), UI_CICON_SPL},
+    {"AMP", "AMP",       UI_RGB565(0x9E, 0x12, 0x1A), UI_RGB565(0xE6, 0xC2, 0xC4), UI_CICON_AMP},
+    {"CMP", "COMP",      UI_RGB565(0x3B, 0x62, 0x06), UI_RGB565(0xCB, 0xD6, 0xBF), UI_CICON_CMP}
 };
 
 /* Persistent adapter state in OCRAM (zeroed at boot, zero DTCM cost) */
@@ -389,11 +393,13 @@ UI_CUSTOM_FN static uint8_t map_theme(const struct ui_theme *t)
     return UI_CTHEME_OBSIDIAN_CYAN;
 }
 
-/* Determine block category (0..9) from struct ui_block */
+/* Determine block category (0..11) from struct ui_block */
 UI_CUSTOM_FN static int block_cat_of(const ui_fw_view_t *fw, int b)
 {
     const struct ui_block *blk = &fw->blocks[b];
     if (blk->icon == UI_IC_WAH) return 8;
+    if (blk->icon == UI_IC_AMPSIM) return 10;
+    if (blk->icon == UI_IC_COMP) return 11;
     if (blk->icon == UI_IC_SPLIT || (fw->chain && fw->chain->free && fw->chain->split == b)) return 9;
     int kind = blk->kind ? (int)blk->kind - 1 : b;
     if (kind >= 0 && kind < 8) return kind;

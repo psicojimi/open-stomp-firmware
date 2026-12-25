@@ -10,11 +10,13 @@
 /* What the screen calls the Amp and the Cab (names on screen only: USB, presets and settings keep theirs) */
 #ifdef OPENSTOMP_CUSTOM_HOME
 #define UI_AMP "NAM"
+#define UI_AMPSIM "AMP"
 #define UI_CAB "IR"
 #define UI_AMP_MODEL "NAM model"
 #define UI_CAB_IR "IR"
 #else
 #define UI_AMP "Amp"
+#define UI_AMPSIM "Amp Sim"
 #define UI_CAB "Cab"
 #define UI_AMP_MODEL "Amp model"
 #define UI_CAB_IR "Cab IR"
@@ -92,9 +94,9 @@ struct ui_block {
 };
 /* #79: the blocks' icons (the chain view's tiles): the eight in blocks.h order, then the Wah and the Split */
 enum { UI_IC_NONE, UI_IC_GATE, UI_IC_OD, UI_IC_AMP, UI_IC_CAB, UI_IC_EQ, UI_IC_MOD, UI_IC_DELAY, UI_IC_REV, UI_IC_WAH,
-       UI_IC_SPLIT };
-#define UI_MAXB 28               /* v58: blocks the UI can hold (the eight, then the extra copies; v60e: + the Wah;
-                                    build 83: + the Split; build 139: + the second Amp and Cab) */
+       UI_IC_SPLIT, UI_IC_AMPSIM, UI_IC_COMP };
+#define UI_MAXB 32               /* v58: blocks the UI can hold (the eight, then the extra copies; v60e: + the Wah;
+                                    build 83: + the Split; build 139: + the second Amp and Cab; 177: + the AMPs and Comps) */
 enum { UI_PANEL_NONE, UI_PANEL_LOOPER, UI_PANEL_DRUMS };   /* v52: drawn from ui_set_looper / ui_set_drums */
 
 void ui_init(const struct ui_block *blocks, int n);   /* n <= UI_MAXB; the first 8 are the module buttons' blocks */

@@ -50,6 +50,9 @@ BLOCKS = {  # #79: the blocks, in ui.h's UI_IC_* order (from the Home mockups' d
            '<path d="M11.4 5.6a9 9 0 0 1 0 12.8"/><path d="M14.2 2.8a13 13 0 0 1 0 18.4"/>',
     "wah": '<path d="M2 19h20"/><path d="M4 16L20 9.5" stroke-width="2.6"/><circle cx="12" cy="15" r="1.8" fill="white" stroke="none"/>',
     "split": '<path d="M2 12h5l5-5h10M7 12l5 5h10"/>',
+    "ampsim": '<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M2 9h20"/><path d="M6 6v.01M10 6v.01M14 6v.01M18 6v.01"/>'
+              '<path d="M7 12.5v5M12 12.5v5M17 12.5v5"/>',
+    "comp": '<path d="M3 4v16M21 4v16"/><path d="M6 12h4M18 12h-4"/><path d="M7.5 9l3 3-3 3M16.5 9l-3 3 3 3"/>',
 }
 HOME = {   # the Tiny Stomp's Performance Home: its Settings (SYS) and Save (SAVE) shortcuts, top left
     "wrench": '<circle cx="15.5" cy="8.5" r="5.5" fill="white" stroke="none"/><path d="M14 10L4.5 19.5" stroke-width="3.6"/>'

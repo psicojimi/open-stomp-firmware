@@ -112,7 +112,7 @@ $(OUT)/dsp/ir_conv.o: dsp/ir_conv.cpp dsp/ir_conv.h dsp/pconv.h
 $(OUT)/dsp/nam_light.o: dsp/nam_light.cpp dsp/nam_light.h dsp/pconv.h dsp/nam_a2.h
 	@mkdir -p $(OUT)/dsp
 	$(CXX) $(CXXFLAGS) -O3 $(DEPFLAGS) -c $< -o $@
-$(OUT)/dsp/os_dsp.o: dsp/os_dsp.cpp dsp/os_dsp.h dsp/os4_fir.h dsp/os_math.h dsp/nam_a2.h dsp/nam_light.h dsp/ir_conv.h dsp/os_fx.h dsp/od_fx.h dsp/eq_design.h dsp/fx_types.h
+$(OUT)/dsp/os_dsp.o: dsp/os_dsp.cpp dsp/os_dsp.h dsp/os4_fir.h dsp/os_math.h dsp/nam_a2.h dsp/nam_light.h dsp/ir_conv.h dsp/os_fx.h dsp/od_fx.h dsp/eq_design.h dsp/fx_types.h dsp/fx_engine.h dsp/fx_host.h
 	@mkdir -p $(OUT)/dsp
 	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 $(OUT)/dsp/looper.o: dsp/looper.c dsp/looper.h

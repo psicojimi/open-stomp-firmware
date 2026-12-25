@@ -24,15 +24,16 @@ extern "C" {
 #define DSP_MAX_BLOCK 64
 #define DSP_DELAY_MAX_MS 2000.0f
 #define DSP_BLOCKS 8           /* 0 gate, 1 drive, 2 amp, 3 cab, 4 eq, 5 mod, 6 delay, 7 reverb */
-#define DSP_NX     20          /* v58: extra instances: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb; v60e: + the Wah;
+#define DSP_NX     24          /* v58: extra instances: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb; v60e: + the Wah;
                                   build 83: + the Split; build 139: + a second Amp and Cab;
-                                  + 7 OD/FX (10 in all), extras 13..19, after the others so no id moved */
+                                  + 7 OD/FX (10 in all), extras 13..19, after the others so no id moved;
+                                  build 177: + 2 AMP (20, 21), 2 Comp (22, 23) */
 #define DSP_X0     DSP_BLOCKS  /* the first extra instance's id in a chain */
 #define DSP_INST   (DSP_BLOCKS + DSP_NX)
 #define DSP_CHAIN  12          /* the longest free chain */
 #define DSP_XK     16          /* knobs per extra instance (the Parametric EQ's 16) */
 #define DSP_XKIND(i) ((i) < 2 ? 1 : (i) < 4 ? 4 : (i) < 6 ? 5 : (i) < 8 ? 6 : (i) < 9 ? 7 : (i) < 10 ? 8 : (i) < 11 ? 9 : \
-                      (i) < 12 ? 2 : (i) < 13 ? 3 : 1)
+                      (i) < 12 ? 2 : (i) < 13 ? 3 : (i) < 20 ? 1 : (i) < 22 ? 10 : 11)
 /* v60e: kind 8, the Wah (extra instance 9 only; no main block): type = its model, k[0] position (0 heel .. 1 toe),
  * k[1] mix, k[2] level (dB) */
 #define DSP_WAH    9
@@ -54,7 +55,12 @@ extern "C" {
  * (-24..12), k[1] low cut Hz, k[2] high cut Hz (as cab_lcut / cab_hcut). Each as the first Amp / Cab otherwise. */
 #define DSP_AMP2   11
 #define DSP_CAB2   12
-/* the kind (0..7) of a chain instance */
+/* build 177: kind 10, the AMP (parametric amps: installed modules only; type 0: none yet, the signal passes), and kind
+ * 11, the Comp (type 0 Red Comp, 1 RS Comp, or an installed module). Neither has a main block. */
+#define DSP_AMPS   20
+#define DSP_COMP   22
+#define DSP_COMP_TYPES 2
+/* the kind (0..7, 8..11) of a chain instance */
 #define DSP_KIND(inst) ((inst) < DSP_BLOCKS ? (inst) : DSP_XKIND((inst) - DSP_BLOCKS))
 
 struct dsp_params {
