@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 RES_LO, RES_HI = 0x600C0000, 0x60100000
-# build 182: the screens' code runs from the SDRAM (app.ld .sdcode): main loop only, and not even the crash screen's
+# build 182: the screens' code (183: all the main loop's own) runs from the SDRAM (app.ld .sdcode): main loop only, and not even the crash screen's
 SD_LO, SD_HI = 0x801C0000, 0x80200000
 # what main.c hands to interrupt code (audio.c's processor, tick and watch)
 CALLBACKS = ["proc", "input_tick", "hang_watch"]
@@ -136,6 +136,29 @@ def pointers(elf, funcs):
     return out
 
 
+def tables(elf, ptr, a):
+    """build 183: the pointers that are in a table (.data) no interrupt code names: the main loop's own (the EQ's curves).
+    The others are returned: interrupt code could call them."""
+    nm = lambda *o: subprocess.run(["arm-none-eabi-nm", *o, elf], capture_output=True, text=True, check=True).stdout.split("\n")
+    sym = {x.split()[2]: int(x.split()[0], 16) for x in nm() if len(x.split()) == 3}
+    objs = sorted((int(x.split()[0], 16), int(x.split()[1], 16), x.split()[3]) for x in nm("-S")
+                  if len(x.split()) == 4 and x.split()[2] in "dD")
+    img, named, bad, ok = image(elf), set(), [], set()
+    for f in a["reachable"]:                              # every data address interrupt code has in its literals
+        for addr, op, rest in a["funcs"].get(f, {"ins": []})["ins"]:
+            lit = re.search(r"\[pc(?:, #-?\d+)?\]\s*@ \(?(?:0x)?([0-9a-f]+)", rest)
+            if op.startswith("ldr") and lit and int(lit.group(1), 16) + 4 <= len(img):
+                named.add(int.from_bytes(img[int(lit.group(1), 16):int(lit.group(1), 16) + 4], "little"))
+    for at, v in ptr:
+        d = at - sym["__data_load"] + sym["__data_start"]
+        o = next((o for o in objs if o[0] <= d < o[0] + o[1]), None) if at >= sym["__data_load"] else None
+        if o is None or any(o[0] <= n < o[0] + o[1] for n in named):
+            bad.append((at, v))
+        else:
+            ok.add(o[2])
+    return bad, ok
+
+
 def reachable(elf):
     return analyse(elf)["reachable"]
 
@@ -156,18 +179,19 @@ def main():
             sd -= bounds(elf)
         if sd:
             bad.setdefault(f, set()).update(sd)
-    ptr = pointers(elf, a["funcs"])
+    ptr, own = tables(elf, pointers(elf, a["funcs"]), a)
     for at, v in ptr:
-        print(f"FAIL  the word at {at:#x} (ITCM) points to the screens' code at {v:#x}: interrupt code could call it")
+        print(f"FAIL  the word at {at:#x} (ITCM) points to the SDRAM's code at {v:#x}: interrupt code could call it")
     if ptr:
         sys.exit(1)
     if bad:
         for f, v in sorted(bad.items()):
             print(f"FAIL  {f} (reachable from an interrupt) reads or runs from the resource area or the SDRAM: {', '.join(hex(x) for x in sorted(v))}")
         sys.exit(1)
-    print(f"PASS  {len(a['roots'])} interrupt roots, {len(a['reachable'])} functions reachable, none reads the resource area or reaches the screens' code "
+    print(f"PASS  {len(a['roots'])} interrupt roots, {len(a['reachable'])} functions reachable, none reads the resource area or reaches the SDRAM's code "
           f"(crash screen allowed: {', '.join(sorted(f for f in a['reads'] if f in ALLOWED)) or 'none'}); "
-          f"{sum(len(v) for v in a['indirect'].values())} indirect calls in {', '.join(sorted(a['indirect']))}")
+          f"{sum(len(v) for v in a['indirect'].values())} indirect calls in {', '.join(sorted(a['indirect']))}"
+          f"; the main loop's own tables: {', '.join(sorted(own)) or 'none'}")
 
 
 if __name__ == "__main__":

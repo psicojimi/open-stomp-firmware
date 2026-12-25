@@ -88,7 +88,7 @@ class Pedal:
             at = self.sym[name] & ~1                          # (hooks first: later ones miss code already translated)
             mu.hook_add(UC_HOOK_CODE, fn, begin=at, end=at)
         import thumb_it  # (Unicorn's IT-block bug: tests/thumb_it.py)
-        thumb_it.install(mu, elf, default=guard, sections=(".res",))
+        thumb_it.install(mu, elf, default=guard, sections=(".res", ".sdcode"))
         for i in range((self.sym["__init_array_end"] - self.sym["__init_array_start"]) // 4):
             self.call_addr(self.rd(self.sym["__init_array_start"] + 4 * i))
         self.looper = (0, 0, 0, 0, 140, 0)

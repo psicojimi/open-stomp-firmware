@@ -49,8 +49,8 @@ def _code_ranges(elf, section):
     return out, text.data(), lo
 
 
-def post_it_addresses(elf, sections=(".text", ".res")):
-    """(.res: the code run in place from the flash; build 181: a push skipped there, tests/emu_fuzz.py)"""
+def post_it_addresses(elf, sections=(".text", ".res", ".sdcode")):
+    """(.res: the code run in place from the flash; build 181: a push skipped there, tests/emu_fuzz.py; .sdcode: from the SDRAM, build 183)"""
     return sorted(a for s in sections if elf.get_section_by_name(s) for a in _post_it(elf, s))
 
 
@@ -80,7 +80,7 @@ def _post_it(elf, section):
 STATS = {"stale": 0}                                     # times it had to step in
 
 
-def install(mu, elf, default=True, sections=(".text", ".res"), hooks=None):   # hooks: a list, given their handles
+def install(mu, elf, default=True, sections=(".text", ".res", ".sdcode"), hooks=None):   # hooks: a list, given their handles
     import os
     on = {"on": True, "off": False}.get(os.environ.get("EMU_IT", ""), default)
     if not on:

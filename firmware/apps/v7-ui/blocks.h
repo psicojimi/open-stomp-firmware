@@ -227,7 +227,10 @@ static const struct ui_param eq10_params[] = {
     EQ_DB("2 kHz", &eq_g10[6], 12), EQ_DB("4 kHz", &eq_g10[7], 12), EQ_DB("8 kHz", &eq_g10[8], 12),
     EQ_DB("16 kHz", &eq_g10[9], 12), EQ_DB("Level", &eq_g10[10], 12),
 };
-static int eq_t(void) { int t = (int)(eq_type + 0.5f); return t >= 0 && t < EQ_TYPES ? t : EQT_PARAM; }
+#ifndef ITCM_FN
+#define ITCM_FN                    /* (the desktop: harness/ui_preview.c; the firmware: main.c) */
+#endif
+ITCM_FN static int eq_t(void) { int t = (int)(eq_type + 0.5f); return t >= 0 && t < EQ_TYPES ? t : EQT_PARAM; }
 static const struct ui_param *eq_rows(int t, uint8_t *n)
 {
     static const struct ui_param *const pg[EQ_TYPES] = {[EQT_PARAM] = eq_params, [EQT_G6] = eq6_params, [EQT_G10] = eq10_params};
@@ -238,7 +241,7 @@ static const struct ui_param *eq_rows(int t, uint8_t *n)
 #ifndef FX_TYPE_VIEWS
 static const struct ui_param *eq_variant(uint8_t *n) { return eq_rows(eq_t(), n); }
 #endif
-static void eq_knobs(int t, float *k)                      /* type t's values, as the DSP gets them */
+ITCM_FN static void eq_knobs(int t, float *k)                      /* type t's values, as the DSP gets them */
 {
     const volatile float *a = t == EQT_G6 ? eq_g6 : t == EQT_G10 ? eq_g10 : eq_par;
     int m = t == EQT_G6 ? 7 : t == EQT_G10 ? 11 : EQ_K;

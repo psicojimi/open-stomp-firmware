@@ -461,11 +461,13 @@ costs no code space.
     them, and what rang on is cut. **Why:** what fits must not depend on what was loaded before.
   - A module that found no room is tried again once there is enough.
   - A limit per kind (`fxmods_ram_room`), checked at install, keeps one module from filling the pool.
-- **The screens' code runs from the SDRAM** (build 182, `app.ld` `.sdcode`, 0x801C0000, 256 KB), so the code pool is
-  larger. It comes in the image after `.data`, where the pool starts; `startup.c` `sdcode_init` copies it out before
-  `main` and makes that memory read-only code (MPU region 13; the looper's three regions are one now, 12). Main loop
-  only: nothing an interrupt, the DSP or the crash screen reaches may be there. `UI_ITCM` (`ui.h`) keeps a function in
-  the ITCM, and `tests/res_check.py` fails on any such call, or on a pointer to it that interrupt code could follow.
-  `tests/emu_lcd.py` boots the image with the MPU modelled, and draws the crash screen with that code wiped.
+- **The main loop's code runs from the SDRAM** (`app.ld` `.sdcode`, 0x801C0000, 256 KB; build 182 the screens, build 183
+  `main.o`, the tuner's analysis, Bluetooth, presets, slots, module storage and power), so the code pool is larger. It
+  comes in the image after `.data`, where the pool starts; `startup.c` `sdcode_init` copies it out before `main` and
+  makes that memory read-only code (MPU region 13; the looper's three regions are one now, 12). Nothing an interrupt,
+  the DSP or the crash screen reaches may be there: `ITCM_FN` (`UI_ITCM` in `ui.h`) keeps a function in the ITCM, and
+  `tests/res_check.py` fails on any such call, or on a pointer to it that interrupt code could follow. The flash, MPU
+  and cache drivers, the USB stack and the DSP stay in the ITCM whole. `tests/emu_lcd.py` boots the image with the MPU
+  modelled, and draws the crash screen with that code wiped.
 - **Cost.** A module's header states its cost in instructions per block, which the overload guard uses (see above).
   `tools/osfx.py` measures it.

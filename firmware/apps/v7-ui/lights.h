@@ -32,7 +32,7 @@ static void lights_init(void)                              /* (at start: the boo
     lst.a_right = (uint8_t)pin_out2(9);
     lights_ready = 1;
 }
-static void lights_tick(void)                              /* the audio interrupt: one PWM step */
+ITCM_FN static void lights_tick(void)                              /* the audio interrupt: one PWM step */
 {
     unsigned ph = lst.ph = (uint8_t)((lst.ph + 1u) & 7u);
     if (lst.a_left) led(GPIO2_BASE, 7, ph < lst.duty[0]);

@@ -34,6 +34,13 @@
 /* v74: this file's read-only data is read in place from flash (app.ld: the resource area), to leave ITCM for code.
  * What interrupt code reads stays in ITCM: mark it ITCM_RO (tests/res_check.py checks). */
 #define ITCM_RO __attribute__((section(".rodata.itcm")))
+/* build 183: this file's code runs from the SDRAM (app.ld .sdcode), to leave ITCM for the effect modules. What the audio
+ * interrupt or the crash screen runs stays in ITCM: mark it ITCM_FN (tests/res_check.py checks). */
+#if defined(__arm__) && !defined(OS_SIM)
+#define ITCM_FN __attribute__((section(".text.itcm")))
+#else
+#define ITCM_FN
+#endif
 #include "ui.h"
 #include "nam_a2.h"
 #include "ir_conv.h"
@@ -679,7 +686,7 @@ static volatile int mtr_on;
 #define MTR_DRUMS (DSP_METERS + 3)
 #define MTR_PK    (DSP_METERS + 4)
 static float mtr_pk[MTR_PK] OCRAM_BUF;                      /* (not zeroed at start: meters_poll does it first) */
-static float pk_of(const float *x, int n, float m)
+ITCM_FN static float pk_of(const float *x, int n, float m)
 {
     for (int i = 0; i < n; i++) m = __builtin_fmaxf(m, __builtin_fabsf(x[i]));
     return m;
@@ -713,7 +720,7 @@ static volatile int loop_dr_follow;                        /* build 140: Sync: t
  * high side; analysis/free-chain.md); copies run a little slower, the extra reverb (its arena in SDRAM) about twice as
  * slow. A preset change is not guarded: the preset ran when it was saved, and the costs' sum is above its real load. */
 #define OVL_LIMIT ((float)ovl_lim_tab[(unsigned)(s_ovl_lim + 0.5f) % 6u])   /* build 101: Settings > Chain > Overload guard: limit */
-static int ovl_t(float v, int n) { int t = (int)(v + 0.5f); return t >= 0 && t < n ? t : 0; }
+ITCM_FN static int ovl_t(float v, int n) { int t = (int)(v + 0.5f); return t >= 0 && t < n ? t : 0; }
 /* An installed module's cost, by instance (0: none, a factory type: the tables below). The main loop sets it from the
  * module file's own measured cost (tools/osfx.py: instructions per block; OVL_INSTR_PCT of them are about 1 % of the
  * DSP, on the high side), fxtypes.h tv_sync. Before (issue #34), an installed module was costed as its kind's first
@@ -723,7 +730,7 @@ static int ovl_t(float v, int n) { int t = (int)(v + 0.5f); return t >= 0 && t <
 #define OVL_X_AMP 1.3f
 #define OVL_X_CAB 1.3f
 static volatile float ovl_mcost[NINST];
-static float ovl_cost(int inst)                            /* (the audio interrupt: its tables ITCM_RO) */
+ITCM_FN static float ovl_cost(int inst)                            /* (the audio interrupt: its tables ITCM_RO) */
 {
     if (ovl_mcost[inst] > 0.0f) return ovl_mcost[inst];
     static const float ITCM_RO od[10] = {10.4f, 2.4f, 2.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f};
@@ -753,7 +760,7 @@ static float ovl_cost(int inst)                            /* (the audio interru
     default: return x < 0 ? rev[ovl_t(rev_type, 5)] : rev_x[ovl_t(tv, 5)];
     }
 }
-__attribute__((noipa)) static void ovl_guard(int cn)       /* (the audio interrupt, before the chain runs) */
+ITCM_FN __attribute__((noipa)) static void ovl_guard(int cn)       /* (the audio interrupt, before the chain runs) */
 {
     static uint32_t prev;
     uint32_t eff = 0;
@@ -804,7 +811,7 @@ static const float *flat_input(const float *in, int n)
     return w0 == 0.0f && w1 == 0.0f ? in : in_flat_buf;
 }
 
-static void proc(const float *in, float *out_l, float *out_r, int n)
+ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
 {
     in = flat_input(in, n);
     int loop_pre = s_loop_pos > 0.5f, two = out_st;
@@ -959,7 +966,7 @@ static volatile int32_t enc_steps;
 static volatile uint32_t enc_raw[2];
 static uint8_t enc_state;
 static uint32_t enc_a = ENC_A, enc_b = ENC_B;                    /* (v61: the Tiny Stomp's are others, tiny_setup) */
-static void enc_tick(void)
+ITCM_FN static void enc_tick(void)
 {
     uint32_t dr = GPIO_DR(ENC_PORT);
     int a = (dr >> enc_a) & 1, b = (dr >> enc_b) & 1;
@@ -991,7 +998,7 @@ static volatile uint8_t bt_presses[NBTN];             /* presses counted (wrappi
 static volatile uint32_t bt_press_cyc[NBTN];          /* DWT_CYCCNT at the last press */
 static volatile uint32_t bt_ticks;
 static uint8_t bt_cnt[NBTN], bt_seen[NBTN];
-static void bt_sample(void)
+ITCM_FN static void bt_sample(void)
 {
     uint32_t dr[3] = {GPIO_DR(GPIO1_BASE), GPIO_DR(GPIO2_BASE), GPIO_DR(GPIO3_BASE)}, down = bt_down;
     for (int i = 0; i < NBTN; i++) {
@@ -1010,7 +1017,7 @@ static void bt_sample(void)
 }
 static void lights_tick(void);                             /* v57: lights.h (the footswitch lights' PWM) */
 static int lights_ready;                                   /* (lights_init done: the interrupt may drive them) */
-static void input_tick(void) { enc_tick(); bt_sample(); ble_tick(); if (lights_ready) lights_tick(); }
+ITCM_FN static void input_tick(void) { enc_tick(); bt_sample(); ble_tick(); if (lights_ready) lights_tick(); }
 static int bt_take(int i)                             /* presses since the last call (at most 4) */
 {
     uint8_t c = bt_presses[i];
@@ -1024,7 +1031,7 @@ static uint32_t bt_ms(int i, uint32_t now_ms)          /* when button i was last
 }
 
 /* ---- helpers --------------------------------------------------------------------------------- */
-static char *put(char *o, const char *s) { return ui_put(o, s); }   /* (ui.c's: one copy in the image) */
+ITCM_FN static char *put(char *o, const char *s) { return ui_put(o, s); }   /* (ui.c's: one copy in the image) */
 
 /* v66: `n` bytes (at most 1536, a multiple of 3 but for the last piece) as base64 into `buf`, then out ('fb', 'flashread') */
 static void b64_out(char *buf, const uint8_t *src, uint32_t n)
@@ -1046,7 +1053,7 @@ static uint32_t crc_more(uint32_t c, const uint8_t *p, uint32_t n)
     while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & -(c & 1u)); }
     return c;
 }
-static char *fmt_u(char *o, uint32_t v) { return ui_put_u(o, v); }
+ITCM_FN static char *fmt_u(char *o, uint32_t v) { return ui_put_u(o, v); }
 static char *fmt_fix(char *o, int32_t v, int dec)
 {
     if (v < 0) { *o++ = '-'; v = -v; }
@@ -1071,7 +1078,7 @@ static char *fmt_val(char *o, float v)
     }
     return fmt_fix(o, (int32_t)(v * 1000.0f + (v < 0 ? -0.5f : 0.5f)), 3);
 }
-static char *fmt_hex(char *o, uint32_t v)
+ITCM_FN static char *fmt_hex(char *o, uint32_t v)
 {
     for (int i = 7; i >= 0; i--) { uint32_t n = (v >> (4 * i)) & 0xF; *o++ = (char)(n < 10 ? '0' + n : 'a' + n - 10); }
     *o = 0;

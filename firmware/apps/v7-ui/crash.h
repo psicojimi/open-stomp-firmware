@@ -27,20 +27,20 @@ struct crash_rec {
 };
 
 _Static_assert(sizeof(struct crash_rec) <= CRASH_SEEN, "a crash record's place");
-static uint32_t crash_word(int i, uint32_t at)             /* a word of place i (~0: free, or not readable) */
+ITCM_FN static uint32_t crash_word(int i, uint32_t at)             /* a word of place i (~0: free, or not readable) */
 {
     uint32_t w = ~0u;
     if (flash_read(CRASH_OFF + (uint32_t)i * CRASH_STEP + at, &w, 4)) w = ~0u;
     return w;
 }
-static int crash_count(void)                               /* the places used: the next record goes there */
+ITCM_FN static int crash_count(void)                               /* the places used: the next record goes there */
 {
     int i = 0;
     while (i < CRASH_N && crash_word(i, 0) != ~0u) i++;
     return i;
 }
 
-static void crash_fill(struct crash_rec *r, uint32_t kind, const uint32_t *frame, uint32_t exc)
+ITCM_FN static void crash_fill(struct crash_rec *r, uint32_t kind, const uint32_t *frame, uint32_t exc)
 {
     r->magic = CRASH_MAGIC; r->kind = kind; r->exc = exc;
     for (int i = 0; i < 8; i++) r->frame[i] = frame[i];
@@ -74,7 +74,7 @@ static void crash_fill(struct crash_rec *r, uint32_t kind, const uint32_t *frame
     }
 }
 
-static void crash_draw(const struct crash_rec *r, const char *l1, const char *l2)
+ITCM_FN static void crash_draw(const struct crash_rec *r, const char *l1, const char *l2)
 {
     static const char *const nm[] = {"PC   ", "LR   ", "xPSR ", "CFSR ", "HFSR ", "BFAR ", "MMFAR", "ICSR "};
     uint32_t v[8] = {r->frame[6], r->frame[5], r->frame[7], r->cfsr, r->hfsr, r->bfar, r->mmfar, r->icsr};
@@ -119,7 +119,7 @@ static void crash_draw(const struct crash_rec *r, const char *l1, const char *l2
 
 static struct crash_rec crash_last;                        /* the newest record (Developer > Crash Log) */
 static int crash_new;                                      /* it is from the last run, or this one (USB report) */
-static void crash_save(const struct crash_rec *r)
+ITCM_FN static void crash_save(const struct crash_rec *r)
 {
     crash_last = *r;
     crash_new = 1;
@@ -130,7 +130,7 @@ static void crash_save(const struct crash_rec *r)
     flash_program(CRASH_OFF + (uint32_t)i * CRASH_STEP, r, sizeof *r);
 }
 
-void app_fault_report(const uint32_t *frame, uint32_t exc)
+ITCM_FN void app_fault_report(const uint32_t *frame, uint32_t exc)
 {
     static struct crash_rec r;
     crash_fill(&r, 0, frame, exc);
@@ -145,7 +145,7 @@ void app_fault_report(const uint32_t *frame, uint32_t exc)
  * so the main loop's overload protection can switch the heaviest block off. A hang's record keeps that share. */
 #define HANG_TICKS   12000u                                /* 2 s */
 #define STARVE_TICKS  3000u                                /* 0.5 s */
-static void hang_watch(const uint32_t *frame, uint32_t exc_return)
+ITCM_FN static void hang_watch(const uint32_t *frame, uint32_t exc_return)
 {
     static uint32_t last, lastb, lastf, n, fired, busy0, t0, dsp10;
     modfx_tick((uint32_t *)frame, exc_return);

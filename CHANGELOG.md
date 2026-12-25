@@ -107,8 +107,9 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 - **No MIDI CC has a job until you assign one** (build 181): CC 60 to 64, 68 to 72 and 80 to 87 no longer do anything
   by themselves. Assign what you used in **Settings > MIDI > Actions**. Program changes still load presets, and the
   pedal still sends its own messages (**Outgoing**).
-- **Room for more effects at once** (build 182): the screens' code moved to the large memory (SDRAM), which leaves about
-  half as much again of the fast memory for effect modules (57 KB to 86 KB in the custom firmware). "No room" comes later.
+- **Room for many more effects at once** (builds 182 and 183): the code that isn't audio (screens, settings, presets,
+  tuner, Bluetooth) moved to the large memory (SDRAM), which leaves 158 KB of the fast memory for effect modules in the
+  custom firmware (it was 57 KB). "No room" is rare now; what a chain can hold is up to the DSP load.
 - **Moving a block** past a Split leaves it where you put it, before the Split or after the rows.
 
 ## [1.2.1] - 2026-12-17

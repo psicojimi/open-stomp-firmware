@@ -4,6 +4,9 @@
 #include "ble.h"
 #include "rt.h"
 
+/* build 183: this file's code runs from the SDRAM (app.ld .sdcode); what an interrupt runs stays in ITCM */
+#define ITCM_FN __attribute__((section(".text.itcm")))
+
 #define CCM_CSCDR1   REG32(0x400FC024u)      /* UART_CLK_SEL (bit 6: 1 = 24 MHz oscillator), UART_CLK_PODF (5:0) */
 #define CCM_CCGR3    REG32(0x400FC074u)      /* CG1 (bits 3:2): LPUART5 */
 #define CCM_CCGR4    REG32(0x400FC078u)      /* CG1 (bits 3:2): IOMUXC */
@@ -58,7 +61,7 @@ static uint32_t byte_c = CYCLES_PER_MS * 1000u / BLE_TX_BPS;   /* cycles a byte 
 static volatile int32_t tx_allow;                /* bytes the interrupt may still send */
 static uint32_t pump_c;                          /* DWT: allowance counted up to here */
 
-void LPUART5_IRQHandler(void)
+ITCM_FN void LPUART5_IRQHandler(void)
 {
     uint32_t st = U_STAT;
     if (st & STAT_ERR) {
@@ -89,7 +92,7 @@ void LPUART5_IRQHandler(void)
 }
 
 static uint32_t tx_free(void) { return (tx_tail + sizeof tx_ring - tx_head - 1u) % sizeof tx_ring; }
-static void pump(void)                       /* the allowance up to now; sending started if it may */
+ITCM_FN static void pump(void)                       /* the allowance up to now; sending started if it may */
 {
     uint32_t pm = irq_save();                              /* (the audio tick calls it too, v51) */
     uint32_t d = DWT_CYCCNT - pump_c;
@@ -104,7 +107,7 @@ static void pump(void)                       /* the allowance up to now; sending
 }
 /* v51: from the audio tick (1.5 kHz): the allowance kept up while the main loop is busy (a pass of 15-20 ms gave
  * 16 bytes a pass: ~1 KB/s, not the 3 KB/s set) */
-void ble_tick(void) { if (tx_head != tx_tail) pump(); }
+ITCM_FN void ble_tick(void) { if (tx_head != tx_tail) pump(); }
 /* v51b: the waits for the module (up to 300 ms each) are bounded together too: once one has run out, the rest of
  * this main-loop pass doesn't wait (ble_midi starts the next pass afresh). v50c's resend stall made 30 lines wait
  * 300 ms each: 9 s without a main-loop pass, which the hang watch took for a hang. ble_beat: a wait still going (the

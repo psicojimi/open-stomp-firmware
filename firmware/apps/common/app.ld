@@ -19,7 +19,8 @@ SECTIONS
      * place, to leave ITCM for code. Nothing an interrupt reads may be there: while a flash command runs (saving), the
      * flash can't be read. What interrupt code needs is marked ITCM_RO (.rodata.itcm.*: kept here); tests/res_check.py
      * checks that no code an interrupt can reach reads the resource area. */
-    .text : { *(.text.itcm*) *(EXCLUDE_FILE(*libdrivers.a:ui.o *libdrivers.a:ui_home_custom.o *libdrivers.a:ui_custom_screens.o *libdrivers.a:ui_home_custom_adapter.o *libdrivers.a:lcd_text.o *libdrivers.a:tuner_ui.o) .text*) *(.rodata.itcm*) *(EXCLUDE_FILE(*v7-ui/main.o *libdrivers.a:ui.o) .rodata*) . = ALIGN(4); } > ITCM
+    .text : { *(.text.itcm*) *(EXCLUDE_FILE(*libdrivers.a:ui.o *libdrivers.a:ui_home_custom.o *libdrivers.a:ui_custom_screens.o *libdrivers.a:ui_home_custom_adapter.o *libdrivers.a:lcd_text.o *libdrivers.a:tuner_ui.o
+        *v7-ui/main.o *libdsp.a:tuner.o *libdrivers.a:ble.o *libdrivers.a:fxstore.o *libdrivers.a:presets.o *libdrivers.a:slots.o *libdrivers.a:power.o) .text*) *(.rodata.itcm*) *(EXCLUDE_FILE(*v7-ui/main.o *libdrivers.a:ui.o) .rodata*) . = ALIGN(4); } > ITCM
     /* build 104: code that only the main loop runs and that needn't be fast (Settings, the USB command line: UI_COLD,
      * ui.h, section .res.code) runs in place from here too, and ui.c's read-only data is here. The boot program's MPU
      * region 2 makes the flash executable and cached. Calls to and from it go through linker veneers. The same rule:
@@ -33,11 +34,14 @@ SECTIONS
     } > ITCM
     .data : { __data_start = .; *(.data*) . = ALIGN(4); __data_end = .; } > DTCM AT > ITCM
     __data_load = LOADADDR(.data);
-    /* build 182: the screens' code runs from the SDRAM (through the instruction cache), to leave ITCM for the effect
-     * modules. It is part of the image the boot program puts in the ITCM, after .data, where the modules' code goes
-     * later: startup.c copies it out before main (sdcode_load). Main loop only: nothing an interrupt or the crash screen
-     * can reach may be here (UI_ITCM, ui.h, keeps a function in the ITCM; tests/res_check.py checks). */
-    .sdcode : { __sdcode_start = .; *libdrivers.a:ui.o(.text*) *libdrivers.a:ui_home_custom.o(.text*) *libdrivers.a:ui_custom_screens.o(.text*) *libdrivers.a:ui_home_custom_adapter.o(.text*) *libdrivers.a:lcd_text.o(.text*) *libdrivers.a:tuner_ui.o(.text*) . = ALIGN(4); __sdcode_end = .; } > SDCODE AT> ITCM
+    /* build 182: the screens' code, and since 183 all of the main loop's own, runs from the SDRAM (through the
+     * instruction cache), to leave ITCM for the effect modules. It is part of the image the boot program puts in the
+     * ITCM, after .data, where the modules' code goes later: startup.c copies it out before main (sdcode_load). Main loop
+     * only: nothing an interrupt or the crash screen can reach may be here (ITCM_FN, and UI_ITCM in ui.h, keep a function
+     * in the ITCM; tests/res_check.py checks). */
+    .sdcode : { __sdcode_start = .; *libdrivers.a:ui.o(.text*) *libdrivers.a:ui_home_custom.o(.text*) *libdrivers.a:ui_custom_screens.o(.text*) *libdrivers.a:ui_home_custom_adapter.o(.text*) *libdrivers.a:lcd_text.o(.text*) *libdrivers.a:tuner_ui.o(.text*)
+        /* build 183: the main loop's own code */
+        *v7-ui/main.o(.text*) *libdsp.a:tuner.o(.text*) *libdrivers.a:ble.o(.text*) *libdrivers.a:fxstore.o(.text*) *libdrivers.a:presets.o(.text*) *libdrivers.a:slots.o(.text*) *libdrivers.a:power.o(.text*) . = ALIGN(4); __sdcode_end = .; } > SDCODE AT> ITCM
     __sdcode_load = LOADADDR(.sdcode);
     .bss (NOLOAD) : { __bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); __bss_end = .; } > DTCM
     /* (the controller's queue heads first: they need 2 KB alignment, which after the others left a 1 KB hole) */

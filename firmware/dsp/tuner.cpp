@@ -24,8 +24,11 @@
 
 #if defined(__arm__)
 #define TUNER_MEM __attribute__((section(".tuner"), aligned(8)))   /* SDRAM, cached (app.ld, main.c perf_apply) */
+/* build 183: this file's code runs from the SDRAM (app.ld .sdcode); what the audio interrupt runs stays in ITCM */
+#define ITCM_FN __attribute__((section(".text.itcm")))
 #else
 #define TUNER_MEM
+#define ITCM_FN
 #endif
 
 namespace {
@@ -71,7 +74,7 @@ struct Bqd {                               /* the same in double: low cut-offs (
     double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     inline double tick(double x) { double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
 };
-template <class B> void lowpass(B &f, float fc, float q)      /* RBJ low-pass */
+template <class B> ITCM_FN void lowpass(B &f, float fc, float q)      /* RBJ low-pass */
 {
     float w = 2.0f * 3.14159265f * fc / (float)TUNER_FS, cw = osm::cos(w), alpha = osm::sin(w) / (2.0f * q);
     double a0 = 1.0 + alpha;
@@ -363,7 +366,7 @@ extern "C" void tuner_reset(void)
     reset_req = 1;                                         /* the interrupt clears the capture at its next feed */
 }
 
-extern "C" void tuner_feed(const float *x, int n)
+extern "C" ITCM_FN void tuner_feed(const float *x, int n)
 {
     if (reset_req) {
         lowpass(lp1, 2000.0f, 0.54119610f);                /* 4th-order Butterworth: Q 0.541, 1.307 */
