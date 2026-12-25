@@ -7,8 +7,8 @@ with Delay + Reverb (on the Tiny Stomp, all three are in the menu).
 
 **Opening it:** hold both footswitches (**Hold Both: Tuner** and **Hold Time**, 0.8 s by default, in
 Settings > Footswitches). It opens while you still hold them. Also: a button with
-the **Tuner** action, a pedal footswitch (Settings > Expression Pedal) with the **Tuner** action, **Tuner** in the Tiny Stomp's menu, or MIDI CC 68
-(64 or more).
+the **Tuner** action, a pedal footswitch (Settings > Expression Pedal) with the **Tuner** action, **Tuner** in the Tiny Stomp's menu, or a MIDI
+button with the **Tuner** action.
 
 **The screen** shows, from the top: the reference (**A4 440 Hz**) and **DI** or **MUTED** (what the outputs play); the
 note in large letters between two arrows; a cents meter from -50 to +50 with a needle; a strobe; the cents and the
@@ -28,7 +28,7 @@ frequency in Hz; and two chips, **Output** (**Dry (DI)** or **Muted**) and **A4*
 | Edit knob (press) | Mute / unmute the output: the **Output** chip. It stays that way next time. |
 | Edit knob (hold, Tiny Stomp) | Closes the tuner. |
 | Any footswitch, or HOME | Closes the tuner. |
-| A button with the **Tuner** action, MIDI CC 68 below 64 | Closes the tuner. |
+| A button or a MIDI button with the **Tuner** action | Closes the tuner. |
 | The other buttons | Nothing. |
 
 The two chips are the tuner's settings: Settings has no Tuner card.
@@ -111,7 +111,7 @@ seconds, **PLAY**, **DUB**, **STOPPED**) and a line under the bar for where the 
 - **Before the effects**: records your dry input and plays it into the chain, so the loop goes through the current
   preset. Change presets and the loop changes sound.
 
-Other ways in: a Stomp footswitch set to **Looper: rec / play / dub** or **Looper: stop / play**; MIDI CC 60 to 63;
+Other ways in: a Stomp footswitch set to **Looper: rec / play / dub** or **Looper: stop / play**; the looper's MIDI actions;
 or, with **Settings > Footswitches > Looper Mode: Footswitch cycle** (or **Both**), Looper mode in the tap-both cycle.
 **Settings > Knob and Buttons > EQ + Mod: Looper Page: Off** makes EQ + Mod switch Looper mode on and off directly,
 with no page.

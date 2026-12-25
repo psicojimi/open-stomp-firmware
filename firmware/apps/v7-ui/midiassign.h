@@ -10,7 +10,7 @@
  * Included by main.c after pedals.h; ml_midi and ma_midi from midi_in, ml_poll from the main loop. */
 
 /* the actions: the footswitch jobs' numbers (lab_fs: they don't change), and these */
-enum { MA_TUNER = 100, MA_FSMODE, MA_UNDO, MA_CLEAR, MA_END };
+enum { MA_TUNER = 100, MA_FSMODE, MA_UNDO, MA_CLEAR, MA_HOME, MA_END };
 struct mact { uint16_t code; uint8_t act, how; };          /* code: as a pedal's button (pedals.h: 3 + kind * 4096 + ch *
                                                               128 + number); how 1: While held / Latching */
 struct mact_rt { uint8_t dn; uint32_t ms; };
@@ -34,7 +34,7 @@ static int ma_block(int a) { return a <= FS_LAST && fs_target(a) >= 0; }
 UI_COLD static const char *ma_name(int a)
 {
     return a == MA_TUNER ? "Tuner" : a == MA_FSMODE ? "Footswitch mode" : a == MA_UNDO ? "Looper: undo / redo"
-         : a == MA_CLEAR ? "Looper: clear" : lab_fs(a);
+         : a == MA_CLEAR ? "Looper: clear" : a == MA_HOME ? "Home view" : lab_fs(a);
 }
 UI_COLD static int ma_put(int pre, int code, int a, int how)   /* 0, -1: full */
 {
@@ -87,12 +87,13 @@ UI_COLD static int ma_append(int pre, struct preset *p, uint32_t *k)
 /* ---- doing them ---- */
 static void ma_run(int a, int on)                          /* on: 1 / 0 (a block held), -1 a press */
 {
-    if (a == MA_TUNER) { ctl_tuner(-1, SRC_PEDAL); return; }
+    if (a == MA_TUNER) { ctl_tuner(-1, SRC_MIDI); return; }
+    if (a == MA_HOME) { ui_home_button(); return; }        /* build 181 */
     if (a == MA_FSMODE) { fs_mode_next(); return; }
     if (a == MA_UNDO || a == MA_CLEAR) { loop_do(LOOP_A + (a == MA_UNDO ? 2 : 3)); return; }
-    if (on < 0) { fs_do(a, -1); return; }
+    if (on < 0) { fs_src = SRC_MIDI; fs_do(a, -1); fs_src = SRC_PEDAL; return; }
     int t = fs_target(a);
-    if (t >= 0 && inst_in(t)) ctl_inst(t, on, SRC_PEDAL);
+    if (t >= 0 && inst_in(t)) ctl_inst(t, on, SRC_MIDI);
 }
 static int ma_has_cc(int cc)                               /* an action answers to this CC */
 {
@@ -245,7 +246,7 @@ static int ml_mark(const volatile float *v)                /* ui_set_mark: 1 a C
     return m;
 }
 
-/* what a message does already, apart from the control being assigned. 0 nothing, 1 a built-in job, 2 another
+/* what a message does already, apart from the control being assigned. 0 nothing, 1 it loads a preset (PC), 2 another
  * assignment, 3 a pedal's (set up on its own page) */
 UI_COLD static int ml_busy(int code, char *what)
 {
@@ -268,16 +269,6 @@ UI_COLD static int ml_busy(int code, char *what)
             }
     if (kind == 2 && num >= sidx(&s_pc_off) && num - sidx(&s_pc_off) < PRESET_COUNT) {
         fmt_u(put(what, "Preset "), (uint32_t)(num - sidx(&s_pc_off) + 1))[0] = 0;
-        return 1;
-    }
-    if (kind) return 0;
-    for (unsigned i = 1; i < sizeof cc_fixed / sizeof cc_fixed[0]; i++) {
-        if (num < cc_fixed[i].a || num > cc_fixed[i].b) continue;
-        int a = num == MIDI_CC_TAP ? 2 + (int)NBLOCKS : num == MIDI_CC_TUNER ? MA_TUNER : num == MIDI_CC_PREV ? 0 : num == MIDI_CC_NEXT ? 1
-              : num == MIDI_CC_LOOP ? FS_LOOP_A : num == MIDI_CC_LOOP + 1 ? FS_LOOP_B : num == MIDI_CC_LOOP + 2 ? MA_UNDO
-              : num == MIDI_CC_LOOP + 3 ? MA_CLEAR : num >= MIDI_CC_BLOCK ? 2 + num - MIDI_CC_BLOCK : -1;
-        if (ml.isact && a == ml.act) return 0;             /* (its own job) */
-        put(what, a < 0 ? cc_fixed[i].job : ma_name(a));
         return 1;
     }
     return 0;
@@ -442,7 +433,7 @@ UI_COLD static void ml_build(void)
     } else if (ml.mode == ML_ASK) {
         MR("Already used for", 0, 0, 0, 0, UI_ACTION, UI_RO, act_ml_busy, "That message does this already.");
         MA_ROW(ml.prog == 2 ? "Replace It" : "Use It Anyway", act_ml_use,
-               ml.prog == 2 ? "It moves to this one; the other loses it." : "Its usual job stops while it is assigned here.");
+               ml.prog == 2 ? "It moves to this one; the other loses it." : "It stops loading that preset.");
         if (ml.prog == 2) MA_ROW("Use It for Both", act_ml_both, "It does the two at once.");
         MA_ROW("Try Another", act_ml_listen, "Listen again.");
         MA_ROW("Cancel", act_ml_cancel, "Leave it as it was.");
@@ -637,7 +628,7 @@ UI_COLD static const char *lab_ma_n(int k)                 /* Actions' value: "3
 UI_COLD static void ma_rows_build(void)
 {
     static const int8_t fixed[] = {-1, FS_SCENE_1, FS_SCENE_1 + 1, FS_SCENE_1 + 2, FS_SCENE_1 + 3, FS_SCENE_PREV, FS_SCENE_NEXT,
-                                   -2, 0, 1, -3, MA_TUNER, 2 + (int)NBLOCKS, MA_FSMODE, -4, FS_LOOP_A, FS_LOOP_B, MA_UNDO, MA_CLEAR, -5};
+                                   -2, 0, 1, -3, MA_TUNER, 2 + (int)NBLOCKS, MA_FSMODE, MA_HOME, -4, FS_LOOP_A, FS_LOOP_B, MA_UNDO, MA_CLEAR, -5};
     static const char *const head[] = {"Scenes", "Presets", "Tools", "Looper", "Blocks"};
     int n = 0;
     for (unsigned k = 0; k < sizeof fixed; k++) {

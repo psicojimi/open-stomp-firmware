@@ -73,32 +73,11 @@ UI_COLD static int set_isdef(volatile float *v, float x)
     return -1;
 }
 
-/* ---- MIDI > Incoming: the fixed jobs (dimmed where a mapping takes the CC), then the mappings (a press: the CC
- * editor) ---- */
-static const struct { const char *cc, *job; uint8_t a, b; } cc_fixed[] = {
-    {"PC 0-99", "Presets 1-100", 255, 255}, {"CC 69", "Scene (0-3)", 69, 69}, {"CC 71 / 72", "Previous / next preset", 71, 72},
-    {"CC 80-87", "Blocks on/off", 80, 87},
-    {"CC 60 / 61", "Looper rec / stop", 60, 61}, {"CC 62 / 63", "Looper undo / clear", 62, 63}, {"CC 64", "Tap tempo", 64, 64},
-    {"CC 68", "Tuner", 68, 68}, {"CC 70", "Home view", 70, 70},
-};
-static const uint8_t cc_fixed_row[] = {1, 2, 3, 5, 7, 8, 9, 10, 11};   /* (their rows: headings between) */
+/* ---- MIDI > Incoming: the program changes, then the mappings (a press: the CC editor). Build 181: no CC has a job until
+ * one is given: they were assigned by themselves until then (60..64, 68..72, 80..87) ---- */
 static void ml_init(void);
 static int ma_has_cc(int cc);                              /* build 179 (midiassign.h) */
-UI_COLD static int cc_fixed_taken(int i)
-{
-    for (int c = cc_fixed[i].a; c <= cc_fixed[i].b && c < 128; c++) if (cc_mapped(c) || ma_has_cc(c)) return 1;
-    return 0;
-}
-UI_COLD static const char *act_cc_fixed(int run)
-{
-    static char t[40];
-    if (run) return 0;
-    int i = (int)ui_label_p->min;
-    if (i == 0 && sidx(&s_pc_off)) return "Presets 1-100 (PC 1-100)";
-    if (!cc_fixed_taken(i)) return cc_fixed[i].job;
-    put(put(t, cc_fixed[i].job), ": overridden");
-    return t;
-}
+UI_COLD static const char *act_pc_in(int run) { return run ? 0 : sidx(&s_pc_off) ? "Presets 1-100 (PC 1-100)" : "Presets 1-100"; }
 UI_COLD static char *cc_pretty(char *o, int t, int max)    /* a target's name: "delay_mix" -> "Delay mix" */
 {
     const char *s = t < 0 ? "(nothing)" : cc_tname(t);
@@ -132,12 +111,9 @@ UI_COLD static const char *lab_in_n(int k)                  /* Incoming's value:
 }
 UI_COLD static void cc_rows_build(void)
 {
-    static const struct ui_param head[] = {HEAD("Presets and Scenes"), HEAD("Blocks"), HEAD("Looper and Tools"), HEAD("Mapped")};
-    static const uint8_t head_row[] = {0, 4, 6, CC_IN_FIXED};
+    static const struct ui_param head[] = {HEAD("Presets"), {"PC 0-99", 0, 0, 0, 0, UI_ACTION, UI_RO, act_pc_in}, HEAD("Mapped")};
     int n = 0, r = CC_IN_FIXED + 1;
-    for (int h = 0; h < 3; h++) cc_rows[head_row[h]] = head[h];
-    for (unsigned i = 0; i < sizeof cc_fixed / sizeof cc_fixed[0]; i++)
-        cc_rows[cc_fixed_row[i]] = (struct ui_param){cc_fixed[i].cc, 0, (float)i, (float)cc_fixed_taken((int)i), 0, UI_ACTION, UI_RO, act_cc_fixed};
+    for (int h = 0; h < CC_IN_FIXED; h++) cc_rows[h] = head[h];
     for (int pre = 0; pre < 2; pre++)
         for (int i = 0, c = pre ? nccp : nccg; i < c; i++) {
             const struct ccent *e = cc_entry(pre, i);
@@ -148,7 +124,7 @@ UI_COLD static void cc_rows_build(void)
             cc_row_pre[n] = (uint8_t)pre; cc_row_i[n] = (uint8_t)i;
             n++;
         }
-    if (n) cc_rows[CC_IN_FIXED] = head[3];
+    if (n) cc_rows[CC_IN_FIXED] = head[CC_IN_FIXED];
     else r--;                                              /* (no heading for none) */
     groups[GR_IN].n = (uint8_t)r;
     if (pp_built >= 0) pp_rows_build();                   /* (build 122: the Preset page's mappings) */
@@ -273,7 +249,7 @@ UI_COLD static const char *act_cc_add(int run)              /* a new mapping: a 
 {
     if (!run) return "";
     int pre = act_cc_add_pre && preset_cur >= 0, cc = 20;
-    while (cc < 120 && (cc_mapped(cc) || ma_has_cc(cc) || (cc >= 60 && cc <= 72) || (cc >= MIDI_CC_BLOCK && cc < MIDI_CC_BLOCK + 8))) cc++;
+    while (cc < 120 && (cc_mapped(cc) || ma_has_cc(cc))) cc++;
     int t = cc_target_named("volume");
     if (cc_put(pre, cc, t, 0, 100)) return pre ? "The preset's CC map is full" : "The CC map is full";
     cced_open(pre, (pre ? nccp : nccg) - 1);

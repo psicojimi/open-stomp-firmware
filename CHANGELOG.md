@@ -19,7 +19,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
   pedal shows what arrives, ignores a knob barely touched, says when a CC is in use already, and can undo. For all
   presets or only this one. A preset holds 16 (it was 8).
 - **MIDI actions** (Settings > MIDI > Actions): scenes, next / previous, tuner, tap tempo, looper and blocks on any
-  button that sends a CC, a note or a program change. The fixed messages keep working.
+  button that sends a CC, a note or a program change, and Home view.
 - **An assigned knob keeps to its effect**: with another effect in the block its CC rests instead of moving another knob.
 - **A block of its own for each kind of effect**: **AMP** (parametric amps from effect modules, up to two) and **Comp**
   (Red Comp and RS Comp, which leave OD/FX, and modules; up to two). Presets that had a comp in OD/FX need it added again.
@@ -53,6 +53,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Fixed
 
+- **Memory that kept what it held before power-on** is cleared at every start (build 181), so a screen can't read a
+  table with leftovers in it.
 - **A crash screen that never went away** (build 180): pressing the knob to continue crashed the pedal again, at every
   start. And opening **Settings > MIDI > Actions** crashed (build 179).
 - **An effect that didn't come on** ([#94](https://github.com/JackMechem/open-stomp-firmware/issues/94)):
@@ -102,6 +104,9 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Changed
 
+- **No MIDI CC has a job until you assign one** (build 181): CC 60 to 64, 68 to 72 and 80 to 87 no longer do anything
+  by themselves. Assign what you used in **Settings > MIDI > Actions**. Program changes still load presets, and the
+  pedal still sends its own messages (**Outgoing**).
 - **Moving a block** past a Split leaves it where you put it, before the Split or after the rows.
 
 ## [1.2.1] - 2026-12-17

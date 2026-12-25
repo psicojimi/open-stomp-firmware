@@ -2946,6 +2946,12 @@ UI_COLD static void settings_input(int turn, int press, int back)
         if (stop < 0) stop = 0;
         return;
     }
+    if (sgrp >= 0 && s_rows() < 1) {                       /* build 181: no rows (yet): only the way back, no row 0 to use */
+        if (back || (press && ssel < 0)) settings_up();
+        else if (turn < 0 && LO() < 0) ssel = -1;
+        else if (turn > 0) ssel = 0;
+        return;
+    }
     if (sedit) {
         const struct ui_param *p = s_param(ssel);
         if (back || press) { sedit = 0; return; }

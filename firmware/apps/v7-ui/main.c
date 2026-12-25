@@ -2007,7 +2007,7 @@ static const struct ui_block mixer_page = {"Mixer", 0, p_mixer, 6, 0, 0, 0, 0, 0
 /* v55: Settings > MIDI CCs: MIDI learn, Learn into, then the assignments (ccmap.h fills them in) */
 static volatile float s_cc_into = 0;
 LABELS(lab_cc_into, "Global", "This preset")
-#define CC_IN_FIXED 12                                     /* build 104: MIDI > Incoming: the fixed jobs' rows, then the map's */
+#define CC_IN_FIXED 2                                      /* build 104: MIDI > Incoming: the program changes' rows, then the map's */
 static struct ui_param cc_rows[CC_IN_FIXED + 1 + CC_G + CC_P] SDRAM_CC;   /* (DTCM and OCRAM are full; cc_rows_build) */
 /* v60: Settings > Expression pedal (expr.h): the full Dual Stomp's pedal and its button. Pedal: Auto = only on that
  * model (the unit's "BOOT JME=1"), Off (ignored, as before v60), On. Slot: A / B (the button switches; unmapped, A is
@@ -2408,13 +2408,9 @@ static volatile float s_mport[3] = {1, 1, 0};             /* USB MIDI, Bluetooth
 static volatile float s_mo_mask = 79, s_mport_mask = 3;
 enum { MO_PC, MO_SCENE, MO_BLOCK, MO_TUNER, MO_TAP, MO_CLOCK, MO_CC };
 /* MIDI out (v41): what the pedal changed, as a controller would send it (the same numbers MIDI in understands) */
-#define MIDI_CC_LOOP   60                                  /* v45: 60 rec / play / dub, 61 stop / play, 62 undo, 63 clear */
-#define MIDI_CC_TAP    64
+#define MIDI_CC_TAP    64                                  /* what the pedal sends (Outgoing) */
 #define MIDI_CC_TUNER  68
 #define MIDI_CC_SCENE  69                                  /* value 0..3: scene 1..4 (as Helix's snapshots) */
-#define MIDI_CC_HOME   70                                  /* (>= 64) HOME: the Performance Home <-> the chain view (#79) */
-#define MIDI_CC_PREV   71
-#define MIDI_CC_NEXT   72
 #define MIDI_CC_BLOCK  80                                  /* 80..87: the blocks in chain order */
 static void midi_send_ch(int k, int ch, uint8_t st, uint8_t d1, uint8_t d2);   /* (below) */
 #define midi_send(k, st, d1, d2) midi_send_ch(k, 0, st, d1, d2)
@@ -3326,9 +3322,8 @@ __attribute__((noipa)) static void ctl_feed(void)          /* every main-loop pa
 }
 
 /* ---- MIDI in (v41) ---------------------------------------------------------------------------------------------
- * Program change N: preset N + 1 (an empty one: nothing). CC 80..87: the blocks (value >= 64 on, < 64 off). CC 64
- * (>= 64): tap. CC 68: tuner on / off. CC 69 (v42): scene value + 1 (0..3). CC 71 / 72 (>= 64): previous / next preset.
- * CC 70 (>= 64, #79): HOME. On the chosen channel (Settings > MIDI; all by default). MIDI clock (Settings: off by default) sets the tempo like tap does: the beat from the last
+ * Program change N: preset N + 1 (an empty one: nothing). A CC does what it is assigned to (ccmap.h, midiassign.h), and
+ * nothing by itself (build 181). On the chosen channel (Settings > MIDI; all by default). MIDI clock (Settings: off by default) sets the tempo like tap does: the beat from the last
  * 4 beats' ticks (24 a beat), applied when it moves by 2 % or, once 4 beats are in, by 2 ms (the ticks are read in
  * the main loop: a few ms of jitter each, averaged out). Start / stop / a gap of 250 ms start the count over. */
 static uint32_t mclk_t[5], mclk_last;
@@ -3371,18 +3366,10 @@ __attribute__((noipa)) static void midi_in(const uint8_t *p, uint32_t us)   /* o
     if (pd_midi(st, d1, d2)) return;                       /* build 124: a MIDI pedal's, a button's, or learning one */
     if ((st & 0xF0) == 0xB0 && mine && cc_learn_on) { cc_learn(d1); return; }   /* v55: MIDI learn: to the selected control */
     if (ma_midi(st, d1, d2)) return;                       /* build 179: an action's button */
-    if ((st & 0xF0) == 0xB0 && cc_applyf(d1, (float)d2 * (1.0f / 127.0f), (st & 15) + 1)) return;   /* v55: an assigned CC
-                                                              (its fixed job skipped); build 104: a map's own channel */
+    if ((st & 0xF0) == 0xB0 && cc_applyf(d1, (float)d2 * (1.0f / 127.0f), (st & 15) + 1)) return;   /* v55: an assigned
+                                                              CC; build 104: a map's own channel */
     if (!mine) return;
-    if ((st & 0xF0) == 0xC0) { if (d1 >= sidx(&s_pc_off)) ctl_preset(d1 - sidx(&s_pc_off), SRC_MIDI); return; }
-    if ((st & 0xF0) != 0xB0) return;
-    if (d1 >= MIDI_CC_BLOCK && d1 < MIDI_CC_BLOCK + NBLOCKS) ctl_block(d1 - MIDI_CC_BLOCK, d2 >= 64, SRC_MIDI);
-    else if (d1 == MIDI_CC_TAP) { if (d2 >= 64) ctl_tap(main_ms, SRC_MIDI); }
-    else if (d1 >= MIDI_CC_LOOP && d1 < MIDI_CC_LOOP + 4) { if (d2 >= 64) loop_do(LOOP_A + (d1 - MIDI_CC_LOOP)); }
-    else if (d1 == MIDI_CC_TUNER) ctl_tuner(d2 >= 64, SRC_MIDI);
-    else if (d1 == MIDI_CC_SCENE) { if (d2 < SCENES) ctl_scene(d2, SRC_MIDI); }
-    else if ((d1 == MIDI_CC_PREV || d1 == MIDI_CC_NEXT) && d2 >= 64) ctl_preset_step(d1 == MIDI_CC_NEXT ? 1 : -1, SRC_MIDI);
-    else if (d1 == MIDI_CC_HOME && d2 >= 64) ui_home_button();
+    if ((st & 0xF0) == 0xC0 && d1 >= sidx(&s_pc_off)) ctl_preset(d1 - sidx(&s_pc_off), SRC_MIDI);
 }
 static uint32_t clock_us(void)                             /* microseconds, from the cycle counter (wraps: 71 min) */
 {

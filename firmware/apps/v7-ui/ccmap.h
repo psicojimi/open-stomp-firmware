@@ -2,7 +2,7 @@
  * A map of CC number -> target (a parameter by its key name) and a range, in two layers: the global map (Settings,
  * up to CC_G entries) and the loaded preset's (up to CC_P), whose entries for a CC replace all of the global map's for
  * that CC while the preset is loaded (an entry with no target just silences the global one there). One CC may drive
- * several targets; a CC nobody assigned keeps its fixed job (80..87 blocks, 64 tap, 68 tuner, ...).
+ * several targets; a CC nobody assigned does nothing (build 181).
  * Value: CC 0..127 runs over the range lo..hi (percent of the target's own range: lo > hi turns it round), linear,
  * along a log scale for frequencies / rates / times (lo > 0, hi >= 10 lo), rounded for lists; switches: >= 64 on.
  * MIDI out: a change made on the pedal (or over USB) to a mapped parameter of the preset is sent as its CC.

@@ -101,7 +101,7 @@ the amp model, the IR, and the chain (its blocks and their order).
 
 - On Home, turn to the scene boxes, press, turn to pick (it switches as you turn), press or HOME when done.
 - Footswitches in Scenes mode (previous / next, wrapping), or a Stomp footswitch set to **Scene 1** ... **Scene 4**.
-- Button actions **Previous Scene** / **Next Scene** (**Settings > Knob and Buttons > Button Shortcuts**), or MIDI CC 69.
+- Button actions **Previous Scene** / **Next Scene** (**Settings > Knob and Buttons > Button Shortcuts**), or the scenes' MIDI actions.
 
 ![Scene 3 on Home](images/home-scene-3.png)
 

@@ -1545,27 +1545,36 @@ if "command" in sym and "accept_upload" in sym:
     cmd("events on"); feed()
     setf("gate", 1.0); feed()
     wf(sym["s_midi_ch"], 2.0)
+    was_ = [getf(k_) for k_ in ("gate", "amp", "delay_ms")] + [rb("tun_on"), rb("scene_cur"), rb("preset_cur"), rb("LP")]
+    for cc_ in range(128):                                  # build 181: no CC does anything until it is assigned
+        for v_ in (127, 0, 1):
+            midi((0xB1, cc_, v_))
+    m0, e0 = feed()
+    check("app (build 181): MIDI: no CC has a job of its own: all 128 change nothing", m0 == [] and e0 == []
+          and was_ == [getf(k_) for k_ in ("gate", "amp", "delay_ms")] + [rb("tun_on"), rb("scene_cur"), rb("preset_cur"), rb("LP")], f"{m0} {e0}")
+    cmd("cc set g 80 gate"); cmd("cc set g 82 amp")
     midi((0xB0, 80, 0)); g_ch1 = getf("gate"); midi((0xB1, 80, 0)); g_ch2 = getf("gate")
     m1, e1 = feed()
     midi((0xB1, 80, 127), (0xB1, 82, 0)); m2, e2 = feed()
-    check("app: MIDI: CC 80..87 switch the blocks (>= 64 on), only on the chosen channel (2 here); a MIDI change "
+    check("app: MIDI: CCs assigned to the blocks switch them (>= 64 on), only on the chosen channel (2 here); a MIDI change "
           "isn't sent back out as MIDI; USB events mark it ' midi'",
           g_ch1 == 1.0 and g_ch2 == 0.0 and m1 == [] and e1 == ["ev gate=0.000 midi"] and getf("gate") == 1.0
           and getf("amp") == 0.0 and m2 == [] and e2 == ["ev gate=1.000 midi", "ev amp=0.000 midi"], f"{g_ch1} {g_ch2} {m1} {e1} {m2} {e2}")
-    wf(sym["s_midi_ch"], 0.0)
+    wf(sym["s_midi_ch"], 0.0); cmd("cc clear g"); feed()
     cmd("preset_save 7 Midi Seven"); wr(sym["preset_cur"], -1); feed()       # (saving made it current)
     midi((0xC0, 6)); pc7 = rb("preset_cur"); m3, e3 = feed()
     midi((0xC0, 98)); pc99 = rb("preset_cur"); feed()
     check("app: MIDI: program change 6 loads preset 7 (one ' midi' event, nothing sent back); an empty preset: nothing",
           pc7 == 6 and m3 == [] and e3 == ["ev preset=7.000 midi"] and pc99 == 6, f"{pc7} {m3} {e3} {pc99}")
-    midi((0xB0, 68, 127)); t1 = rb("tun_on"); m4, e4 = feed(); midi((0xB0, 68, 0)); t0 = rb("tun_on"); feed()
-    check("app: MIDI: CC 68 tuner on (>= 64) / off", t1 == 1 and t0 == 0 and m4 == [] and e4 == ["ev tuner=1.000 midi"],
+    cmd("ma set g 100 cc 68 1"); cmd("ma set g 10 cc 64 1")
+    midi((0xB0, 68, 127)); t1 = rb("tun_on"); m4, e4 = feed(); midi((0xB0, 68, 0)); midi((0xB0, 68, 127)); t0 = rb("tun_on"); feed()
+    check("app: MIDI: CC 68 on the Tuner action: a press opens it, the next closes it; not sent back out", t1 == 1 and t0 == 0 and m4 == [] and e4 == ["ev tuner=1.000 midi"],
           f"{t1} {t0} {m4} {e4}")
     setf("delay_note", 0); feed()
     for t_ in (50000, 50500, 51000):
         wr(sym["main_ms"], t_); midi((0xB0, 64, 127)); midi((0xB0, 64, 0))   # (a switch's release: not a tap)
     tp = getf("delay_ms"); m5, e5 = feed()
-    check("app: MIDI: CC 64 taps (>= 64; 0 is a release): 3 at 120 BPM -> 500 ms", tp == 500 and e5 == ["ev delay_ms=500.000 midi"],
+    check("app: MIDI: CC 64 on Tap tempo taps (>= 64; 0 is a release): 3 at 120 BPM -> 500 ms", tp == 500 and e5 == ["ev delay_ms=500.000 midi"],
           f"{tp} {e5}")
     # clock: 125 BPM (20 ms ticks): the tempo follows after a beat; with clock sync off, ticks do nothing
     us = 1_000_000
@@ -1609,7 +1618,7 @@ if "command" in sym and "accept_upload" in sym:
     wf(sym["s_fs_r"], 10.0); mo.clear(); call("fs_action", 1); n3 = list(mo); wf(so + 4 * 4, 0.0)   # (Stomp: Tap tempo)
     wf(sym["s_pc_off"], 1.0); wr(sym["preset_cur"], -1); feed(); midi((0xC4, 7)); n4p = rb("preset_cur"); feed()
     wr(sym["preset_cur"], -1); feed(); cmd("preset 7"); n5, _ = feed(); wf(sym["s_pc_off"], 0.0)
-    wf(spt, 0.0); call("midi_masks"); cmd("tuner on"); n6, _ = feed(); midi((0xB4, 68, 0)); n6t = rb("tun_on")
+    wf(spt, 0.0); call("midi_masks"); cmd("tuner on"); n6, _ = feed(); cmd("ma set g 100 cc 68 5"); midi((0xB4, 68, 127)); n6t = rb("tun_on")
     cmd("tuner off"); feed(); wf(spt, 1.0)
     wf(spt + 8, 1.0); call("midi_masks"); wr(sym["midi_src"], 1); mo.clear(); midi((0xB4, 100, 5)); n7 = list(mo)
     wr(sym["midi_src"], 0); mo.clear(); midi((0xB4, 100, 6)); n8 = list(mo); wf(spt + 8, 0.0); call("midi_masks")
@@ -1621,7 +1630,7 @@ if "command" in sym and "accept_upload" in sym:
           and n5 == [bytes([0x0C, 0xC8, 7, 0])] and n6 == [] and n6t == 1 and n7 == [bytes([0x0B, 0xB4, 100, 5])]
           and n8 == [] and mk == (79.0, 3.0), f"{n1} {n2} {n3} {n4p} {n5} {n6} {n6t} {n7} {n8} {mk}")
     # 8g2. v55: assignable CCs (ccmap.h): a global map and the preset's; ranges; log / list / switch targets; an
-    # assigned CC replaces its fixed job; MIDI out of mapped values; learn; stored with the settings / the preset
+    # MIDI out of mapped values; learn; stored with the settings / the preset
     wf(sym["s_midi_ch"], 0.0); cmd("events off"); feed()
     def ccl(c_):
         out.clear(); cmd(c_); return "".join(out).strip()
@@ -1655,8 +1664,8 @@ if "command" in sym and "accept_upload" in sym:
     g_b = getf("gate"); midi((0xB0, 80, 127)); g_a, dm80 = getf("gate"), getf("delay_mix")
     exp_m = 40 * (500 / 40) ** (64 / 127)
     check("app (v55): CC 20 0..127 -> delay mix 0..1 (64: 0.504); CC 21 -> drive 0.2..0.6 (its range); CC 22 -> bass "
-          "frequency 40..500 Hz on a log scale (64: ~143 Hz); CC 23 -> delay type rounded (4, 1); CC 80 (Gate's fixed "
-          "CC) assigned: delay mix, not the gate",
+          "frequency 40..500 Hz on a log scale (64: ~143 Hz); CC 23 -> delay type rounded (4, 1); CC 80 "
+          "assigned: delay mix, not the gate",
           vals[0] == 1.0 and vals[1] == 0.0 and abs(vals[2] - 64 / 127) < 1e-4 and abs(vals[3] - 0.6) < 1e-4
           and abs(vals[4] - 0.2) < 1e-4 and abs(vals[5] - 40) < 0.05 and abs(vals[6] - 500) < 0.5
           and abs(vals[7] - exp_m) < 0.5 and vals[8] == 4.0 and vals[9] == 1.0 and g_a == g_b and dm80 == 1.0,
@@ -1698,7 +1707,7 @@ if "command" in sym and "accept_upload" in sym:
           "the global map saved with the settings ('@delay_mix') and read back",
           v0_ == 0.0 and v1_ == 1.0 and bpm_ == 240.0 and sres == 0 and b"@delay_mix" in simg and b"@volume" in simg
           and n_g == n_g2 == 8, f"{v0_} {v1_} {bpm_} {sres} {n_g} {n_g2}")
-    # build 104: MIDI > Incoming: the fixed jobs (rows 1..11; CC 70 since build 150), then a row per mapping (from 13); a press opens the CC
+    # build 104: MIDI > Incoming: the program changes (row 1), then a row per mapping (from 3); a press opens the CC
     # editor (Remove: row 9; Map: row 8)
     # build 104: a mapping's own channel: CC 40 on channel 3 only (the receive channel: all); stored as "@C<target>"
     ccl("cc set g 40 delay_mix"); e40 = sym["ccg"] + 12 * (rd(sym["nccg"]) - 1); mu.mem_write(e40 + 3, b"\x03")
@@ -1710,7 +1719,7 @@ if "command" in sym and "accept_upload" in sym:
           "read back with it", c1 == 0.25 and c3 == 1.0 and b"@Cdelay_mix" in simg2 and ch40 == [3], f"{c1} {c3} {ch40}")
     call("cc_rows_build")
     call("ui_sys_button"); call("ui_input", 6, 0, 0); call("ui_input", 0, 1, 0); call("ui_input", 2, 0, 0)
-    call("ui_input", 0, 1, 0); s_in = ustr(); call("ui_input", 9, 0, 0); s_row = ustr()
+    call("ui_input", 0, 1, 0); s_in = ustr(); call("ui_input", 1, 0, 0); s_row = ustr()
     call("ui_input", 0, 1, 0); s_ed = ustr(); call("ui_input", 6, 0, 0); call("ui_input", 0, 1, 0); s_rm = ustr()
     n_rm = rd(sym["nccg"]); lst_r = ccl("cc")
     call("ui_input", 0, 1, 0); call("ui_input", 5, 0, 0); call("ui_input", 0, 1, 0); call("ui_input", 1, 0, 0)
@@ -1720,9 +1729,9 @@ if "command" in sym and "accept_upload" in sym:
     check("app (v55, build 104): MIDI > Incoming: a mapping's row opens the CC editor; Remove drops its entry (CC 20 "
           "delay mix) and goes back; the next row's Map set to This preset moves its entry (CC 21 drive, 20..60 %) "
           "into the preset's map",
-          s_in == "settings:18.1" and s_row == "settings:18.13" and s_ed == "settings:19.1" and s_rm == "settings:18.13"
+          s_in == "settings:18.1" and s_row == "settings:18.3" and s_ed == "settings:19.1" and s_rm == "settings:18.3"
           and n_rm == 7 and "g,20,delay_mix" not in lst_r and lst_mv.startswith("cc n=6/3") and "g,21," not in lst_mv
-          and "p,21,drive,20,60" in lst_mv and s_back == "settings:18.13",
+          and "p,21,drive,20,60" in lst_mv and s_back == "settings:18.3",
           f"{s_in} {s_row} {s_ed} {s_rm} {n_rm} {lst_r!r} {lst_mv!r} {s_back}")
     ccl("cc clear g"); ccl("cc clear p"); call("ui_input", 0, 0, 1); cmd("preset_delete 9"); wr(sym["preset_cur"], -1)
     mu.mem_write(sym["cc_vol"], struct.pack("<f", 1.0))
@@ -1887,9 +1896,10 @@ if "command" in sym and "accept_upload" in sym:
     check("app: scenes: a reload, then 'scene 2' at once (as MIDI sends PC then CC 69): it waits for the preset to "
           "settle, then scene 2 as saved; the shared IR as saved",
           st1 == 1 and pend == 0 and after == (1,) + f32(0.8, 1.0, 0.2, 1.0) and call("p_edited") == 0, f"{st1} {pend} {after} {e2}")
-    midi((0xB0, 69, 2)); m3, e3 = feed(); s3 = (rb("scene_cur"), getf("drive"), getf("tone"))
-    midi((0xB0, 69, 9)); s9 = rb("scene_cur")
-    check("app: scenes: MIDI CC 69 = 2 -> scene 3 (a copy of scene 1), not sent back; 9 ignored",
+    cmd("ma clear g"); cmd("ma set g 15 cc 69 1")
+    midi((0xB0, 69, 127)); m3, e3 = feed(); s3 = (rb("scene_cur"), getf("drive"), getf("tone"))
+    midi((0xB0, 69, 0)); s9 = rb("scene_cur"); cmd("ma clear g")
+    check("app: scenes: a CC on Scene 3 -> scene 3 (a copy of scene 1), not sent back; its release: nothing",
           s3 == (2,) + f32(0.3, 0.9) and m3 == [] and e3 == ["ev scene=3.000 midi"] and s9 == 2, f"{s3} {m3} {e3} {s9}")
     NB_ = 8
     wf(sym["s_fs_r"], 3.0 + NB_); call("fs_action", 1); a1 = rb("scene_cur"); call("fs_action", 1); a2 = rb("scene_cur")
@@ -2037,12 +2047,12 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_select", 2); q12 = ustr(); call("ui_input", 0, 0, 1); q13 = ustr()
     call("ui_home_button"); q14 = ustr(); call("ui_home_button"); q15 = ustr()
     call("ui_input", 0, 1, 0); call("ui_home_button"); q16 = ustr()
-    midi((0xB0, 70, 127)); q17 = ustr(); midi((0xB0, 70, 0)); q18 = ustr(); midi((0xB0, 70, 127)); q19 = ustr()
+    cmd("ma set g 104 cc 70 1"); midi((0xB0, 70, 127)); q17 = ustr(); midi((0xB0, 70, 0)); q18 = ustr(); midi((0xB0, 70, 127)); q19 = ustr(); cmd("ma clear g")
     check("app (#79): the Performance Home: the default (PF perf 1, names 0); hidden, a turn shows the next preset and "
           "loads it once the knob rests (not after one refresh; by 7, 350 ms), and back (a quick back and forth loads nothing in between); a press: the name; left: the scenes, the gear (with a Preset page); right: the chain strip (stops there); another preset hides the "
           "knob; the strip opens the chain view; a block page's HOME goes back to it, HOME again to the Performance "
           "Home; there, the knob hidden, Back (the HOME button) opens the chain view and Back comes back (the knob shown: it only hides it); a block selected (ui_select): the chain view, Back: the Performance Home; there, the knob hidden, HOME toggles the chain view "
-          "and the Performance Home; the knob shown, HOME hides it; MIDI CC 70 (>= 64) is HOME (0: nothing)",
+          "and the Performance Home; the knob shown, HOME hides it; a CC on the Home view action (>= 64) is HOME (0: nothing)",
           pfb == bytes([1, 0]) and q0 == "perf" and c1w == c0 and c1x == c0 and c1 == e1 != c0 and q1 == "perf" and c2w == e1 and c2 == c0 and q2 == "perf:preset"
           and q3 == "perf:scenes" and q4 in ("perf:gear", "perf:scenes") and q5 == "perf:chain" and q6 == "perf" and q7.startswith("home:")
           and q8.endswith(":0") and not q8.startswith("home") and q9 == q7 and q10 == "perf" and q11.startswith("home:") and q11b == "perf" and q11c == "perf"
@@ -2212,14 +2222,16 @@ if "command" in sym and "accept_upload" in sym:
     wr(sym["loop_prev"], 2); wr(sym["fs_lhold"], 1); mu.mem_write(sym["fs_lhold_at"], struct.pack("<I", 95000))
     fsi(0, 0, 2, 95800); lrun(2, 0.0); clr = (lstate(), llen())
     check("app: right: stops (4); held: clears (fades, then empty)", stop_st == 4 and clr == (0, 0), f"{stop_st} {clr}")
-    midi((0xB0, 60, 127)); m_rec = lstate(); lrun(200, 0.3); midi((0xB0, 60, 127)); m_play = lstate()
-    midi((0xB0, 61, 127)); m_stop = lstate(); midi((0xB0, 63, 127)); lrun(2, 0.0); m_clr = lstate()
+    for a_, c_ in ((17, 60), (18, 61), (103, 63)):
+        cmd(f"ma set g {a_} cc {c_} 1")
+    midi((0xB0, 60, 127)); midi((0xB0, 60, 0)); m_rec = lstate(); lrun(200, 0.3); midi((0xB0, 60, 127)); m_play = lstate()
+    midi((0xB0, 61, 127)); m_stop = lstate(); midi((0xB0, 63, 127)); lrun(2, 0.0); m_clr = lstate(); cmd("ma clear g")
     out.clear(); hk = [stub("usb_write", grab_write)]
     cmd("loop a"); lrun(200, 0.2); cmd("loop a"); u_st, u_len = lstate(), llen()
     cmd("loop clear"); lrun(2, 0.0); u_clr = lstate(); cmd("loop x")
     for h in hk:
         mu.hook_del(h)
-    check("app: MIDI CC 60 rec / play, 61 stop, 63 clear; USB 'loop a' (record, play: 6400 samples), 'loop clear'",
+    check("app: the looper's actions by MIDI: rec / play, stop, clear; USB 'loop a' (record, play: 6400 samples), 'loop clear'",
           (m_rec, m_play, m_stop, m_clr) == (1, 2, 4, 0) and (u_st, u_len, u_clr) == (2, 6400, 0)
           and "? loop a|b|undo|redo|clear|half|rev|wave" in "".join(out), f"{(m_rec, m_play, m_stop, m_clr)} {(u_st, u_len, u_clr)} {''.join(out)!r}")
     # build 140: 'loop half' / 'loop rev' (on, off, or switch), 'loop wave' (240 peaks in hex); Sync to drums with

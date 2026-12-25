@@ -51,7 +51,7 @@ Footswitches and Power): it is the same setting, so changing it on one changes i
 **Presets**
 
 - **Wrap Around** [On]: preset steps wrap from the last preset to the first. Off: they stop there (**Last preset**,
-  **First preset**). This goes for the footswitches, the button actions and MIDI CC 71 / 72.
+  **First preset**). This goes for the footswitches, the button actions and the MIDI actions.
 - **After a Preset: Scenes** [Off]: picking a preset in Presets mode switches to Scenes mode (when Scenes is in the
   cycle).
 - **Preset at Power-On** [Last used]: Last used (the last preset loaded or saved), First saved (the lowest saved slot),
@@ -298,10 +298,7 @@ More in [MIDI](midi-bluetooth-usb.md#midi).
 
 ### Incoming
 
-Everything the pedal responds to. First the fixed jobs, read only: **PC 0-99** (presets 1 to 100), **CC 69** (scene),
-**CC 71 / 72** (previous / next preset), **CC 80-87** (blocks on/off), **CC 60 / 61** (looper rec / stop), **CC 62 /
-63** (looper undo / clear), **CC 64** (tap tempo), **CC 68** (tuner) and **CC 70** (Home view: HOME). A fixed job that a mapping takes over is
-dimmed and says **overridden**.
+The program changes (**PC 0-99**: presets 1 to 100), which are read only. No CC has a job until you give it one.
 
 Then, under **Mapped**, one row per mapping: its CC (and channel, if it has its own) and what it drives, for example
 **CC 20**, **Delay mix, Global**. Press a mapping to open its editor:

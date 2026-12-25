@@ -144,6 +144,7 @@ static void loop_hold(int a)                               /* a looper footswitc
     ui_message(r == 1 ? "Looper: undone" : r == 2 ? "Looper: redone" : r == 3 ? "Looper: dropped" : "Looper: nothing to undo", "");
 }
 /* job a (lab_fs's numbers) for footswitch side (-1: a MIDI button, build 123: no hold after it, no Per Preset) */
+static uint8_t fs_src;                                     /* build 181: SRC_PEDAL, or SRC_MIDI (an action's button: not sent back out) */
 static void fs_do(int a, int side)
 {
 #ifdef OPENSTOMP_CUSTOM_HOME
@@ -155,10 +156,10 @@ static void fs_do(int a, int side)
         asked = 0;
     }
 #endif
-    if (a < 2) { ctl_preset_step(a ? 1 : -1, SRC_PEDAL); return; }
-    if (a == 2 + (int)NBLOCKS) { ctl_tap(fs_at ? fs_at : main_ms, SRC_PEDAL); return; }
-    if (a == FS_SCENE_PREV || a == FS_SCENE_NEXT) { ctl_scene_go(0, a == FS_SCENE_NEXT ? 1 : -1, SRC_PEDAL); return; }
-    if (a >= FS_SCENE_1 && a < FS_SCENE_1 + SCENES) { ctl_scene(a - FS_SCENE_1, SRC_PEDAL); return; }
+    if (a < 2) { ctl_preset_step(a ? 1 : -1, fs_src); return; }
+    if (a == 2 + (int)NBLOCKS) { ctl_tap(fs_at ? fs_at : main_ms, fs_src); return; }
+    if (a == FS_SCENE_PREV || a == FS_SCENE_NEXT) { ctl_scene_go(0, a == FS_SCENE_NEXT ? 1 : -1, fs_src); return; }
+    if (a >= FS_SCENE_1 && a < FS_SCENE_1 + SCENES) { ctl_scene(a - FS_SCENE_1, fs_src); return; }
     if (a == FS_PP) {                                      /* build 117 (#57): a hold then maps it (fs_input) */
         if (side < 0) return;
         fsm_press(side);
@@ -175,6 +176,6 @@ static void fs_do(int a, int side)
     int t = fs_target(a);                                  /* (build 115: a block job: its block, a copy's too) */
     if (t >= 0 && !inst_in(t)) { ui_message(ublk[t].name, ": not in this chain"); return; }   /* (build 116: nothing
                                                               to switch: no "on", no edited preset) */
-    ctl_inst(t, -1, SRC_PEDAL);
+    ctl_inst(t, -1, fs_src);
 }
 __attribute__((noipa)) static void fs_action(int side) { fs_do(fs_job(side), side); }   /* noipa: tests call it */

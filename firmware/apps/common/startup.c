@@ -4,7 +4,7 @@
 #include "rt.h"
 
 extern uint32_t __stack_top, __data_start, __data_end, __data_load, __bss_start, __bss_end, __usbram_start, __usbram_end,
-                __ocram_start, __ocram_end;
+                __ocram_start, __ocram_end, __sdram_start, __sdram_end, __tuner_start, __tuner_end;
 extern void (*__init_array_start[])(void), (*__init_array_end[])(void);
 extern int main(void);
 
@@ -54,6 +54,9 @@ void __attribute__((noreturn)) app_start(void)
     for (uint32_t *d = &__usbram_start; d < &__usbram_end; ) *d++ = 0;   /* OCRAM USB buffers */
     for (uint32_t *d = &__ocram_start; d < &__ocram_end; ) *d++ = 0;     /* build 109: the rest, like .bss (cold data
                                                                              moved out of DTCM relies on it) */
+    for (uint32_t *d = &__sdram_start; d < &__sdram_end; ) *d++ = 0;     /* build 181: and the SDRAM's (the boot program
+                                                                             set it up; 1 MB, some 20 ms) */
+    for (uint32_t *d = &__tuner_start; d < &__tuner_end; ) *d++ = 0;
     for (void (**f)(void) = __init_array_start; f < __init_array_end; f++) (*f)();   /* C++ statics */
     main();
     for (;;) { }

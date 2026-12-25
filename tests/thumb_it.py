@@ -35,9 +35,9 @@ from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_XPSR
 IT_BITS = (3 << 25) | (0x3F << 10)                        # xPSR ICI/IT fields
 
 
-def _code_ranges(elf):
-    """(start, end) of Thumb code in .text, from the ARM mapping symbols."""
-    text = elf.get_section_by_name(".text")
+def _code_ranges(elf, section):
+    """(start, end) of Thumb code in a section, from the ARM mapping symbols."""
+    text = elf.get_section_by_name(section)
     lo, hi = text["sh_addr"], text["sh_addr"] + text["sh_size"]
     marks = sorted((s["st_value"], s.name[:2]) for s in elf.get_section_by_name(".symtab").iter_symbols()
                    if s.name[:2] in ("$t", "$d", "$a") and lo <= s["st_value"] < hi)
@@ -49,8 +49,13 @@ def _code_ranges(elf):
     return out, text.data(), lo
 
 
-def post_it_addresses(elf):
-    ranges, data, base = _code_ranges(elf)
+def post_it_addresses(elf, sections=(".text", ".res")):
+    """(.res: the code run in place from the flash; build 181: a push skipped there, tests/emu_fuzz.py)"""
+    return sorted(a for s in sections if elf.get_section_by_name(s) for a in _post_it(elf, s))
+
+
+def _post_it(elf, section):
+    ranges, data, base = _code_ranges(elf, section)
     hw = lambda a: data[a - base] | data[a - base + 1] << 8
     is32 = lambda h: (h >> 11) in (0b11101, 0b11110, 0b11111)
     out = set()
@@ -75,7 +80,7 @@ def post_it_addresses(elf):
 STATS = {"stale": 0}                                     # times it had to step in
 
 
-def install(mu, elf, default=True):
+def install(mu, elf, default=True, sections=(".text", ".res"), hooks=None):   # hooks: a list, given their handles
     import os
     on = {"on": True, "off": False}.get(os.environ.get("EMU_IT", ""), default)
     if not on:
@@ -83,7 +88,7 @@ def install(mu, elf, default=True):
     if os.environ.get("EMU_IT_STATS"):                    # at exit: how often it had to step in
         import atexit
         atexit.register(lambda: print(f"thumb_it: stale IT state fixed {STATS['stale']} times"))
-    addrs = post_it_addresses(elf)
+    addrs = post_it_addresses(elf, sections)
     armed = set()
 
     def hook(uc, addr, size, data):
@@ -98,5 +103,7 @@ def install(mu, elf, default=True):
             uc.reg_write(UC_ARM_REG_PC, addr | 1)      # re-enter here: fresh translation, clean IT state
 
     for a in addrs:
-        mu.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
+        h = mu.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
+        if hooks is not None:
+            hooks.append(h)
     return len(addrs)

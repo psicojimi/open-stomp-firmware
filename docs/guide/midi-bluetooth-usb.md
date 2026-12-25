@@ -35,19 +35,13 @@ work the same way.
 - **MIDI Thru** (off by default): messages that come in on one port go out of the other, for example from a
   Bluetooth controller to a computer on USB.
 
-**What the pedal understands** (the fixed jobs; **MIDI > Incoming** lists them too):
+**What the pedal understands** by itself. No CC does anything until you assign it: a control
+([Assign a knob](#assign-a-knob)), or an action such as the tuner, a scene, tap tempo, the looper or Home view
+(**MIDI > Actions**).
 
 | Message | Does |
 |---|---|
 | Program change 0 to 99 | Loads preset 1 to 100 (an empty slot: nothing). With **PC Offset: PC 1 = Preset 1**: program change 1 to 100. |
-| CC 60 / 61 (value 64 or more) | Looper left (rec / play / dub) / right (stop / play). |
-| CC 62 / 63 (value 64 or more) | Looper undo / redo (62), clear (63). |
-| CC 64 (value 64 or more) | Tap tempo. |
-| CC 68 | Tuner: 64 or more on, below 64 off. |
-| CC 69, value 0 to 3 | Scene 1 to 4. Sent right after a program change, it waits for the preset. |
-| CC 70 (value 64 or more) | HOME: on Home, switches between the Performance Home and the chain view; elsewhere, goes back to Home. |
-| CC 71 / 72 (value 64 or more) | Previous / next saved preset. |
-| CC 80 to 87 | Gate, OD/FX, Amp, Cab, EQ, Mod, Delay, Reverb (the first of each kind): 64 or more on, below 64 off. A copy (a second OD/FX, Amp or Cab) and the Wah have no fixed CC: map one. |
 | Clock, Start, Stop | Tempo, with **Clock Sets the Tempo** on. |
 
 **What the pedal sends**, on the **Send On** channel. **MIDI > Outgoing** has a switch for each:
@@ -98,7 +92,7 @@ with both, assign it there too.
 ### Buttons for actions
 
 **Settings > MIDI > Actions** lists what a button can do: **Scene 1** to **4**, previous / next scene, previous / next
-preset, **Tuner**, **Tap tempo**, **Footswitch mode**, the looper, and the blocks of the chain on / off (also **On / Off** in a
+preset, **Tuner**, **Tap tempo**, **Footswitch mode**, **Home view**, the looper, and the blocks of the chain on / off (also **On / Off** in a
 block's Assign MIDI). Press one, then press the button on your controller: a CC, a note or a program change. A message
 that does something already is asked about first, as above.
 

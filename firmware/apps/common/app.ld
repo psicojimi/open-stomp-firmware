@@ -36,8 +36,10 @@ SECTIONS
     /* (the controller's queue heads first: they need 2 KB alignment, which after the others left a 1 KB hole) */
     .usbram (NOLOAD) : { __usbram_start = .; *dcd_ci_hs.o(.usbram*) *(.usbram*) . = ALIGN(4); __usbram_end = .; } > OCRAM
     .ocram (NOLOAD) : { . = ALIGN(8); __ocram_start = .; *(.ocram*) . = ALIGN(4); __ocram_end = .; } > OCRAM   /* zeroed at start (build 109) */
-    .sdram (NOLOAD) : { . = ALIGN(8); *(.sdram*) . = ALIGN(4); } > SDRAM     /* not zeroed: users clear what they use */
-    .tuner 0x80200000 (NOLOAD) : { *(.tuner*) . = ALIGN(4); } > SDRAM     /* v39: its own 1 MB (MPU region 11, write-back) */
+    /* build 181: .sdram and .tuner are zeroed at start too (startup.c): a table read before it was filled held garbage
+     * at power-on, and crashed (build 179). .looper isn't (25 MB: the looper reads only what it recorded) */
+    .sdram (NOLOAD) : { . = ALIGN(8); __sdram_start = .; *(.sdram*) . = ALIGN(4); __sdram_end = .; } > SDRAM
+    .tuner 0x80200000 (NOLOAD) : { __tuner_start = .; *(.tuner*) . = ALIGN(4); __tuner_end = .; } > SDRAM     /* v39: its own 1 MB (MPU region 11, write-back) */
     /* v75: 0x80300000 .. 0x80700000 is the effect modules' RAM (drivers/fxmods.h; MPU region 15) */
     .looper 0x80700000 (NOLOAD) : { *(.looper*) } > SDRAM     /* v45: to the end (MPU regions 12..14, write-back) */
     __image_end = LOADADDR(.data) + SIZEOF(.data);

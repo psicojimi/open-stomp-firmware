@@ -98,7 +98,7 @@ you play them. Too high and quiet notes, or the end of a long note, get cut.
 usually where you want it: it cleans up the noise before the gain makes it louder. In a Free chain you can put it anywhere,
 for example after a fuzz.
 
-**Defaults.** On, in a new Fixed preset. MIDI CC 80 switches it.
+**Defaults.** On, in a new Fixed preset.
 
 </details>
 
@@ -170,7 +170,7 @@ level knob at 5.0 is about as loud as the block switched off, whatever the gain;
 **Changing the type** fades the old one out and the new one in (8 ms each), so it doesn't click.
 
 **In the chain.** In a Free chain you can have up to 3 OD/FX, for example a compressor, then a boost into a drive.
-A Fixed chain starts with it after the Gate, before the Amp. MIDI CC 81 switches the first one.
+A Fixed chain starts with it after the Gate, before the Amp.
 
 **Cost.** The drive, distortion, fuzz and boost types cost a fair amount (the oversampling); the compressors very
 little. Off, the
@@ -245,8 +245,7 @@ name if the new model has it; otherwise the same place in the list.
 **Scenes** can change Input, Output, Engine and on/off, but not the model: it is the same in all four scenes.
 
 **In the chain.** Up to two Amps per chain (Free chains), each with its own model, Engine and levels: **Amp 1** and
-**Amp 2** on Home. They can go in a Split's rows. A Fixed chain has one, after OD/FX, before the Cab. MIDI CC 82
-switches the first.
+**Amp 2** on Home. They can go in a Split's rows. A Fixed chain has one, after OD/FX, before the Cab.
 
 **Cost.** The Amp is by far the heaviest block: about half of the processor in Native NAM A2 Lite, about 14 % as a
 Fitted Filter. The second Amp runs from slower memory and costs about a third more, so two Native Amps don't fit;
@@ -305,8 +304,8 @@ only, apart from the EQ block.
 level, the cuts and the Length.
 
 **In the chain.** Up to two Cabs per chain (Free chains), each with its own IR, Length, level and cuts, normally each
-right after an Amp; they can go in a Split's rows. Turn a Cab off if you go into a real guitar cab. MIDI CC 83
-switches the first. The second Cab's Length row lists every length, whatever its IR's.
+right after an Amp; they can go in a Split's rows. Turn a Cab off if you go into a real guitar cab.
+The second Cab's Length row lists every length, whatever its IR's.
 
 **Cost.** About a fifth of the processor at Full; see Length above. The second Cab costs about a third more (slower
 memory).
@@ -365,7 +364,7 @@ you're editing is the highlighted dot.
 match, or **Custom**. The presets are listed above. Extra EQ copies in a Free chain don't have the Preset row.
 
 **In the chain.** Up to 3 EQ in a Free chain: for example one before the amp to shape what hits it, one after the cab.
-A Fixed chain starts with it after the Cab. Off in a new preset. MIDI CC 84 switches the first one.
+A Fixed chain starts with it after the Cab. Off in a new preset.
 
 **Cost.** Small, whichever type.
 
@@ -412,7 +411,7 @@ Rates: Chorus 0.1 to 5 Hz, Vibrato 0.2 to 10 Hz, Flanger and Phaser 0.05 to 5 Hz
 to the dry signal (no tail).
 
 **In the chain.** Up to 3 Mod in a Free chain. A Fixed chain starts with it after the EQ, before the Delay. Off in a
-new preset. MIDI CC 85 switches the first one.
+new preset.
 
 **Cost.** Small.
 
@@ -607,7 +606,7 @@ Tap tempo sets the delay time from your taps. Ways to tap:
 - a Stomp footswitch set to **Tap tempo** (the left one by default);
 - a button with the **Tap tempo** action;
 - a pedal footswitch (Settings > Expression Pedal, the Tiny Stomp's Exp / Ctrl jack too) with the **Tap tempo** job;
-- MIDI CC 64, or MIDI clock (see [MIDI](midi-bluetooth-usb.md#midi)).
+- A button with the **Tap tempo** MIDI action, or MIDI clock (see [MIDI](midi-bluetooth-usb.md#midi)).
 
 The tempo is the average of the last three gaps between taps. Taps must be 0.1 to 2 s apart; a longer gap starts
 over. A Delay on **Sync: Tempo** (the default) takes the beat times its **Tap note**: **1/4**, **Dotted 1/8**

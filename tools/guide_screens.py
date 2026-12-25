@@ -29,13 +29,14 @@ import nam2os  # noqa: E402
 import nuxdfu  # noqa: E402
 
 from elftools.elf.elffile import ELFFile  # noqa: E402
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc, UcError  # noqa: E402
+from unicorn import UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc, UcError  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M7  # noqa: E402
 
 OUT = ROOT / "docs" / "guide" / "images"
 FX = 0x402A8000                  # FlexSPI
 FBA = 0x80000000                 # the framebuffer the UI draws into (RGB565)
 STOP = 0x3FF00
+XIP = 0x600C0000                 # the resource area, read in place
 BUF, SCR = 0x20230000, 0x20238000
 # The slots ("Model | Variant" makes a pack, as Open Stomp Manager names them): made-up names, not real gear's.
 NAM_NAMES = ("Brit Crunch | Edge", "Brit Crunch | Drive", "US Clean", "Bass Stack | Clean", "Bass Stack | Grit",
@@ -46,7 +47,7 @@ IR_NAMES = ("4x12 Vintage | Close", "4x12 Vintage | Room", "2x12 Open Back", "8x
 class Pedal:
     """The firmware in the emulator, started as main() starts it (no audio, no USB: the UI, the presets, the flash)."""
 
-    def __init__(self, elf_path, nam_path, tiny=False):
+    def __init__(self, elf_path, nam_path, tiny=False, guard=False):
         elf = ELFFile(open(elf_path, "rb"))
         tab = elf.get_section_by_name(".symtab")
         self.sym = {s.name: s["st_value"] for s in tab.iter_symbols()}
@@ -70,12 +71,14 @@ class Pedal:
                 mu.mem_write(sec["sh_addr"], bytes(sec["sh_size"]))
         mu.mem_write(0xE000ED88, struct.pack("<I", 0xF << 20))
         self.st = {"lut": list(struct.unpack_from("<64I", self.flash, 0x80)), "unlocked": False, "key": False,
-                   "wel": False, "rx": bytearray(), "need": 0, "tx": bytearray(), "prog": None, "cyc": 0}
+                   "wel": False, "rx": bytearray(), "need": 0, "tx": bytearray(), "prog": None, "cyc": 0, "writing": False, "clash": None}
         mu.mem_write(STOP, b"\x00\xbf\x00\xbf")
         mu.hook_add(UC_HOOK_MEM_READ, self._read, begin=0xE0001004, end=0xE0001007)
         mu.hook_add(UC_HOOK_MEM_READ, self._read, begin=FX, end=FX + 0x17F)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._write, begin=FX, end=FX + 0x400)
         mu.hook_add(UC_HOOK_CODE, lambda uc, a, s, d: uc.emu_stop(), begin=STOP, end=STOP)
+        for kind in (UC_HOOK_MEM_READ, UC_HOOK_BLOCK) if guard else ():   # (these hooks bring out the IT-block bug)
+            mu.hook_add(kind, self._xip, begin=XIP, end=XIP + 0x3FFFF)
         self.usb_host = False
         self.usb_biggest = 0                                  # the longest single write (the reply buffer's use)
         self.usb_out = bytearray()                            # what the firmware writes to USB (tools/pedal_pty.py)
@@ -83,7 +86,7 @@ class Pedal:
             at = self.sym[name] & ~1                          # (hooks first: later ones miss code already translated)
             mu.hook_add(UC_HOOK_CODE, fn, begin=at, end=at)
         import thumb_it  # (Unicorn's IT-block bug: tests/thumb_it.py)
-        thumb_it.install(mu, elf, default=False)
+        thumb_it.install(mu, elf, default=guard, sections=(".res",))
         for i in range((self.sym["__init_array_end"] - self.sym["__init_array_start"]) // 4):
             self.call_addr(self.rd(self.sym["__init_array_start"] + 4 * i))
         self.looper = (0, 0, 0, 0, 140, 0)
@@ -113,7 +116,9 @@ class Pedal:
         try:
             mu.emu_start(addr | 1, STOP, timeout=60_000_000)
         except UcError as e:
-            sys.exit(f"{addr:#x}: {e} at pc {mu.reg_read(UC_ARM_REG_PC):#x}")
+            sys.exit(f"{addr:#x}: {e} at pc {mu.reg_read(UC_ARM_REG_PC):#x} lr {mu.reg_read(UC_ARM_REG_LR):#x}")
+        if self.st["clash"]:
+            sys.exit(f"{addr:#x}: {self.st['clash']}")
         if mu.reg_read(UC_ARM_REG_PC) != STOP:
             sys.exit(f"{addr:#x}: did not return")
         r = mu.reg_read(UC_ARM_REG_R0)
@@ -145,6 +150,12 @@ class Pedal:
     def _usb_connected(self, uc, a, size, d):              # usb_connected(): only for tools/pedal_pty.py
         uc.reg_write(UC_ARM_REG_R0, int(self.usb_host))
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def _xip(self, uc, *_):
+        """The flash read in place while it is written: a bus fault on the pedal."""
+        if self.st["writing"] and not self.st["clash"]:
+            self.st["clash"] = f"the flash read while it is written, at pc {uc.reg_read(UC_ARM_REG_PC):#x}"
+            uc.emu_stop()
 
     def _read(self, uc, acc, a, size, v, d):
         st = self.st
@@ -189,6 +200,8 @@ class Pedal:
                 del st["rx"][:8]
         elif a == FX + 0xB8 and v & 1:
             st["rx"] = bytearray()
+        elif a == FX and v & 1:                               # (the soft reset at its end)
+            st["writing"] = False
 
     def _execute(self):
         st = self.st
@@ -197,6 +210,7 @@ class Pedal:
         cmd = st["lut"][seq * 4] & 0xFF
         if cmd == 0x06:
             st["wel"] = True
+            st["writing"] = True                              # (an erase or program: nothing reads the flash in place)
         elif cmd == 0x05:
             st["rx"] += bytes([2 if st["wel"] else 0] * max(size, 1))
         elif cmd == 0x35:
