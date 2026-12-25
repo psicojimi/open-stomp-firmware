@@ -9,7 +9,7 @@
 
 using E = fxe::Pick<ENG_KIND, ENG_TYPE>::E;
 alignas(64) static unsigned char obj[sizeof(E)];
-static_assert(E::NK <= OSFX_CALL_KNOBS, "knobs");
+static_assert(E::NK <= OSFX_MAX_KNOBS, "knobs");
 
 extern "C" void __cxa_pure_virtual() { for (;;) {} }
 
@@ -22,7 +22,13 @@ extern "C" __attribute__((section(".text.osfx_entry"), used)) void osfx_entry(os
     } else if (c->op == OSFX_OP_PROCESS) {
         int n = c->n > OSFX_MAX_BLOCK ? OSFX_MAX_BLOCK : c->n;
         float *y = E::STEREO && c->chans == 2 ? c->y : nullptr;     /* (chans 1: x alone, as a mono block) */
-        reinterpret_cast<E *>(obj)->process(c->x, y, n, c->on != 0, c->kn, c->k_ctl, c->flags);
+        const float *k = c->kn;
+        float all[OSFX_MAX_KNOBS];
+        if (E::NK > OSFX_CALL_KNOBS) {                      /* (the Parametric and 10-band EQs: ABI 3's second half) */
+            for (int i = 0; i < E::NK; i++) all[i] = i < OSFX_CALL_KNOBS ? c->kn[i] : c->kn_more[i - OSFX_CALL_KNOBS];
+            k = all;
+        }
+        reinterpret_cast<E *>(obj)->process(c->x, y, n, c->on != 0, k, c->k_ctl, c->flags);
         c->result = 1;
     }
 }

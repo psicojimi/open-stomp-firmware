@@ -70,7 +70,7 @@ struct osfx_header {
     uint32_t cost;                      /* instructions per 32-sample block (tools/osfx.py bench), 0: not measured */
     uint32_t flags;
     uint8_t kind, nknobs, nlabels;      /* kind: 0 Drive, 1 Mod, 2 Delay, 3 Reverb, 4 Other (os::Kind) */
-    uint8_t block;                      /* build 177: 0 the kind's block, else 5 Amp, 6 Comp (os::Kind): the block it is
+    uint8_t block;                      /* build 177: 0 the kind's block, else 5 Amp, 6 Comp, 7 Gate, 8 Wah, 9 Eq (os::Kind): the block it is
                                            for; its kind is then Drive, and firmware before that (which doesn't read
                                            this) plays it in OD/FX */
     char name[24];

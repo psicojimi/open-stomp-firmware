@@ -81,7 +81,7 @@ static const struct { const char *name; uint32_t port, bit; int block; uint32_t 
 #define NMOD (sizeof mod_btn / sizeof mod_btn[0])
 
 /* ---- parameters (shared by DSP, UI and USB) ---------------------------------------------- */
-static volatile float gate_on = 1, gate_thr = -60, drive_on = 1, drive = 0.3f, tone = 0.7f, mix = 1;
+static volatile float gate_on = 1, gate_thr = -60, gate_type = 0, drive_on = 1, drive = 0.3f, tone = 0.7f, mix = 1;
 /* OD/FX: the type (0 = the drive above, 1..9 = dsp/od_fx.h) and each type's knobs, 0..1 (kept per type) */
 static volatile float od_type = 0;
 static volatile float od_k[10][4] = {
@@ -552,14 +552,14 @@ static volatile float chain_row[NINST], st_mono[NINST];
 static float row_was[NINST];
 static volatile float s_out_stereo;                         /* (Settings > Audio > Output, below) */
 static int row_ok(int b) { int k = DSP_KIND(b); return b >= 0 && b < NINST && k != 0 && k != 9; }
-static int mono_ok(int b) { int k = DSP_KIND(b); return k == 1 || (k >= 5 && k <= 7) || k >= 10; }
+static int mono_ok(int b) { int k = DSP_KIND(b); return k <= 1 || (k >= 4 && k <= 8) || k >= 10; }
 /* v58: the extra copies' values (DSP_XKIND: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb): on, type, and that type's
  * controls in the main block's order (chain.h xslot; a delay: k[4] its time, k[5] its tap note). Build 139: the second
  * Amp: type its model (as amp_model), k[0..2] input, output, engine (amp_in, amp_out, amp_mode); the second Cab: type
  * its IR (as cab_ir), k[0..3] level, low cut, high cut, length (cab_level, cab_lcut, cab_hcut, cab_len). */
 static volatile float x_on[DSP_NX], x_type[DSP_NX], xk[DSP_NX][DSP_XK];
-static volatile float mk[4][OSFX_MAX_KNOBS];             /* v77: an installed module's knobs on the main OD/FX, Mod,
-                                                              Delay, Reverb (its own units) */
+static volatile float mk[6][OSFX_MAX_KNOBS];             /* v77: an installed module's knobs on the main OD/FX, Mod,
+                                                              Delay, Reverb, EQ, Gate (its own units) */
 static volatile float s_ovl_guard = 1;                      /* Settings > Chain > Overload guard */
 static volatile float s_def_amp = 0, s_def_cab = 0;         /* v73: Settings > Amp and Cab: new blocks' Mode / Length */
 static volatile float s_ovl_grace = 1;                      /* v59g: Settings > Chain > Overload: wait after a switch */
@@ -599,7 +599,7 @@ static volatile float *const ITCM_RO base_on[DSP_BLOCKS] = {   /* (ovl_guard: th
     &gate_on, &drive_on, &amp_on, &cab_on, &eq_on, &mod_on, &delay_on, &rev_on};
 #define FX_TYPE_VIEWS                                      /* v77: the effect blocks' Type rows (fxtypes.h) */
 static const struct ui_param *od_variant(uint8_t *n), *mod_variant(uint8_t *n), *dly_variant(uint8_t *n),
-                             *rev_variant(uint8_t *n);
+                             *rev_variant(uint8_t *n), *eq_variant(uint8_t *n), *gate_variant(uint8_t *n);
 #include "levels.h"                                        /* #98: Normalize (each NAM model's level) */
 #include "blocks.h"
 
@@ -725,7 +725,7 @@ static float ovl_cost(int inst)                            /* (the audio interru
 {
     if (ovl_mcost[inst] > 0.0f) return ovl_mcost[inst];
     static const float ITCM_RO od[10] = {10.4f, 2.4f, 2.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f, 10.4f};
-    static const float ITCM_RO eq[3] = {0.7f, 0.6f, 1.0f};
+    static const float ITCM_RO eq[3] = {1.1f, 0.9f, 1.4f};         /* (build 178: + a module's call) */
     static const float ITCM_RO mod[9] = {0.9f, 0.6f, 0.8f, 1.4f, 1.7f, 0.7f, 1.1f, 0.8f, 2.0f};
     static const float ITCM_RO dly[5] = {0.7f, 1.6f, 1.8f, 0.8f, 1.7f};
     static const float ITCM_RO rev[5] = {3.1f, 6.4f, 5.1f, 2.7f, 6.1f}, ITCM_RO rev_x[5] = {6.5f, 9.7f, 11.6f, 3.5f, 12.6f};
@@ -847,7 +847,7 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
             .tails = (uint8_t)(s_tails + 0.5f), .vol_db = p_vol, .meter = mo ? mtr_pk : 0,   /* (build 92: the preset's
                                                               volume, the meters) */
         };
-        for (int b = 0; b < 4; b++)                        /* v77: installed modules' knobs on the main blocks */
+        for (int b = 0; b < 6; b++)                        /* v77: installed modules' knobs on the main blocks */
             for (int j = 0; j < OSFX_MAX_KNOBS; j++) p.mk[b][j] = mk[b][j];
         if (preset_cut) { p.cut = 1; preset_cut = 0; }     /* v59e: the first block after a preset change */
         for (int k = 0; k < DSP_BLOCKS; k++) p.order[k] = (int8_t)k;
@@ -865,7 +865,8 @@ static void proc(const float *in, float *out_l, float *out_r, int n)
         if (t < 0 || t >= OD_TYPES) t = 0;
         for (int k = 0; k < 4; k++) p.od_k[k] = od_k[t][k];
         int et = eq_t();
-        p.eq_type = (float)et;
+        p.eq_type = eq_type >= (float)OSFX_NUM_BASE ? eq_type : (float)et;   /* (build 178: an installed one) */
+        p.gate_type = gate_type;
         eq_knobs(et, p.eq_k);
         p.geq_on = geq_on;
         for (int k = 0; k < EQ_K; k++) p.geq_k[k] = geq[k];
@@ -1140,7 +1141,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"amp_in", &amp_in, -24, 24, 0}, {"amp_out", &amp_out, -36, 12, 0}, {"amp_model", &amp_model, 0, M_COUNT - 1, 0},
     {"amp_mode", &amp_mode, 0, 1, 0}, {"cab_len", &cab_len, 0, CAB_LENS - 1, 0},                 /* v73 */
     {"cab", &cab_on, 0, 1, 0}, {"cab_ir", &cab_ir, 0, M_COUNT - 1, 0}, {"cab_level", &cab_level, -24, 12, 0},
-    {"eq", &eq_on, 0, 1, 0}, {"eq_type", &eq_type, 0, EQ_TYPES - 1, 0},
+    {"eq", &eq_on, 0, 1, 0}, {"eq_type", &eq_type, 0, EQ_TYPES - 1, 0}, {"gate_type", &gate_type, 0, 0, 0},
     {"eq_lcut", &eq_par[0], 20, 1000, 20}, {"eq_bass", &eq_par[1], -15, 15, 20}, {"eq_bass_hz", &eq_par[2], 40, 500, 20},
     {"eq_lmid", &eq_par[3], -15, 15, 20}, {"eq_lmid_hz", &eq_par[4], 50, 1000, 20}, {"eq_lmid_q", &eq_par[5], 0.3f, 6, 20},
     {"eq_mid", &eq_par[6], -15, 15, 20}, {"eq_mid_hz", &eq_par[7], 150, 5000, 20}, {"eq_mid_q", &eq_par[8], 0.3f, 6, 20},
@@ -1211,8 +1212,8 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XHEAD("delay2", 6, 4), XK4("delay2", 6), XKEY("delay2", 6, 4), XKEY("delay2", 6, 5),
     XHEAD("delay3", 7, 4), XK4("delay3", 7), XKEY("delay3", 7, 4), XKEY("delay3", 7, 5),
     XHEAD("rev2", 8, 4), XK4("rev2", 8),
-    XHEAD("wah", 9, DSP_WAH_MODELS - 1), {"wah_pos", &xk[9][0], 0, 1, 109}, {"wah_mix", &xk[9][1], 0, 1, 109},
-    {"wah_level", &xk[9][2], -24, 12, 109},
+    XHEAD("wah", 9, DSP_WAH_MODELS - 1), {"wah_pos", &xk[9][0], 0, 1, 109}, {"wah_mix", &xk[9][1], -1e6f, 1e6f, 109},
+    {"wah_level", &xk[9][2], -1e6f, 1e6f, 109},              /* (an installed one's second and third knobs) */
     {"split", &x_on[DSP_SPLIT], 0, 1, 110}, {"split_lvl_a", &xk[DSP_SPLIT][0], -60, 12, 110},
     {"split_lvl_b", &xk[DSP_SPLIT][1], -60, 12, 110}, {"split_pan_a", &xk[DSP_SPLIT][2], -1, 1, 110},
     {"split_pan_b", &xk[DSP_SPLIT][3], -1, 1, 110},
@@ -1227,6 +1228,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     ROWK("delay3", 15), ROWK("rev2", 16), ROWK("wah", 17),
     MONOK("drive", 1), MONOK("mod", 5), MONOK("delay", 6), MONOK("rev", 7), MONOK("drive2", 8), MONOK("drive3", 9),
     MONOK("mod2", 12), MONOK("mod3", 13), MONOK("delay2", 14), MONOK("delay3", 15), MONOK("rev2", 16),
+    MONOK("gate", 0), MONOK("eq", 4), MONOK("eq2", 10), MONOK("eq3", 11), MONOK("wah", 17),
     {"od_type", &od_type, 0, 9, 0},
     {"redcomp_output", &od_k[1][0], 0, 1, 1}, {"redcomp_sens", &od_k[1][1], 0, 1, 1},
     {"rscomp_sustain", &od_k[2][0], 0, 1, 2}, {"rscomp_level", &od_k[2][1], 0, 1, 2},
@@ -1240,12 +1242,12 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"fuzz_gain", &od_k[8][0], 0, 1, 8}, {"fuzz_tone", &od_k[8][1], 0, 1, 8}, {"fuzz_output", &od_k[8][2], 0, 1, 8},
     {"stdrive_volume", &od_k[9][0], 0, 1, 9}, {"stdrive_gain", &od_k[9][1], 0, 1, 9}, {"stdrive_filter", &od_k[9][2], 0, 1, 9},
     {"cab_lcut", &cab_lcut, EQ_LCUT_OFF, 1000, 0}, {"cab_hcut", &cab_hcut, 1000, EQ_HCUT_OFF, 0},   /* v39 (older presets: off) */
-    /* v77: an installed module's knobs (od 90..93: shown while that block plays one); the copies' last four */
+    /* v77: an installed module's knobs (od 90..95: shown while that block plays one); the copies' last four */
 #define MKK(p, b, j) {p "_m" #j, &mk[b][j], -1e6f, 1e6f, 90 + b}
 #define MK(p, b) MKK(p, b, 0), MKK(p, b, 1), MKK(p, b, 2), MKK(p, b, 3), MKK(p, b, 4), MKK(p, b, 5), MKK(p, b, 6), \
     MKK(p, b, 7), MKK(p, b, 8), MKK(p, b, 9), MKK(p, b, 10), MKK(p, b, 11), MKK(p, b, 12), MKK(p, b, 13), \
     MKK(p, b, 14), MKK(p, b, 15)
-    MK("od", 0), MK("mod", 1), MK("dly", 2), MK("rev", 3),
+    MK("od", 0), MK("mod", 1), MK("dly", 2), MK("rev", 3), MK("eq", 4), MK("gate", 5),
     XKEY("drive2", 0, 4), XKEY("drive2", 0, 5), XKEY("drive2", 0, 6), XKEY("drive2", 0, 7),
     XKEY("drive3", 1, 4), XKEY("drive3", 1, 5), XKEY("drive3", 1, 6), XKEY("drive3", 1, 7),
     XKEY("mod2", 4, 5), XKEY("mod2", 4, 6), XKEY("mod2", 4, 7), XKEY("mod3", 5, 5), XKEY("mod3", 5, 6), XKEY("mod3", 5, 7),
@@ -1255,6 +1257,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
 #define XK8(p, i) XKEY(p, i, 8), XKEY(p, i, 9), XKEY(p, i, 10), XKEY(p, i, 11), XKEY(p, i, 12), XKEY(p, i, 13), \
     XKEY(p, i, 14), XKEY(p, i, 15)
     XK8("drive2", 0), XK8("drive3", 1), XK8("mod2", 4), XK8("mod3", 5), XK8("delay2", 6), XK8("delay3", 7), XK8("rev2", 8),
+    XKEY("wah", 9, 3), XKEY("wah", 9, 4), XKEY("wah", 9, 5), XKEY("wah", 9, 6), XKEY("wah", 9, 7), XK8("wah", 9),
     XK8("drive4", 13), XK8("drive5", 14), XK8("drive6", 15), XK8("drive7", 16), XK8("drive8", 17), XK8("drive9", 18),
     XK8("drive10", 19),
     /* build 177: the AMPs and the Comps (od 100 + i, as the other copies) */
@@ -1285,9 +1288,8 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
 static int type_key(unsigned k)
 {
     volatile float *v = keys[k].v;
-    return v == &od_type || v == &mod_type || v == &delay_type || v == &rev_type ||
-           (v >= &x_type[0] && v < &x_type[DSP_NX] && v != &x_type[2] && v != &x_type[3] && v != &x_type[DSP_WAH] &&
-            v != &x_type[DSP_SPLIT] && v != &x_type[DSP_AMP2] && v != &x_type[DSP_CAB2]);
+    return v == &od_type || v == &mod_type || v == &delay_type || v == &rev_type || v == &eq_type || v == &gate_type ||
+           (v >= &x_type[0] && v < &x_type[DSP_NX] && v != &x_type[DSP_SPLIT] && v != &x_type[DSP_AMP2] && v != &x_type[DSP_CAB2]);
 }
 static float key_clamp(unsigned k, float v)               /* (NaN: its low end) */
 {
@@ -3874,7 +3876,7 @@ UI_COLD static void fx_fail_said(void)                             /* v75: an ef
     static const char *const ITCM_RO bk[FXH_SLOTS] = {"OD/FX", "OD/FX", "OD/FX", "Mod", "Mod", "Mod", "Delay",
                                                       "Delay", "Delay", "Reverb", "Reverb",
                                                       "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX",
-                                                      UI_AMPSIM, UI_AMPSIM, "Comp", "Comp"};
+                                                      UI_AMPSIM, UI_AMPSIM, "Comp", "Comp", "EQ", "EQ", "EQ", "Wah", "Gate"};
     char m[48], *q = put(m, fi.name[0] ? fi.name : fxmods_fail_slot >= 0 && fxmods_fail_slot < FXH_SLOTS ?
                                                   bk[fxmods_fail_slot] : "Effect");
     if (fi.why == FXH_WHY_ROOM) return;                    /* (fx_room_poll: the block goes off) */
@@ -3910,7 +3912,8 @@ UI_COLD __attribute__((noipa)) static void fx_room_poll(void)
 {
     static const uint8_t inst[FXH_SLOTS] = {1, DSP_X0, DSP_X0 + 1, 5, DSP_X0 + 4, DSP_X0 + 5, 6, DSP_X0 + 6, DSP_X0 + 7, 7,
                                             DSP_X0 + 8, DSP_X0 + 13, DSP_X0 + 14, DSP_X0 + 15, DSP_X0 + 16, DSP_X0 + 17,
-                                            DSP_X0 + 18, DSP_X0 + 19, DSP_X0 + 20, DSP_X0 + 21, DSP_X0 + 22, DSP_X0 + 23};   /* (os_dsp.cpp slot_of) */
+                                            DSP_X0 + 18, DSP_X0 + 19, DSP_X0 + 20, DSP_X0 + 21, DSP_X0 + 22, DSP_X0 + 23,
+                                            4, DSP_X0 + 2, DSP_X0 + 3, WAH_I, 0};   /* (os_dsp.cpp slot_of) */
     static uint32_t was, ran0;
     uint32_t m = 0, act = 0;
     for (int s = 0; s < FXH_SLOTS; s++) if (inst_in(inst[s]) && *inst_on(inst[s]) > 0.5f) act |= 1u << s;
@@ -4483,7 +4486,7 @@ int main(void)
             o = put(o, p_edited() ? " edited=1" : " edited=0");
             o = put(o, " enc="); o = fmt_u(o, enc_raw[0]); o = put(o, "/"); o = fmt_u(o, enc_raw[1]);
             o = put(o, " knob="); o = fmt_u(o, IN.vol_kv < 0 ? 0 : (uint32_t)IN.vol_kv);
-            int odt = (int)(od_type + 0.5f), tsel[5] = {odt, eq_t(), (int)(mod_type + 0.5f), (int)(delay_type + 0.5f), (int)(rev_type + 0.5f)};
+            int odt = (int)(od_type + 0.5f), tsel[5] = {odt, eq_type >= (float)OSFX_NUM_BASE ? -1 : eq_t(), (int)(mod_type + 0.5f), (int)(delay_type + 0.5f), (int)(rev_type + 0.5f)};
             static const uint8_t tbase[5] = {0, 20, 30, 50, 70};
             for (unsigned i = 0; i < NKEYS; i++) {
                 int g = keys[i].od, grp = g >= 70 ? 4 : g >= 50 ? 3 : g >= 30 ? 2 : g >= 20 ? 1 : 0;

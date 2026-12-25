@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The firmware's own effects as modules: every OD/FX, Comp, Mod, Delay and Reverb type (dsp/fx_engine.h) built as a module
+"""The firmware's own effects as modules: every OD/FX, Comp, EQ, Wah, Mod, Delay and Reverb type (dsp/fx_engine.h) built as a module
 (dsp/modules/engine.cpp, with the firmware's flags), checked in the emulator like `osfx.py build` checks a module (it
 starts and plays touching nothing outside its own memory; its stack measured), and packed for the resource area:
 
@@ -12,14 +12,14 @@ The pack (drivers/fxstore.c reads it): u32 magic "FXPK", u32 count, then count e
 u8 type, u16 0, u32 offset, u32 size}, then the module files, each at an offset that is a multiple of 8.
 Build 77: the resource area holds it compressed (lz() below: "FXPZ", the pack's size, its CRC-32, the stream's size,
 then the stream); the firmware unpacks it once into fxpack_ram (.sdram, reserved here at the pack's size). The
-modules share most of their code, so one stream over all of them takes about a third of the room."""
-import os, struct, subprocess, sys, zlib
+modules share most of their code, so one stream over all of them takes about a quarter of the room."""
+import lzma, os, struct, subprocess, sys, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import osfx  # noqa: E402
 
 FW = osfx.FW
-K_OD, K_MOD, K_DLY, K_REV, K_COMP = 1, 5, 6, 7, 11
+K_OD, K_EQ, K_MOD, K_DLY, K_REV, K_WAH, K_COMP = 1, 4, 5, 6, 7, 8, 11
 TYPES = {
     K_OD: ["Drive", None, None, "Yellow Dist", "Boost RC", "Boost AC", "Red Drive", "Cruncher", "Face Fuzz",
            "ST Drive"],
@@ -27,6 +27,8 @@ TYPES = {
     K_DLY: ["Digital Delay", "Analog Delay", "Tape Delay", "Mod Delay", "Reverse Delay"],
     K_REV: ["Room", "Hall", "Plate", "Spring", "Shimmer"],
     K_COMP: ["Red Comp", "RS Comp"],                       # (build 177: a block of their own; OD/FX 1, 2 before)
+    K_EQ: ["Parametric", "Graphic 6", "Graphic 10"],       # (build 178: in the fixed part before, as the Wah)
+    K_WAH: ["Classic", "Vintage", "Vocal", "Wide", "Bass"],
 }
 IDS = {                                                   # (osfx_abi.h: a preset finds an installed module by its id)
     K_OD: ["os.drive", None, None, "os.yellow-dist", "os.boost-rc", "os.boost-ac", "os.red-drive",
@@ -36,10 +38,12 @@ IDS = {                                                   # (osfx_abi.h: a prese
     K_DLY: ["os.digital-delay", "os.analog-delay", "os.tape-delay", "os.mod-delay", "os.reverse-delay"],
     K_REV: ["os.room", "os.hall", "os.plate", "os.spring", "os.shimmer"],
     K_COMP: ["os.red-comp", "os.rs-comp"],
+    K_EQ: ["os.parametric", "os.graphic-6", "os.graphic-10"],
+    K_WAH: ["os.wah-classic", "os.wah-vintage", "os.wah-vocal", "os.wah-wide", "os.wah-bass"],
 }
 AUTHOR, VERSION = "Open Stomp", 1
 KIND = {K_OD: ("Drive", "od"), K_MOD: ("Mod", "mod"), K_DLY: ("Delay", "dly"), K_REV: ("Reverb", "rev"),
-        K_COMP: ("Comp", "comp")}
+        K_COMP: ("Comp", "comp"), K_EQ: ("Eq", "eq"), K_WAH: ("Wah", "wah")}
 # the knobs as the block gets them (os_dsp.h), with values the check plays them at
 KNOBS = {
     K_OD: [("1", 0, 1, 0.5), ("2", 0, 1, 0.5), ("3", 0, 1, 0.5), ("4", 0, 1, 0.5)],
@@ -47,7 +51,13 @@ KNOBS = {
     K_DLY: [("Feedback", 0, 1, 0.4), ("Mix", 0, 1, 0.4), ("3", 0, 1, 0.5), ("4", 0, 1, 0.5), ("Time", 20, 2000, 300)],
     K_REV: [("1", 0, 1, 0.5), ("2", 0, 99, 20), ("3", 0, 1, 0.5), ("4", 0, 1, 0.3)],
     K_COMP: [("1", 0, 1, 0.5), ("2", 0, 1, 0.5)],
+    K_WAH: [("Position", 0, 1, 0.5), ("Mix", 0, 1, 1), ("Level", -24, 12, 0)],
 }
+EQ_KNOBS = [                                               # (each type has its own: dsp/eq_design.h)
+    [(str(i + 1), -20000, 20000, v) for i, v in enumerate((40, 3, 100, -2, 250, 1, 3, 800, 0.9, 2, 2500, 1, 3, 3000, 15000, 0))],
+    [(str(i + 1), -12, 12, v) for i, v in enumerate((3, -3, 3, -3, 3, -3, 0))],
+    [(str(i + 1), -12, 12, v) for i, v in enumerate((3, -3, 3, -3, 3, -3, 3, -3, 3, -3, 0))],
+]
 SRC = [os.path.join(FW, "dsp", f) for f in ("modules/engine.cpp", "fx_engine.h", "fx_types.h", "od_fx.h", "os_fx.h",
                                             "os_math.h", "os4_fir.h", "eq_design.h")] + \
       [os.path.join(FW, "sdk/os/osfx_abi.h"), os.path.join(FW, "sdk/module/module.ld")]
@@ -55,6 +65,8 @@ SRC = [os.path.join(FW, "dsp", f) for f in ("modules/engine.cpp", "fx_engine.h",
 
 def link(kind, t, d):
     cxxflags, dspflags = osfx.make_var("CXXFLAGS"), osfx.make_var("DSPFLAGS")
+    if kind in (K_EQ, K_WAH):                              # (their loops are short, or CMSIS's: small matters more)
+        cxxflags = cxxflags.replace("-O2", "-Os")
     elf = os.path.join(d, f"{KIND[kind][1]}{t}.elf")
     r = subprocess.run(["arm-none-eabi-g++", *cxxflags.split(), f"-DENG_KIND={kind}", f"-DENG_TYPE={t}", "-nostdlib",
                         "-Wl,-q", "-Wl,--gc-sections", "-T", os.path.join(FW, "sdk/module/module.ld"),
@@ -103,7 +115,7 @@ def build_one(kind, t, arena_floats, stereo, cache):
     os.makedirs(d, exist_ok=True)
     elf = link(kind, t, d)
     knobs = [dict(name=n, lo=float(lo), hi=float(hi), **{"def": float(df)}, unit="", log=False, labels=[])
-             for n, lo, hi, df in KNOBS[kind]]
+             for n, lo, hi, df in (EQ_KNOBS[t] if kind == K_EQ else KNOBS[kind])]
     inf = dict(name=name, kind=KIND[kind][0], knobs=knobs, memory=4 * arena_floats, ring_out=kind in (K_DLY, K_REV),
                id=IDS[kind][t], author=AUTHOR, version=VERSION, stereo=stereo)
     defaults = [k["def"] for k in knobs]
@@ -132,97 +144,16 @@ def build_one(kind, t, arena_floats, stereo, cache):
     return f, rep
 
 
+LZMA = [{"id": lzma.FILTER_LZMA1, "preset": 9 | lzma.PRESET_EXTREME, "lc": 1, "lp": 1, "pb": 1, "dict_size": 1 << 20}]
+
+
 def lz(d):
-    """LZ4's block format, the smallest there is with matches found by hash chain (priced back from the end): tokens
-    (literals << 4 | match - 4, 15: more bytes follow, 255 each), the literals, a u16 offset back (1..65535); the last
-    token has literals only (drivers/fxstore.c unlz)."""
-    n, out, chains = len(d), bytearray(), {}
-    best = [(0, 0)] * (n + 1)                                # the longest match at each place, and its offset
-    for i in range(n - 3):
-        key, m = d[i:i + 4], 0
-        for j in reversed(chains.setdefault(key, [])):
-            if i - j > 65535:
-                break
-            if m and (i + m >= n or d[j + m] != d[i + m]):
-                continue
-            k = 4
-            while i + k < n and d[j + k] == d[i + k]:
-                k += 1
-            if k > m:
-                m, best[i] = k, (k, i - j)
-                if k > 600:
-                    break
-        chains[key].append(i)
-        if len(chains[key]) > 512:
-            del chains[key][:128]
-
-    def more(v):
-        while v >= 255:
-            out.append(255)
-            v -= 255
-        out.append(v)
-
-    def ext(v):                                              # the bytes past a token's 15
-        return 0 if v < 15 else 1 + (v - 15) // 255
-    # from the end: what the rest costs, starting with a literal or with a match of each length
-    cost, step, lrun = [0] * (n + 1), [0] * (n + 1), [0] * (n + 1)
-    cost[n] = 1
-    for i in range(n - 1, -1, -1):
-        r = lrun[i + 1] + 1
-        c, s, l = cost[i + 1] + 1 + ext(r) - ext(r - 1), 1, r
-        m = best[i][0]
-        for k in range(4, m + 1) if m <= 40 else [*range(4, 20), *range(m - 20, m + 1)]:
-            v = cost[i + k] + 3 + ext(k - 4)
-            if v < c or (v == c and s == 1):
-                c, s, l = v, k, 0
-        cost[i], step[i], lrun[i] = c, s, l
-    i = lit = 0
-    while i < n:
-        if step[i] == 1:
-            i += 1
-            continue
-        ln, m, off = i - lit, step[i], best[i][1]
-        out.append(min(ln, 15) << 4 | min(m - 4, 15))
-        if ln >= 15:
-            more(ln - 15)
-        out.extend(d[lit:i])
-        out.extend(struct.pack("<H", off))
-        if m - 4 >= 15:
-            more(m - 19)
-        i += m
-        lit = i
-    ln = n - lit
-    out.append(min(ln, 15) << 4)
-    if ln >= 15:
-        more(ln - 15)
-    out.extend(d[lit:n])
-    return bytes(out)
+    """LZMA's raw stream (drivers/fxstore.c unlz: its lc, lp and pb are these)"""
+    return lzma.compress(d, lzma.FORMAT_RAW, filters=LZMA)
 
 
 def unlz(z, n):
-    """lz()'s inverse (the firmware's, in Python: the build checks the stream)"""
-    s, o = 0, bytearray()
-    while len(o) < n:
-        t = z[s]; s += 1
-        ln = t >> 4
-        if ln == 15:
-            while True:
-                b = z[s]; s += 1; ln += b
-                if b != 255:
-                    break
-        o += z[s:s + ln]; s += ln
-        if len(o) >= n:
-            break
-        off = z[s] | z[s + 1] << 8; s += 2
-        m = t & 15
-        if m == 15:
-            while True:
-                b = z[s]; s += 1; m += b
-                if b != 255:
-                    break
-        for _ in range(m + 4):
-            o.append(o[-off])
-    return bytes(o)
+    return lzma.decompress(z, lzma.FORMAT_RAW, filters=LZMA)
 
 
 def main():

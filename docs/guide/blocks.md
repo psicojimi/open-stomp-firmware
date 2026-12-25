@@ -92,6 +92,8 @@ around the threshold, and the slow fade lets notes die away naturally instead of
 **Setting it.** Start at -60 dB and raise it until the hiss or hum between notes is gone with your volume and gain where
 you play them. Too high and quiet notes, or the end of a long note, get cut.
 
+**Type.** Appears once you install a gate as an [effect module](effect-modules.md): Noise Gate (this one) or yours.
+
 **In the chain.** One Gate per chain. A Fixed chain starts with it right after the Wah, before the drives, which is
 usually where you want it: it cleans up the noise before the gain makes it louder. In a Free chain you can put it anywhere,
 for example after a fuzz.

@@ -152,15 +152,16 @@ for key in elves:
     check("done" in logs[key] and "CRASH" not in logs[key] and "FAIL" not in logs[key], f"{key[0]}, {key[1]}: ran to the end")
 for out in ("mono", "stereo"):
     m = re.search(r"loads (\d+) fails (\d+)", logs[("modules", out)])
-    check(bool(m) and int(m.group(1)) >= 29, f"modules, {out}: every type loaded ({m.group(1) if m else '?'} loads)")
+    check(bool(m) and int(m.group(1)) >= 37, f"modules, {out}: every type loaded ({m.group(1) if m else '?'} loads)")
     check(bool(m) and int(m.group(2)) == 0, f"modules, {out}: none failed ({m.group(2) if m else '?'})")
     r = re.search(r"reload ok \(([^)]*)\)", logs[("modules", out)])
     check(bool(r), f"modules, {out}: a module hidden and shown again reloads only its own slots ({r.group(1) if r else 'no'})")
     for side, i in (("left", 0), ("right", 1)):
         same(outs[("modules", out)][i], outs[("built in", out)][i], f"{out}, the {side}: modules = built in")
 ml, mr = outs[("built in", "mono")]
-sha = hashlib.sha256(ml).hexdigest()
-check(sha.startswith(MONO_SHA256), f"mono: as before stereo, bit for bit (sha256 {sha[:16]}..., {len(ml)} bytes)")
+ml16 = ml[:16 * 300 * 32 * 4]                               # (its first 16 segments: later ones came with later blocks)
+sha = hashlib.sha256(ml16).hexdigest()
+check(sha.startswith(MONO_SHA256), f"mono: as before stereo, bit for bit (sha256 {sha[:16]}..., {len(ml16)} bytes)")
 check(ml == mr and len(ml) > 0, "mono: the right is the left")
 if ml:
     check(max(abs(v) for v in floats(ml)) > 0.01, "there was sound")

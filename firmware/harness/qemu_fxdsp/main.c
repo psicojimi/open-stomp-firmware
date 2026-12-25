@@ -138,7 +138,7 @@ __attribute__((naked)) void SysTick_Handler(void)
 
 /* ---- the session -------------------------------------------------------------------------------------------- */
 #define SEG 300                                            /* blocks a segment (0.2 s) */
-#define NSEG 16
+#define NSEG 21                                            /* (the first 16: tests/fxdsp_check.py's fixed result) */
 #define NB (SEG * NSEG)
 static float out[NB * 32], outr[NB * 32];
 static struct dsp_params P;
@@ -202,6 +202,22 @@ static void params(uint32_t b)
     }
     if (seg == 13) extras(&P, 0);                          /* the free chain, with extra instances */
     if (seg == 14) { extras(&P, 1); P.cut = b % SEG == 0; }   /* a preset change's cut, other types */
+    if (seg >= 16) {                                       /* build 178: the EQs and the Wahs; an EQ and the Gate off */
+        static const int8_t ch[6] = {0, DSP_X0 + DSP_WAH, 4, 5, DSP_X0 + 2, DSP_X0 + 3};
+        P.chain_n = 6;
+        for (int k = 0; k < 6; k++) P.chain[k] = ch[k];
+        for (int i = 0; i < 3; i++) {                      /* the main EQ, then its copies */
+            int t = (seg + i) % 3;
+            float *k = i ? P.x[1 + i].k : P.eq_k;
+            if (i) { P.x[1 + i].type = (float)t; P.x[1 + i].on = seg != 19 || i == 1; } else { P.eq_type = (float)t; P.eq_on = 1; }
+            static const float par[16] = {60, 4, 110, -3, 260, 1.2f, 5, 800, 0.9f, -4, 2400, 2, 6, 3500, 9000, -2};
+            for (int j = 0; j < 16; j++) k[j] = t == 0 ? par[j] : j < (t == 1 ? 7 : 11) ? (float)((j * 5 + seg) % 13 - 6) : 0;
+            if (t == 0) k[6] = 5.0f - 10.0f * f;
+        }
+        struct dsp_x *w = &P.x[DSP_WAH];
+        w->on = seg != 18 || b % SEG > 100; w->type = (float)(seg - 16); w->k[0] = f; w->k[1] = seg == 17 ? 0.6f : 1.0f; w->k[2] = -3;
+        P.gate_on = seg == 20;
+    }
     /* seg 15: back to the fixed chain: the extra instances leave it */
 }
 

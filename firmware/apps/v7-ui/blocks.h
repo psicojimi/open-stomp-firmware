@@ -16,6 +16,13 @@ static const struct ui_param *rows_of(const struct ui_param *const *pg, const ui
 static const struct ui_param gate_params[] = {
     {"Threshold", &gate_thr, -80, -20, 1, UI_DB, 0, 0},
 };
+#ifdef FX_TYPE_VIEWS
+#define GATE_VARIANT gate_variant                          /* (build 178: + a Type row while a gate is installed) */
+#define EQ_CURVE_CONST                                     /* (an installed EQ has no curve: fxtypes.h tv_sync) */
+#else
+#define GATE_VARIANT 0
+#define EQ_CURVE_CONST const
+#endif
 /* OD/FX: a Type row, then that type's knobs (stock's names and order; dsp/od_fx.h). Each type keeps its own knob
  * settings (od_k[type]); type 0 is the original drive (drive / tone / mix). */
 #define OD_TYPES 10
@@ -228,7 +235,9 @@ static const struct ui_param *eq_rows(int t, uint8_t *n)
                                           [EQT_G10] = NROWS(eq10_params)};
     return rows_of(pg, cnt, EQ_TYPES, t, n);
 }
+#ifndef FX_TYPE_VIEWS
 static const struct ui_param *eq_variant(uint8_t *n) { return eq_rows(eq_t(), n); }
+#endif
 static void eq_knobs(int t, float *k)                      /* type t's values, as the DSP gets them */
 {
     const volatile float *a = t == EQT_G6 ? eq_g6 : t == EQT_G10 ? eq_g10 : eq_par;
@@ -260,7 +269,7 @@ static int eq_band(int i, float *hz, uint8_t *p0, uint8_t *p1)
     *p0 = *p1 = (uint8_t)(i + 2);
     return 1;
 }
-static const struct ui_curve eq_curve = {eq_resp, eq_band};
+static EQ_CURVE_CONST struct ui_curve eq_curve = {eq_resp, eq_band};
 /* the global EQ (Settings > Global EQ): Parametric, after the output level */
 static void geq_resp(const float *hz, int n, float *db)
 {
@@ -351,7 +360,7 @@ static const struct ui_param *rev_variant(uint8_t *n) { return rev_rows((int)(re
 #endif
 #define NBLOCKS 8                 /* the pedal's eight module buttons, in chain order */
 static const struct ui_block blocks[NBLOCKS] = {
-    {"Gate", &gate_on, gate_params, 1, RGB565(64, 200, 180), 0, 0, 0, 0, 0, 0},
+    {"Gate", &gate_on, gate_params, 1, RGB565(64, 200, 180), 0, GATE_VARIANT, 0, 0, 0, 0},
     {"OD/FX", &drive_on, drive_params, 4, RGB565(255, 128, 56), 0, od_variant, 0, 0, 0, 0},
     {"Amp", &amp_on, amp_params, 4, RGB565(230, 72, 90), 0, amp_variant, 0, 0, 0, 0},
     {"Cab", &cab_on, cab_params, 5, RGB565(200, 160, 90), 0, cab_variant, 0, 0, 0, 0},

@@ -77,7 +77,7 @@ Knobs go by name, ignoring case and spaces. Percent knobs take `30%` or `0.3`; l
   - A knob reads as a float: the value glided once per block toward where the knob is.
   - `ramp(knob)` slides from the last block's value to this one's across the samples, for gains that must not
     step.
-- **Info.** The name and kind (Drive, Mod, Delay, Reverb; from build 177 also Amp and Comp, which older firmware plays
+- **Info.** The name and kind (Drive, Mod, Delay, Reverb; from build 177 also Amp and Comp, from 178 Gate, Wah (its first knob is the pedal's position, 0 to 1) and Eq, which older firmware plays
   in OD/FX), plus options chained on
   (`os::Info{"Fuzz Box", os::Kind::Drive}.id("jane.fuzz-box").author("Jane")`):
   - `.id("jane.fuzz-box")`: what the pedal and presets know the effect by. `[a-z0-9]` then `[a-z0-9._-]`, at most

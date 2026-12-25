@@ -80,7 +80,7 @@ DRIVER = r'''
 #define OSFX_CAT(a, b) a##b
 #define OSFX_D(n) OSFX_CAT(os_effect_, n)
 static const os::Descriptor &D = OSFX_D(EFFECT_NAME);
-static const char *kinds[] = {"Drive", "Mod", "Delay", "Reverb", "Other", "Amp", "Comp"};
+static const char *kinds[] = {"Drive", "Mod", "Delay", "Reverb", "Other", "Amp", "Comp", "Gate", "Wah", "Eq"};
 static const char *units[] = {"", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio", "list"};
 static std::vector<float> arena(16u << 20);                    /* 64 MB: what it asks for is reported */
 alignas(64) static unsigned char obj[1 << 20];
@@ -588,7 +588,7 @@ def cmd_bench(a):
 MOD_CODE, MOD_RAM = 0x00038000, 0x80300000          # where the check loads it (the pedal's module area and RAM)
 DATA_BASE = 0x10000000
 UNITS = ["", "%", "dB", "Hz", "ms", "cents", "semitones", "ratio", "list"]
-KINDS = ["Drive", "Mod", "Delay", "Reverb", "Other", "Amp", "Comp"]   # (from Amp on: a Drive whose header names its block)
+KINDS = ["Drive", "Mod", "Delay", "Reverb", "Other", "Amp", "Comp", "Gate", "Wah", "Eq"]   # (from Amp on: a Drive whose header names its block)
 R_ABS32, R_TARGET1 = 2, 38
 PC_REL = {0, 3, 10, 11, 30, 40, 42, 51, 53, 54, 102, 103}  # none, rel32, thm call/pc8/jump24, v4bx, prel31, ...
 CALL_SIZE = 4 * (12 + 8 + 64 + 64 + 8)              # struct osfx_call (sdk/os/osfx_abi.h)
@@ -716,6 +716,8 @@ def pack(elf_path, inf, stack, cost):
     flags = (FLAG_RING_OUT if inf["ring_out"] else 0) | (FLAG_STEREO if inf.get("stereo") else 0)
     body = knobs + labels + bytes(text) + bytes(data) + b"".join(struct.pack("<I", r) for r in relocs)
     kind = KINDS.index(inf["kind"])
+    if inf["kind"] == "Wah" and not (inf["knobs"] and inf["knobs"][0]["lo"] == 0 and inf["knobs"][0]["hi"] == 1):
+        die("a Wah's first knob is its position, 0 (heel) to 1 (toe): the expression pedal moves it")
     abi = ABI if len(inf["knobs"]) > 8 else ABI_MIN
     hdr = struct.pack(HDR, 0x5846534F, FORMAT, abi, HDR_SIZE + len(body), 0, len(text), len(data), bss,
                       entry | 1, len(relocs), stack, arena, cost, flags, 0 if kind > 4 else kind, len(inf["knobs"]),

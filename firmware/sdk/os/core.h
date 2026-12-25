@@ -48,8 +48,10 @@
 namespace os {
 
 enum class Kind : uint8_t { Drive, Mod, Delay, Reverb, Other,
-                            Amp, Comp };                          /* build 177: blocks of their own (OD/FX
+                            Amp, Comp,                            /* build 177: blocks of their own (OD/FX
                                                                      on firmware before that) */
+                            Gate, Wah, Eq };                      /* build 178, likewise. A Wah's first knob is its
+                                                                     position, 0..1: the pedal's */
 enum class Io : uint8_t { Mono, MonoToStereo, Stereo };          /* (Info::stereo(): Stereo; the host treats
                                                                      MonoToStereo as Stereo) */
 /* None: the effect's output is the block's output; Off fades to the dry signal.

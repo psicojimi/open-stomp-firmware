@@ -1,7 +1,7 @@
 /* v77: the effect blocks' Type rows and pages, from the registry (drivers/fxstore.h). Included by main.c before
  * chain.h.
  *
- * Each OD/FX, Mod, Delay and Reverb (the main block and the copies) has a Type row that is a view of its type value
+ * Each effect block (the main block and the copies) has a Type row that is a view of its type value
  * (what presets, scenes and USB hold: a factory index or an installed module's number), as Model / Variant are of the
  * slot: turned here -> the type; the type -> the row (every main-loop pass, tv_poll). The list: the factory types
  * not deleted, in their order, then the installed modules of that kind; a type that isn't on the pedal shows as an
@@ -9,28 +9,34 @@
  * A factory type keeps its own page (blocks.h); an installed module's page is its knobs, in its own units (mk for the
  * main blocks, the copy's xk). Picking one sets its defaults (tv_knobs_poll, x_poll), as a copy's new type does. */
 
-#define TV_N 22                                            /* main OD/FX, Mod, Delay, Reverb; then the copies */
-static volatile float *const tv_type[TV_N] = {&od_type, &mod_type, &delay_type, &rev_type, &x_type[0], &x_type[1],
+LABELS2(wah_label, "Classic", "Vintage", "Vocal", "Wide", "Bass")
+#define TV_N 27                                            /* the main blocks (TV_M of them); then the copies */
+#define TV_M 6                                             /* OD/FX, Mod, Delay, Reverb, EQ, Gate (their mk rows) */
+static volatile float *const tv_type[TV_N] = {&od_type, &mod_type, &delay_type, &rev_type, &eq_type, &gate_type,
+                                              &x_type[0], &x_type[1],
                                               &x_type[4], &x_type[5], &x_type[6], &x_type[7], &x_type[8],
                                               &x_type[13], &x_type[14], &x_type[15], &x_type[16], &x_type[17], &x_type[18], &x_type[19],
-                                              &x_type[20], &x_type[21], &x_type[22], &x_type[23]};
-static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23};
-static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 1, 1, 5, 5, 6, 6, 7, 1, 1, 1, 1, 1, 1, 1, 10, 10, 11, 11};
+                                              &x_type[20], &x_type[21], &x_type[22], &x_type[23],
+                                              &x_type[2], &x_type[3], &x_type[DSP_WAH]};
+static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 2, 3, DSP_WAH};
+static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 4, 0, 1, 1, 5, 5, 6, 6, 7, 1, 1, 1, 1, 1, 1, 1, 10, 10, 11, 11, 4, 4, 8};
 static volatile float tv_ui[TV_N];                         /* the Type rows' values: a place in the list */
 static int16_t tv_seen[TV_N] = {[0 ... TV_N - 1] = -1};
 static uint8_t tv_miss[TV_N];                              /* the type isn't in the list: an extra last entry */
 static char tv_mname[TV_N][32];
-#define TV_KINDS 6
+#define TV_KINDS 9
 static __attribute__((section(".sdram"))) int32_t tv_list[TV_KINDS][FXREG_MAX];   /* by kind: the type values */
 static int tv_n[TV_KINDS];
 static uint32_t tv_gen;
-static const uint8_t tv_kinds[TV_KINDS] = {1, 5, 6, 7, 10, 11};   /* tv_list's rows: OD/FX, Mod, Delay, Reverb, AMP, Comp */
-static int tv_k(int kind) { return kind == 1 ? 0 : kind >= 10 ? kind - 6 : kind - 4; }
-static int tv_of_x(int x) { for (int i = 4; i < TV_N; i++) if (tv_x[i] == x) return i; return -1; }
+static const uint8_t tv_kinds[TV_KINDS] = {1, 5, 6, 7, 10, 11, 4, 0, 8};   /* tv_list's rows: OD/FX, Mod, Delay, Reverb, AMP,
+                                                              Comp, EQ, Gate, Wah */
+static int tv_k(int kind) { int k = TV_KINDS - 1; while (k > 0 && tv_kinds[k] != kind) k--; return k; }
+static int tv_of_x(int x) { for (int i = TV_M; i < TV_N; i++) if (tv_x[i] == x) return i; return -1; }
 static int32_t tv_val(int i) { float f = *tv_type[i]; return f >= (float)OSFX_NUM_BASE ? (int32_t)f : (int32_t)(f + 0.5f); }
 static volatile float *tv_knob(int i) { return tv_x[i] < 0 ? mk[i] : xk[tv_x[i]]; }
 static int tv_nfactory(int kind) { return kind == 1 ? OD_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : kind == 7 ? REV_N :
-                                                   kind == 11 ? DSP_COMP_TYPES : 0; }   /* (the AMP: none) */
+                                                   kind == 11 ? DSP_COMP_TYPES : kind == 4 ? EQ_TYPES : kind == 8 ? DSP_WAH_MODELS :
+                                                   kind == 0 ? 1 : 0; }   /* (the AMP: none) */
 /* v is one of kind's factory types (OD/FX 1 and 2 were the comps, a block of their own since build 177) */
 static int tv_fact(int kind, int32_t v) { return v >= 0 && v < tv_nfactory(kind) && !(kind == 1 && (v == 1 || v == 2)); }
 
@@ -91,7 +97,8 @@ static const char *tv_name(int kind, int32_t v)
     const struct fxreg *g = fxreg_find(kind, v);
     if (tv_fact(kind, v) && (!g || g->where != FXR_INSTALLED))
         return kind == 1 ? od_label(v) : kind == 5 ? mod_label(v) : kind == 6 ? dly_label(v) :
-               kind == 11 ? od_label(v + 1) : rev_label(v);
+               kind == 11 ? od_label(v + 1) : kind == 4 ? eq_label(v) : kind == 8 ? wah_label(v) :
+               kind == 0 ? "Noise Gate" : rev_label(v);
     return g ? g->name : kind == 10 && v == 0 ? "None" : "Missing";
 }
 static const char *tv_label(int i, int pos)
@@ -102,10 +109,13 @@ static const char *tv_label(int i, int pos)
 }
 #define TVT(i) static const char *tvt##i(int p) { return tv_label(i, p); }
 TVT(0) TVT(1) TVT(2) TVT(3) TVT(4) TVT(5) TVT(6) TVT(7) TVT(8) TVT(9) TVT(10) TVT(11) TVT(12) TVT(13) TVT(14) TVT(15) TVT(16) TVT(17)
-TVT(18) TVT(19) TVT(20) TVT(21)
+TVT(18) TVT(19) TVT(20) TVT(21) TVT(22) TVT(23) TVT(24) TVT(25) TVT(26)
 static const char *(*const tvt[TV_N])(int) = {tvt0, tvt1, tvt2, tvt3, tvt4, tvt5, tvt6, tvt7, tvt8, tvt9, tvt10,
-    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17, tvt18, tvt19, tvt20, tvt21};
+    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17, tvt18, tvt19, tvt20, tvt21, tvt22, tvt23,
+    tvt24, tvt25, tvt26};
 
+static struct ui_curve xeq_curve[2];                       /* (chain.h) */
+static void xeq2_resp(const float *hz, int n, float *db), xeq3_resp(const float *hz, int n, float *db);
 static void tv_sync(int i)                                 /* block i's row -> its type, its type -> the row */
 {
     if (tv_gen != fxreg_gen()) tv_lists();
@@ -127,6 +137,10 @@ static void tv_sync(int i)                                 /* block i's row -> i
     }
     tv_ui[i] = (float)pos;
     tv_seen[i] = (int16_t)pos;
+    if (tv_kind[i] == 4) {                                 /* (the curve: the factory EQs') */
+        int x = tv_x[i], f = tv_fact(4, cur);
+        (x < 0 ? &eq_curve : &xeq_curve[x - 2])->response = !f ? 0 : x < 0 ? eq_resp : x == 2 ? xeq2_resp : xeq3_resp;
+    }
     const struct fxreg *g = cur >= (int32_t)OSFX_NUM_BASE ? fxreg_find(tv_kind[i], cur) : 0;   /* (the guard's cost) */
     ovl_mcost[tv_x[i] < 0 ? tv_kind[i] : DSP_X0 + tv_x[i]] = g ? (float)g->cost / OVL_INSTR_PCT : 0.0f;
 }
@@ -137,7 +151,7 @@ static const char *tv_klabel(int p)
 {
     const volatile float *v = ui_label_p ? ui_label_p->v : 0;
     int i = -1, j = 0;
-    if (v >= &mk[0][0] && v < &mk[0][0] + 4 * OSFX_MAX_KNOBS) { i = (int)(v - &mk[0][0]) / OSFX_MAX_KNOBS; j = (int)(v - &mk[0][0]) % OSFX_MAX_KNOBS; }
+    if (v >= &mk[0][0] && v < &mk[0][0] + TV_M * OSFX_MAX_KNOBS) { i = (int)(v - &mk[0][0]) / OSFX_MAX_KNOBS; j = (int)(v - &mk[0][0]) % OSFX_MAX_KNOBS; }
     else if (v >= &xk[0][0] && v < &xk[0][0] + DSP_NX * DSP_XK) { i = tv_of_x((int)(v - &xk[0][0]) / DSP_XK); j = (int)(v - &xk[0][0]) % DSP_XK; }
     return i < 0 ? "?" : fxreg_knob_label(fxreg_find(tv_kind[i], tv_val(i)), j, p);
 }
@@ -169,7 +183,8 @@ static const struct ui_param *tv_page(int i, uint8_t *n)
     int kind = tv_kind[i], k = 0, x = tv_x[i];
     tv_sync(i);                                            /* (turned just now: the page follows at once) */
     int32_t cur = tv_val(i);
-    r[k++] = (struct ui_param){"Type", &tv_ui[i], 0, (float)(tv_n[tv_k(kind)] - 1 + tv_miss[i]), 1, UI_LIST, 0, tvt[i]};
+    if (kind || cur || tv_n[tv_k(0)] > 1)                 /* (no gate installed: the Gate's page as before) */
+        r[k++] = (struct ui_param){"Type", &tv_ui[i], 0, (float)(tv_n[tv_k(kind)] - 1 + tv_miss[i]), 1, UI_LIST, 0, tvt[i]};
     const struct fxreg *g = fxreg_find(kind, cur);
     if (tv_fact(kind, cur) && !(g && g->where == FXR_HIDDEN)) {   /* a factory type: its own page */
         uint8_t m;
@@ -195,6 +210,9 @@ static const struct ui_param *mod_variant(uint8_t *n) { return tv_page(1, n); }
 static const struct ui_param *dly_variant(uint8_t *n) { return tv_page(2, n); }
 static const struct ui_param *rev_variant(uint8_t *n) { return tv_page(3, n); }
 
+static const struct ui_param *eq_variant(uint8_t *n) { return tv_page(4, n); }
+static const struct ui_param *gate_variant(uint8_t *n) { return tv_page(5, n); }
+
 /* an installed module's defaults into block i's knobs */
 UI_COLD static int tv_defaults(int i)
 {
@@ -204,10 +222,10 @@ UI_COLD static int tv_defaults(int i)
     for (int j = 0; j < OSFX_MAX_KNOBS; j++) kv[j] = j < g->nknobs ? g->knob[j].def : 0.0f;
     return 1;
 }
-static float tv_seen_type[4];
-static void tv_knobs_sync(void) { for (int b = 0; b < 4; b++) tv_seen_type[b] = *tv_type[b]; }   /* (a load: as loaded) */
+static float tv_seen_type[TV_M];
+static void tv_knobs_sync(void) { for (int b = 0; b < TV_M; b++) tv_seen_type[b] = *tv_type[b]; }   /* (a load: as loaded) */
 __attribute__((noipa)) static void tv_knobs_poll(void)    /* a main block's type changed here (not by a load) */
 {
-    for (int b = 0; b < 4; b++)
+    for (int b = 0; b < TV_M; b++)
         if (*tv_type[b] != tv_seen_type[b]) { tv_seen_type[b] = *tv_type[b]; tv_defaults(b); }
 }

@@ -15,8 +15,8 @@ static int inst_in(int b) { return chain_pos[b] >= -0.5f; }
 static int x_ntypes(int kind) { return kind == 1 ? OD_TYPES : kind == 4 ? EQ_TYPES : kind == 5 ? MOD_N : kind == 6 ? DLY_N : kind == 8 ? DSP_WAH_MODELS : kind == 9 ? 1 :
                                       kind == 10 ? 0 : kind == 11 ? DSP_COMP_TYPES : REV_N; }
 
+static const struct ui_param gate_rows[] = {{0}, {"Threshold", &gate_thr, -80, -20, 1, UI_DB, 0, 0}};   /* ([0]: Type) */
 /* v60e: the Wah block (kind 8: only the extra instance DSP_WAH, no main block): its rows point at its own values */
-LABELS2(wah_label, "Classic", "Vintage", "Vocal", "Wide", "Bass")
 static const struct ui_param wah_rows[] = {
     {"Model", &x_type[DSP_WAH], 0, DSP_WAH_MODELS - 1, 1, UI_LIST, 0, wah_label},
     {"Position", &xk[DSP_WAH][0], 0, 1, 0.02f, UI_PCT, 0, 0},
@@ -38,12 +38,12 @@ static const struct ui_param *split_var(uint8_t *n) { *n = (uint8_t)(sizeof spli
 LABELS2(path_label, "Main", "Row A", "Row B")
 LABELS2(stm_label, "Stereo", "Mono")
 static SDRAM_KEYS struct ui_param xtra[2];
-static int st_capable(int b)                               /* Mod, Delay, Reverb; OD/FX, AMP, Comp only with an installed module */
+static int st_capable(int b)                               /* EQ, Mod, Delay, Reverb; the others only with an installed module */
 {
     if (!mono_ok(b)) return 0;
     int k = DSP_KIND(b);
-    if (k >= 5 && k <= 7) return 1;
-    int tv = b < DSP_BLOCKS ? 0 : tv_of_x(b - DSP_BLOCKS);  /* (fxtypes.h: the main OD/FX is 0) */
+    if (k >= 4 && k <= 7) return 1;
+    int tv = b == 0 ? 5 : b < DSP_BLOCKS ? 0 : tv_of_x(b - DSP_BLOCKS);   /* (fxtypes.h: the Gate, the main OD/FX) */
     return tv >= 0 && tv_val(tv) >= (int32_t)OSFX_NUM_BASE;
 }
 static const struct ui_param *chain_extra(int b, uint8_t *n)
@@ -61,6 +61,7 @@ static const struct ui_param *chain_extra(int b, uint8_t *n)
 static const struct ui_param *kind_rows(int kind, int t, uint8_t *n)
 {
     switch (kind) {
+    case 0: *n = 2; return gate_rows;
     case 1: return od_rows(t, n);
     case 4: return eq_rows(t, n);
     case 5: return mod_rows(t, n);
@@ -178,7 +179,7 @@ static void xeq2_resp(const float *hz, int n, float *db) { xeq_resp(2, hz, n, db
 static void xeq3_resp(const float *hz, int n, float *db) { xeq_resp(3, hz, n, db); }
 static int xeq2_band(int b, float *hz, uint8_t *p0, uint8_t *p1) { return xeq_band(2, b, hz, p0, p1); }
 static int xeq3_band(int b, float *hz, uint8_t *p0, uint8_t *p1) { return xeq_band(3, b, hz, p0, p1); }
-static const struct ui_curve xeq_curve[2] = {{xeq2_resp, xeq2_band}, {xeq3_resp, xeq3_band}};
+static struct ui_curve xeq_curve[2] = {{xeq2_resp, xeq2_band}, {xeq3_resp, xeq3_band}};
 
 /* a copy's controls at its type's defaults (the main block's, for that type) */
 static int keys_ready;                                     /* key_default holds the defaults */
@@ -190,6 +191,7 @@ UI_COLD static void x_defaults(int i)
                                                               no cuts, Full */
     int tv = tv_of_x(i);
     if (tv >= 0 && tv_val(tv) >= (int32_t)OSFX_NUM_BASE) { tv_defaults(tv); return; }   /* v77: an installed module */
+    if (i == DSP_WAH) { xk[i][1] = 1.0f; xk[i][2] = 0.0f; return; }   /* (its position: the pedal's) */
     if (kind == 10) return;                                /* (an AMP with no amp: no controls) */
     uint8_t m;
     const struct ui_param *src = kind_rows(kind, x_t(i), &m);
@@ -255,10 +257,13 @@ __attribute__((noipa)) static void x_poll(void)            /* a copy's type chan
     tv_knobs_poll();                                       /* v77: (a main block's: an installed module's) */
     for (int i = 0; i < DSP_NX; i++)
         if (x_type[i] != x_seen[i]) {
+            float was = x_seen[i], pos = xk[DSP_WAH][0];
             x_seen[i] = x_type[i];
-            if (i != DSP_WAH && i != DSP_SPLIT && i != DSP_AMP2 && i != DSP_CAB2) x_defaults(i);   /* (the Wah's controls
-                                                              are its own, whatever the model; the second Amp's and
-                                                              Cab's "type" is their model / IR) */
+            if (i == DSP_WAH) {                            /* (the factory models share their controls; an installed
+                                                              one has its own. The position stays where it is) */
+                if (was >= (float)OSFX_NUM_BASE || x_type[i] >= (float)OSFX_NUM_BASE) { x_defaults(i); xk[i][0] = pos; }
+            } else if (i != DSP_SPLIT && i != DSP_AMP2 && i != DSP_CAB2) x_defaults(i);   /* (the second Amp's
+                                                              and Cab's "type" is their model / IR) */
         }
 }
 

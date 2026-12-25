@@ -243,8 +243,9 @@ int fxmods_poll(void)
         int32_t type;
         do { r = S[s].req; __asm volatile("dmb" ::: "memory"); kind = S[s].req_kind; type = S[s].req_type;
              __asm volatile("dmb" ::: "memory"); } while (r != S[s].req);
-        carry_out(s, r, kind, type);                       /* (one a pass: each takes a while) */
-        return 1;
+        carry_out(s, r, kind, type);
+        if (type < 0) continue;                            /* (just given back) */
+        return 1;                                          /* (one a pass: each takes a while) */
     }
     for (int s = 0; s < FXH_SLOTS; s++) {                  /* all done: one that had no room, and now there is */
         struct slot *p = &S[s];

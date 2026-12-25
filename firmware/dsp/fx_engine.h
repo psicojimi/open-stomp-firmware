@@ -1,4 +1,4 @@
-/* One type of the OD/FX, Mod, Delay or Reverb block, as an engine: what the pedal loads as a module (one module per
+/* One type of an effect block (OD/FX, Comp, EQ, Wah, Mod, Delay, Reverb), as an engine: what the pedal loads as a module (one module per
  * type: dsp/modules/engine.cpp, tools/fxmods.py) and what the desktop builds run compiled in (fx_host_builtin.cpp).
  * Both run the code below, so the pedal and the desktop sound the same.
  *
@@ -20,19 +20,21 @@
 #include "os4_fir.h"
 #include "fx_types.h"
 #include "od_fx.h"
+#include "os_fx.h"
 
 namespace fxe {
 
 constexpr int MAXB = 64;
 constexpr unsigned F_CUT = 1u;                            /* = OSFX_F_CUT (sdk/os/osfx_abi.h) */
-enum { K_OD = 1, K_MOD = 5, K_DLY = 6, K_REV = 7, K_AMP = 10, K_COMP = 11 };   /* the block kinds (os_dsp.h DSP_KIND) */
+enum { K_GATE = 0, K_OD = 1, K_EQ = 4, K_MOD = 5, K_DLY = 6, K_REV = 7, K_WAH = 8, K_AMP = 10, K_COMP = 11 };   /* the block kinds (os_dsp.h DSP_KIND) */
 constexpr int MAX_NK = 5;                                 /* the most knobs an engine takes (a delay: 4 + time) */
 constexpr int TYPES_OD = odfx::T_COUNT, TYPES_MOD = fxt::MOD_TYPES, TYPES_DLY = fxt::DLY_TYPES, TYPES_REV = fxt::REV_TYPES,
-              TYPES_COMP = 2;                            /* (the AMP: none of its own) */
+              TYPES_COMP = 2, TYPES_EQ = EQ_TYPES, TYPES_WAH = 5,
+              TYPES_GATE = 1;                            /* (the Gate: os_dsp.cpp's own; the AMP: none of its own) */
 inline int types_of(int kind)
 {
     return kind == K_OD ? TYPES_OD : kind == K_MOD ? TYPES_MOD : kind == K_DLY ? TYPES_DLY : kind == K_REV ? TYPES_REV :
-           kind == K_COMP ? TYPES_COMP : 0;
+           kind == K_COMP ? TYPES_COMP : kind == K_EQ ? TYPES_EQ : kind == K_WAH ? TYPES_WAH : kind == K_GATE ? TYPES_GATE : 0;
 }
 
 /* ---- Mod ---------------------------------------------------------------------------------------------------- */
@@ -231,6 +233,94 @@ template <int T> struct OdE {
 /* ---- Comp: Red Comp, RS Comp (od_fx.h types 1, 2, in the OD/FX block before build 177) ---------------------------- */
 template <int T> struct CompE : OdE<T + 1> { static constexpr int KIND = K_COMP; };
 
+/* ---- EQ (os_fx.h; build 178: modules, in os_dsp.cpp before) ------------------------------------------------------
+ * k: the type's knobs in natural units (eq_design.h). A new engine starts at its settings and comes in from the dry
+ * signal over 8 ms; from there on everything glides, Off to flat. */
+template <int T> struct EqE {
+    static constexpr int KIND = K_EQ, NK = T == EQT_G6 ? 7 : T == EQT_G10 ? 11 : EQ_K;
+    static constexpr bool STEREO = true;
+    static constexpr uint32_t ARENA = 0;
+    osfx::Eq l, r;
+    bool first = true, two = false;                        /* two: the right side ran last block (else it starts as the left) */
+    float fade = 0.0f, dry[2][MAXB];
+    bool start(float *, float fs) { l.init(fs); r.init(fs); first = true; two = false; fade = 0.0f; return true; }
+    void process(float *x, float *y, int n, bool on, const float *k, float kc, unsigned)
+    {
+        if (first) {
+            first = false;
+            if (on) l.snap(T, k); else fade = 1.0f;
+        }
+        if (y && !two) osfx::copy_eq(r, l);
+        two = y != nullptr;
+        const bool in = fade < 1.0f;
+        if (in) for (int i = 0; i < n; i++) { dry[0][i] = x[i]; if (y) dry[1][i] = y[i]; }
+        l.process(x, n, on, T, k, kc);
+        if (y) r.process(y, n, on, T, k, kc);
+        if (!in) return;
+        float f0 = fade, f1 = f0 + (float)n / (0.008f * l.fs);
+        if (f1 > 1.0f) f1 = 1.0f;
+        for (int i = 0; i < n; i++) {
+            float f = f0 + (f1 - f0) * (float)(i + 1) / (float)n;
+            x[i] = dry[0][i] + (x[i] - dry[0][i]) * f;
+            if (y) y[i] = dry[1][i] + (y[i] - dry[1][i]) * f;
+        }
+        fade = f1;
+    }
+};
+
+/* ---- Wah (v60e; a module per model since build 178) ----------------------------------------------------------------
+ * A resonant band-pass (TPT state-variable filter) swept by the pedal (k[0], 0 heel .. 1 toe) from the model's heel to
+ * its toe frequency, its Q from the heel's to the toe's (real wahs get less peaky as they open), plus a little of the
+ * input (the model's leak: the low end and body a real wah lets through, ~-20 dB). k[1] mix with the dry signal, k[2]
+ * level (dB). Switched on / off over ~10 ms; off: no cost. The models are rough targets read off published response
+ * curves, named by what they sound like:
+ *   Classic: the common US wah (~420 Hz .. 2.1 kHz, Q ~5.5 .. 3.5); Vintage: the 60s British one (narrower sweep,
+ *   softer peak); Vocal: a boutique high-Q inductor wah (throaty); Wide: a long sweep; Bass: low range, more body. */
+struct WahModel { float f0, f1, q0, q1, leak, gain; };
+constexpr WahModel wah_models[TYPES_WAH] = {
+    {420.0f, 2100.0f, 5.5f, 3.5f, 0.10f, 2.0f},            /* Classic */
+    {480.0f, 1600.0f, 3.5f, 2.6f, 0.16f, 1.8f},            /* Vintage */
+    {380.0f, 2000.0f, 8.0f, 5.5f, 0.07f, 2.2f},            /* Vocal */
+    {280.0f, 3000.0f, 5.0f, 3.0f, 0.10f, 2.0f},            /* Wide */
+    {180.0f, 1200.0f, 4.0f, 3.0f, 0.30f, 1.8f},            /* Bass */
+};
+inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+template <int T> struct WahE {
+    static constexpr int KIND = K_WAH, NK = 3;
+    static constexpr bool STEREO = false;
+    static constexpr uint32_t ARENA = 0;
+    float fs = 48000.0f, ic1 = 0, ic2 = 0, pos = 0, mix = 0, lvl = 1;
+    bool start(float *, float f) { fs = f; ic1 = ic2 = pos = mix = 0.0f; lvl = 1.0f; return true; }
+    void process(float *x, float *, int n, bool on, const float *kn, float k, unsigned fl)
+    {
+        if ((fl & F_CUT) && !on) mix = 0.0f;
+        float want = on ? 1.0f : 0.0f, inv = 1.0f / (float)n;
+        if (want == 0.0f && mix == 0.0f) return;
+        static constexpr WahModel m = wah_models[T];
+        float t = clampf(kn[0], 0.0f, 1.0f);
+        float l1 = osm::exp2(clampf(kn[2], -24.0f, 12.0f) * 0.16609640f);   /* dB -> gain */
+        if (mix == 0.0f) { pos = t; ic1 = ic2 = 0.0f; lvl = l1; }
+        pos = glide(pos, t, k);
+        float m0 = mix, m1 = glide(mix, want, k), l0 = lvl;
+        lvl = glide(lvl, l1, k);
+        if (m1 < 1e-4f && want == 0.0f) m1 = 0.0f;
+        if (m1 > 0.9999f && want == 1.0f) m1 = 1.0f;
+        float fc = clampf(m.f0 * osm::exp2(osm::log2(m.f1 / m.f0) * pos), 40.0f, 0.42f * fs);
+        float g = fxt::tanf_(3.14159265f * fc / fs), kq = 1.0f / (m.q0 + (m.q1 - m.q0) * pos);
+        float a1 = 1.0f / (1.0f + g * (g + kq)), a2 = g * a1, a3 = g * a2;
+        float wet = clampf(kn[1], 0.0f, 1.0f), bp = m.gain * kq;
+        for (int i = 0; i < n; i++) {
+            float v3 = x[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+            ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
+            float f = (float)(i + 1) * inv, mm = m0 + (m1 - m0) * f, lv = l0 + (lvl - l0) * f;
+            float y = x[i] + wet * (bp * v1 + m.leak * x[i] - x[i]);
+            x[i] += mm * (y * lv - x[i]);
+        }
+        mix = m1;
+        if (mix == 0.0f) ic1 = ic2 = 0.0f;
+    }
+};
+
 /* the engine for (kind, type) */
 template <int K, int T> struct Pick;
 template <int T> struct Pick<K_OD, T> { using E = OdE<T>; };
@@ -238,5 +328,7 @@ template <int T> struct Pick<K_MOD, T> { using E = ModE<T>; };
 template <int T> struct Pick<K_DLY, T> { using E = DlyE<T>; };
 template <int T> struct Pick<K_REV, T> { using E = RevE<T>; };
 template <int T> struct Pick<K_COMP, T> { using E = CompE<T>; };
+template <int T> struct Pick<K_EQ, T> { using E = EqE<T>; };
+template <int T> struct Pick<K_WAH, T> { using E = WahE<T>; };
 
 } // namespace fxe

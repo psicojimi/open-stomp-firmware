@@ -17,6 +17,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 - **A block of its own for each kind of effect**: **AMP** (parametric amps from effect modules, up to two) and **Comp**
   (Red Comp and RS Comp, which leave OD/FX, and modules; up to two). Presets that had a comp in OD/FX need it added again.
+- **The Gate, the EQ and the Wah take effect modules too.** The factory EQs and Wahs are modules now, loaded only while a
+  preset has them; the Gate and the global EQ stay built in. A MIDI CC on a copy's knob sweeps that knob's own range.
 - **Effect modules with up to 16 knobs**, over two screens when there are more than nine. Files with up to eight still
   run on earlier firmware.
 - **Effect SDK: `os::PolyShift`**, a pitch shifter for whole chords, up to two octaves either way, for drop tuning,

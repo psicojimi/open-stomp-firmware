@@ -1,4 +1,4 @@
-/* The EQ for os_dsp.cpp (the EQ block, its copies, the global EQ and the cab's cuts), and a one-pole high-pass the
+/* The EQ: the block's types (fx_engine.h EqE: a module each since build 178), os_dsp.cpp's global EQ and the cab's cuts; and a one-pole high-pass the
  * effect types share. Written for this project (no library code):
  *   EQ      the bands of eq_design.h (Parametric, 6-band, 10-band) through one CMSIS biquad cascade. Off = everything
  *           glides to flat, where each section is the identity.
@@ -44,7 +44,7 @@ struct Eq {
     static bool is_cut(uint8_t k) { return k == EQB_LCUT || k == EQB_HCUT; }
     float edge(uint8_t k) const { return k == EQB_LCUT ? 3.32192809f : osm::log2(0.4995f * fs); }
     static bool same(const S &a, const S &b) { return a.lh == b.lh && a.db == b.db && a.q == b.q; }
-    void make(int i)
+    __attribute__((noinline)) void make(int i)
     {
         eq_band b = {cur[i].kind, 0, osm::exp2(cur[i].lh), cur[i].db, cur[i].q};
         eqd_coef(&b, fs, is_cut(cur[i].kind) ? cut_f[slot[i]].coef : coef + 5 * slot[i]);
@@ -70,6 +70,23 @@ struct Eq {
         }
     }
     void init(float f) { fs = f; n = 0; np = 0; type = -1; lvl = 1.0f; }
+    /* the settings at once, no glide (from its first block: the EQ block fades in from the dry signal instead) */
+    __attribute__((cold)) void snap(int t, const float *kn)
+    {
+        eq_band tb[EQ_SECT];
+        float tl_db;
+        int tn = eqd_layout(t, kn, tb, &tl_db);
+        adopt(t, tb, tn);
+        for (int i = 0; i < n; i++) {
+            S &c = cur[i];
+            if (is_cut(c.kind)) {
+                if (tb[i].off) continue;
+                c.lh = osm::log2(eqd_clamp(tb[i].hz, 10.0f, 0.4995f * fs)); c.mix = 1.0f;
+            } else { c.lh = osm::log2(eqd_clamp(tb[i].hz, 10.0f, 0.45f * fs)); c.db = tb[i].db; c.q = tb[i].q; }
+            make(i);
+        }
+        lvl = osm::pow10(tl_db * 0.05f);
+    }
     /* one block's glide: a share k of the way, at most lim */
     static float step(float c, float t, float k, float tol, float lim)
     {
@@ -78,7 +95,7 @@ struct Eq {
         float r = t - c;
         return r < tol && r > -tol ? t : c;                /* arrived: land exactly on the setting */
     }
-    void run_cut(int i, float *x, int len, float m0, float m1)
+    __attribute__((noinline)) void run_cut(int i, float *x, int len, float m0, float m1)
     {
         Cut &f = cut_f[slot[i]];
         if (m0 == 0.0f && m1 == 0.0f) { f.state[0] = f.state[1] = 0.0f; return; }   /* out: start clean later */
@@ -90,7 +107,7 @@ struct Eq {
         for (int j = 0; j < len; j++) x[j] += (y[j] - x[j]) * (m0 + d * (float)(j + 1));
     }
     /* on: 0 = flat; t: the type (eq_design.h); kn: its knobs; k: glide per block */
-    void process(float *x, int len, bool on, int t, const float *kn, float k)
+    __attribute__((noinline)) void process(float *x, int len, bool on, int t, const float *kn, float k)
     {
         if (rest) {                                        /* v59h: off and flat, staying so: skip (was ~0.5 % a block) */
             if (!on && t == type) return;
@@ -142,5 +159,13 @@ struct Eq {
         rest = !on && t == type && flat_p && flat_c && l0 == 1.0f && l1 == 1.0f;
     }
 };
+
+/* d = s with its own state (stereo: the right side starts as the left) */
+inline void copy_eq(Eq &d, const Eq &s)
+{
+    d = s;
+    d.bq.pState = d.state; d.bq.pCoeffs = d.coef;           /* (its own, not the copied pointers) */
+    for (int j = 0; j < 2; j++) { d.cut_f[j].bq.pState = d.cut_f[j].state; d.cut_f[j].bq.pCoeffs = d.cut_f[j].coef; }
+}
 
 }  // namespace osfx

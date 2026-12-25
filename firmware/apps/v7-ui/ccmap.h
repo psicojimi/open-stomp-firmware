@@ -62,12 +62,22 @@ enum { CK_LIN, CK_LOG, CK_INT, CK_SW };
  * 2026-12-15). 0: not one; else its kind, lo / hi set (0..1 while no module with that knob plays) */
 static int cc_mknob(volatile float *v, float *lo, float *hi)
 {
-    int i = -1, j = 0;
-    if (v >= &mk[0][0] && v < &mk[0][0] + 4 * OSFX_MAX_KNOBS) { i = (int)(v - &mk[0][0]) / OSFX_MAX_KNOBS; j = (int)(v - &mk[0][0]) % OSFX_MAX_KNOBS; }
-    else if (v >= &xk[0][0] && v < &xk[0][0] + DSP_NX * DSP_XK) { i = tv_of_x((int)(v - &xk[0][0]) / DSP_XK); j = (int)(v - &xk[0][0]) % DSP_XK; }
+    int i = -1, j = 0, x = -1;
+    if (v >= &mk[0][0] && v < &mk[0][0] + TV_M * OSFX_MAX_KNOBS) { i = (int)(v - &mk[0][0]) / OSFX_MAX_KNOBS; j = (int)(v - &mk[0][0]) % OSFX_MAX_KNOBS; }
+    else if (v >= &xk[0][0] && v < &xk[0][0] + DSP_NX * DSP_XK) { x = (int)(v - &xk[0][0]) / DSP_XK; i = tv_of_x(x); j = (int)(v - &xk[0][0]) % DSP_XK; }
     else return 0;
+    if (x >= 0 && (i < 0 || tv_val(i) < (int32_t)OSFX_NUM_BASE)) {   /* build 178: a copy's own type: its row's range
+                                                              (its key says -1e6..1e6: 0..1 before, whatever the knob) */
+        uint8_t n;
+        const struct ui_param *r = xvar[x](&n);
+        for (int k = 0; k < n; k++)
+            if (r[k].v == v) {
+                *lo = r[k].min; *hi = r[k].max;
+                return 1 + (r[k].fmt == UI_LIST ? CK_INT : *lo > 0.0f && *hi >= 10.0f * *lo ? CK_LOG : CK_LIN);
+            }
+    }
     const struct fxreg *g = i < 0 ? 0 : fxreg_find(tv_kind[i], tv_val(i));
-    if (!g || j >= g->nknobs) { *lo = 0.0f; *hi = 1.0f; return 1 + CK_LIN; }
+    if (!g || g->where != FXR_INSTALLED || j >= g->nknobs) { *lo = 0.0f; *hi = 1.0f; return 1 + CK_LIN; }
     const struct osfx_knob *kn = &g->knob[j];
     *lo = kn->lo; *hi = kn->hi;
     return 1 + (kn->unit == 8 ? CK_INT : kn->taper == 1 && kn->lo > 0.0f && kn->hi > kn->lo ? CK_LOG : CK_LIN);

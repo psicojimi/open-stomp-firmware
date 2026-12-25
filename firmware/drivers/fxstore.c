@@ -38,26 +38,117 @@ static int nreg, used;
 static uint32_t gen = 1;
 
 
-/* tools/fxmods.py lz(): LZ4's block format. n bytes out of the zn in s, or 0 */
+/* tools/fxmods.py: LZMA (its raw stream; lc 1, lp 1, pb 1), written from the format's public-domain specification: a
+ * range decoder over adaptive bits, literals after the byte before them and, after a match, the byte it would have
+ * gone on with, matches at new or one of the last four distances. (Build 178; LZ4 before, a third bigger.) */
+enum { LEN_LOW = 2, LEN_MID = 18, LEN_HIGH = 34, LEN_N = 290,        /* a length coder: two choices, 2 x 8 low, 2 x 8 middle, 256 */
+       P_MATCH = 0, P_REP = 24, P_G0 = 36, P_G1 = 48, P_G2 = 60, P_LONG = 72, P_SLOT = 96, P_SPEC = 352, P_ALIGN = 480,
+       P_LEN = 496, P_RLEN = P_LEN + LEN_N, P_LIT = P_RLEN + LEN_N, P_N = P_LIT + 4 * 0x300 };
+static __attribute__((section(".sdram"))) uint16_t unz_p[P_N];
+struct unz { const uint8_t *s, *e; uint32_t range, code; int bad; };
+COLD static uint32_t uz_norm(struct unz *z)
+{
+    if (z->range < 1u << 24) {
+        z->range <<= 8;
+        z->code = z->code << 8 | (z->s < z->e ? *z->s++ : (z->bad = 1, 0));
+    }
+    return z->range;
+}
+COLD static uint32_t uz_bit(struct unz *z, uint16_t *p)
+{
+    uint32_t v = *p, b = (uz_norm(z) >> 11) * v;
+    if (z->code < b) { z->range = b; *p = (uint16_t)(v + ((2048u - v) >> 5)); return 0; }
+    z->range -= b; z->code -= b; *p = (uint16_t)(v - (v >> 5));
+    return 1;
+}
+COLD static uint32_t uz_tree(struct unz *z, uint16_t *p, int n)
+{
+    uint32_t m = 1;
+    for (int i = 0; i < n; i++) m = m << 1 | uz_bit(z, p + m);
+    return m - (1u << n);
+}
+COLD static uint32_t uz_rev(struct unz *z, uint16_t *p, int n)       /* (lowest bit first) */
+{
+    uint32_t m = 1, v = 0;
+    for (int i = 0; i < n; i++) { uint32_t b = uz_bit(z, p + m); m = m << 1 | b; v |= b << i; }
+    return v;
+}
+COLD static uint32_t uz_len(struct unz *z, uint16_t *p, uint32_t ps)
+{
+    if (!uz_bit(z, p)) return 2 + uz_tree(z, p + LEN_LOW + 8 * ps, 3);
+    if (!uz_bit(z, p + 1)) return 10 + uz_tree(z, p + LEN_MID + 8 * ps, 3);
+    return 18 + uz_tree(z, p + LEN_HIGH, 8);
+}
+/* n bytes out of the zn in s, or 0 */
 COLD static uint32_t unlz(const uint8_t *s, uint32_t zn, uint8_t *d, uint32_t n)
 {
-    const uint8_t *e = s + zn;
-    uint32_t o = 0, b;
-    while (o < n && s < e) {
-        uint32_t t = *s++, l = t >> 4, m = t & 15u;
-        if (l == 15) do { if (s >= e) return 0; b = *s++; l += b; } while (b == 255);
-        if (l > n - o || l > (uint32_t)(e - s)) return 0;
-        while (l--) d[o++] = *s++;
-        if (o >= n) break;
-        if (e - s < 2) return 0;
-        uint32_t off = s[0] | (uint32_t)s[1] << 8;
-        s += 2;
-        if (m == 15) do { if (s >= e) return 0; b = *s++; m += b; } while (b == 255);
-        m += 4;
-        if (!off || off > o || m > n - o) return 0;
-        while (m--) { d[o] = d[o - off]; o++; }
+    uint16_t *p = unz_p;
+    struct unz z = {s, s + zn, ~0u, 0, 0};
+    uint32_t o = 0, st = 0, r0 = 0, r1 = 0, r2 = 0, r3 = 0;
+    for (int i = 0; i < P_N; i++) p[i] = 1024;
+    for (int i = 0; i < 5 && z.s < z.e; i++) z.code = z.code << 8 | *z.s++;
+    while (o < n && !z.bad) {
+        uint32_t ps = o & 1u, len;
+        if (!uz_bit(&z, p + P_MATCH + 2 * st + ps)) {      /* a literal */
+            uint16_t *q = p + P_LIT + 0x300u * ((o & 1u) << 1 | (o ? d[o - 1] >> 7 : 0u));
+            uint32_t m = 1;
+            if (st >= 7) {
+                uint32_t mb = d[o - r0 - 1];
+                do {
+                    uint32_t mt = mb >> 7 & 1u, b = uz_bit(&z, q + ((1u + mt) << 8) + m);
+                    mb <<= 1; m = m << 1 | b;
+                    if (mt != b) break;
+                } while (m < 0x100);
+            }
+            while (m < 0x100) m = m << 1 | uz_bit(&z, q + m);
+            d[o++] = (uint8_t)m;
+            st = st < 4 ? 0 : st < 10 ? st - 3 : st - 6;
+            continue;
+        }
+        if (!uz_bit(&z, p + P_REP + st)) {                 /* a match at a new distance */
+            r3 = r2; r2 = r1; r1 = r0;
+            len = uz_len(&z, p + P_LEN, ps);
+            st = st < 7 ? 7 : 10;
+            uint32_t c = len - 2 < 3 ? len - 2 : 3, sl = uz_tree(&z, p + P_SLOT + 64 * c, 6);
+            r0 = sl;
+            if (sl >= 4) {
+                int nb = (int)(sl >> 1) - 1;
+                r0 = (2u | (sl & 1u)) << nb;
+                if (sl < 14) r0 += uz_rev(&z, p + P_SPEC + r0 - sl, nb);
+                else {
+                    uint32_t v = 0;
+                    for (int i = 0; i < nb - 4; i++) {
+                        z.range = uz_norm(&z) >> 1;
+                        v <<= 1;
+                        if (z.code >= z.range) { z.code -= z.range; v |= 1; }
+                    }
+                    r0 += (v << 4) + uz_rev(&z, p + P_ALIGN, 4);
+                }
+            }
+        } else {                                           /* one of the last four */
+            if (!uz_bit(&z, p + P_G0 + st)) {
+                if (!uz_bit(&z, p + P_LONG + 2 * st + ps)) {   /* (one byte) */
+                    st = st < 7 ? 9 : 11;
+                    if (r0 >= o) return 0;
+                    d[o] = d[o - r0 - 1]; o++;
+                    continue;
+                }
+            } else {
+                uint32_t t = r1;
+                if (uz_bit(&z, p + P_G1 + st)) {
+                    t = r2;
+                    if (uz_bit(&z, p + P_G2 + st)) { t = r3; r3 = r2; }
+                    r2 = r1;
+                }
+                r1 = r0; r0 = t;
+            }
+            len = uz_len(&z, p + P_RLEN, ps);
+            st = st < 7 ? 8 : 11;
+        }
+        if (r0 >= o || len > n - o) return 0;
+        while (len--) { d[o] = d[o - r0 - 1]; o++; }
     }
-    return o == n ? n : 0;
+    return o == n && !z.bad ? n : 0;
 }
 static void pack(void)                 /* once (the first registry build, at start-up) */
 {
@@ -69,11 +160,12 @@ static void pack(void)                 /* once (the first registry build, at sta
         rd32le(fxpack_ram) == PACK_MAGIC) fxpack = fxpack_ram;
 }
 static uint32_t place_off(int p) { return FXSTORE_BASE + (uint32_t)p * FXSTORE_PLACE; }
+#define NO_KIND 255
 static int kind_of(const struct osfx_header *h)
 {
-    static const uint8_t t[7] = {1, 5, 6, 7, 1, 10, 11};   /* osfx.py KINDS */
+    static const uint8_t t[10] = {1, 5, 6, 7, 1, 10, 11, 0, 8, 4};   /* osfx.py KINDS -> the block's (os_dsp.h DSP_KIND) */
     uint8_t k = h->format >= 2 && h->block ? h->block : h->kind;
-    return k < 7 ? t[k] : 0;
+    return k < sizeof t ? t[k] : NO_KIND;
 }
 static void cpy(char *d, const char *s, int n) { int i = 0; for (; i < n && s[i]; i++) d[i] = s[i]; d[i] = 0; }
 static int same(const char *a, const char *b) { for (int i = 0; i < OSFX_ID_LEN; i++) { if (a[i] != b[i]) return 0; if (!a[i]) return 1; } return 1; }
@@ -169,7 +261,7 @@ COLD int fxreg_build(void)
         used++;
         struct fxreg *r = &R[nreg];
         fill(r, head, rec.size);
-        if (!r->kind || !r->id[0]) continue;
+        if (r->kind == NO_KIND || !r->id[0]) continue;
         r->where = FXR_INSTALLED;
         r->at = (uint8_t)p;
         r->val = (int32_t)r->num;
@@ -238,7 +330,7 @@ const char *fxstore_put(const uint8_t *f, uint32_t len, const struct fxreg **got
     if (len > FXSTORE_FILE_MAX) return "too big";
     if (crc32_image(f, len, 12) != h->crc) return "damaged";
     uint32_t o = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels;
-    if (!osfx_loads(h->format, h->abi, h->nknobs) || !kind_of(h) || o + h->code_size + h->data_size + 4u * h->nreloc != len ||
+    if (!osfx_loads(h->format, h->abi, h->nknobs) || kind_of(h) == NO_KIND || o + h->code_size + h->data_size + 4u * h->nreloc != len ||
         h->stack < 256u || !(h->entry & 1u) || h->entry >= h->code_size) return "damaged";
     uint32_t nl = 0;                                       /* (the list knobs' labels: as many as there are) */
     for (int i = 0; i < h->nknobs; i++) nl += f[sizeof *h + 32u * (uint32_t)i + 30];

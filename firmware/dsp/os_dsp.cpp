@@ -125,7 +125,7 @@ inline void to_mono(int n) { for (int i = 0; i < n; i++) pre[i] = 0.5f * (pre[i]
 inline void to_stereo(int n) { for (int i = 0; i < n; i++) preR[i] = pre[i]; st = true; }
 struct CabS { float on, level; };                         /* each Cab's (build 139: two, IR engines 0 and 1) */
 CabS cabs[IR_ENGINES];
-osfx::Eq eq, geq;                                         /* the EQ block, the global EQ */
+osfx::Eq geq;                                             /* the global EQ */
 osfx::Eq cab_cut;                                         /* the cab's low / high cut (Parametric, cuts only) */
 
 constexpr float DUCK_S = 0.008f;
@@ -138,21 +138,18 @@ float s_duck = 1.0f, s_duck_out = 1.0f;                   /* input and output fa
 int duck_hold = 0;                                         /* blocks the output stays shut after a switch */
 constexpr int DUCK_HOLD = 2;                               /* 64 samples: more than any block's latency (~40) */
 
-/* v58: the extra EQs, in the tuner's cached SDRAM (DTCM is full; .tuner is NOLOAD: built in dsp_init by placement new).
- * (The extra OD/FX, Mod, Delay and Reverb instances are engine slots: fx_host.h.) */
+/* in the tuner's cached SDRAM (DTCM is full; .tuner is NOLOAD: built in dsp_init by placement new) */
 struct XMem {
-    osfx::Eq eq[2];
-    osfx::Eq eq_r, geq_r, xeq_r[2];                        /* build 77: the right sides (stereo) of the EQ, the global
-                                                              EQ, the extra EQs */
+    osfx::Eq geq_r;                                        /* build 77: the global EQ's right side (stereo) */
     float s_in[DSP_MAX_BLOCK], s_a[DSP_MAX_BLOCK];         /* build 83: the Split's input, row A's output */
     osfx::Eq cab2_cut;                                     /* build 139: the second Cab's cuts */
 };
-/* each EQ's right side ran last block (else it is the left's copy when it starts: up to there both were the same) */
-bool r_live[4];                                            /* 0 the EQ, 1 the global EQ, 2..3 the extra EQs */
+bool geq_two;                                              /* the global EQ's right side ran last block (else it is the
+                                                              left's copy when it starts: up to there both were the same) */
 alignas(8) __attribute__((section(".tuner.dsp"))) unsigned char xraw[sizeof(XMem)];
 XMem *X;
 
-/* the OD/FX, Mod, Delay and Reverb instances: each an engine slot (fx_host.h). A type change fades the old engine
+/* the effect blocks' instances: each an engine slot (fx_host.h). A type change fades the old engine
  * out (8 ms), then asks for the new one; the host makes it (on the pedal: the main loop loads its module, the block
  * dry meanwhile) and it comes in by itself. An instance that leaves the chain gives its engine up: back, it starts
  * from scratch (empty lines, as before). */
@@ -184,81 +181,29 @@ inline float peak(const float *x, int n, float m)
 inline float sig_peak(int n) { float m = peak(pre, n, 0.0f); return st ? peak(preR, n, m) : m; }
 inline void mtr_up(float *mt, int i, float v) { if (v > mt[i]) mt[i] = v; }
 
-/* v60e: the Wah block (kind 8, extra instance 9): a resonant band-pass (TPT state-variable filter) swept by the pedal
- * (k[0], 0 heel .. 1 toe) from the model's heel to its toe frequency, its Q from the heel's to the toe's (real wahs
- * get less peaky as they open), plus a little of the input (the model's leak: the low end and body a real wah lets
- * through, ~-20 dB). k[1] mix with the dry signal, k[2] level (dB). Switched on / off over ~10 ms; off: no cost.
- * The models are rough targets read off published response curves, named by what they sound like:
- *   Classic: the common US wah (~420 Hz .. 2.1 kHz, Q ~5.5 .. 3.5); Vintage: the 60s British one (narrower sweep,
- *   softer peak); Vocal: a boutique high-Q inductor wah (throaty); Wide: a long sweep; Bass: low range, more body. */
-inline int wah_model(float t) { int v = (int)(t + 0.5f); return v < 0 || v >= DSP_WAH_MODELS ? 0 : v; }
-struct WahModel { float f0, f1, q0, q1, leak, gain; };
-const WahModel wah_models[DSP_WAH_MODELS] = {
-    {420.0f, 2100.0f, 5.5f, 3.5f, 0.10f, 2.0f},            /* Classic */
-    {480.0f, 1600.0f, 3.5f, 2.6f, 0.16f, 1.8f},            /* Vintage */
-    {380.0f, 2000.0f, 8.0f, 5.5f, 0.07f, 2.2f},            /* Vocal */
-    {280.0f, 3000.0f, 5.0f, 3.0f, 0.10f, 2.0f},            /* Wide */
-    {180.0f, 1200.0f, 4.0f, 3.0f, 0.30f, 1.8f},            /* Bass */
-};
-struct Wah {
-    float ic1, ic2, pos, mix, lvl;
-    void init() { ic1 = ic2 = pos = mix = 0.0f; lvl = 1.0f; }
-    void run(float *x, int n, const dsp_params::dsp_x &px, float k, float inv)
-    {
-        float want = onoff(px.on);
-        if (want == 0.0f && mix == 0.0f) return;
-        const WahModel &m = wah_models[wah_model(px.type)];
-        float t = clampf(px.k[0], 0.0f, 1.0f);
-        float l1 = osm::exp2(clampf(px.k[2], -24.0f, 12.0f) * 0.16609640f);   /* dB -> gain */
-        if (mix == 0.0f) { pos = t; ic1 = ic2 = 0.0f; lvl = l1; }
-        pos = glide(pos, t, k);
-        float m0 = mix, m1 = glide(mix, want, k), l0 = lvl;
-        lvl = glide(lvl, l1, k);
-        if (m1 < 1e-4f && want == 0.0f) m1 = 0.0f;
-        if (m1 > 0.9999f && want == 1.0f) m1 = 1.0f;
-        float fc = clampf(m.f0 * osm::exp2(osm::log2(m.f1 / m.f0) * pos), 40.0f, 0.42f * fs_);
-        float g = fxt::tanf_(3.14159265f * fc / fs_), kq = 1.0f / (m.q0 + (m.q1 - m.q0) * pos);
-        float a1 = 1.0f / (1.0f + g * (g + kq)), a2 = g * a1, a3 = g * a2;
-        float wet = clampf(px.k[1], 0.0f, 1.0f), bp = m.gain * kq;
-        for (int i = 0; i < n; i++) {
-            float v3 = x[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-            ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
-            float f = (float)(i + 1) * inv, mm = m0 + (m1 - m0) * f, lv = l0 + (lvl - l0) * f;
-            float y = x[i] + wet * (bp * v1 + m.leak * x[i] - x[i]);
-            x[i] += mm * (y * lv - x[i]);
-        }
-        mix = m1;
-        if (mix == 0.0f) ic1 = ic2 = 0.0f;
-    }
-};
-Wah wah;
-
 } // namespace
 
 extern "C" __attribute__((cold)) void dsp_init(float fs)
 {
     fs_ = fs;
     dc.Init(fs);
-    wah.init();                                            /* v60e: the Wah block */
     gate.init(fs);
     limiter.init(fs);
     tap_limiter.init(fs);
-    eq.init(fs);
     geq.init(fs);
     cab_cut.init(fs);
     X = new (xraw) XMem;
     X->cab2_cut.init(fs);
-    for (int i = 0; i < 2; i++) X->eq[i].init(fs);
     fxh_init(fs);
     static const int kinds[FXH_SLOTS] = {fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_MOD, fxe::K_MOD, fxe::K_MOD,
                                          fxe::K_DLY, fxe::K_DLY, fxe::K_DLY, fxe::K_REV, fxe::K_REV,
                                          fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD,
-                                         fxe::K_AMP, fxe::K_AMP, fxe::K_COMP, fxe::K_COMP};
+                                         fxe::K_AMP, fxe::K_AMP, fxe::K_COMP, fxe::K_COMP, fxe::K_EQ, fxe::K_EQ,
+                                         fxe::K_EQ, fxe::K_WAH, fxe::K_GATE};
     for (int i = 0; i < FXH_SLOTS; i++) fxs[i] = {kinds[i], -1, 1.0f, false, 0.0f, false};
     fx_flags = 0;
-    X->eq_r.init(fs); X->geq_r.init(fs);
-    for (int i = 0; i < 2; i++) X->xeq_r[i].init(fs);
-    for (bool &l : r_live) l = false;
+    X->geq_r.init(fs);
+    geq_two = false;
     st = false;
     stereo_out = false;
     fresh = true;
@@ -326,33 +271,6 @@ namespace {
 /* ---- the eight blocks: each works in place on pre[] ------------------------------------------- */
 struct Ctx { const dsp_params *p; int n; float inv, k_ctl, k_byp; };
 
-void st_gate(const Ctx &c)
-{
-    const dsp_params *p = c.p;
-    float t_gate = onoff(p->gate_on);
-    float thr_open = osm::pow10(clampf(p->gate_thresh_db, -90.0f, 0.0f) * 0.05f);
-    float thr_close = thr_open * 0.5f;
-    float go0 = s_gate_on, go1 = glide(go0, t_gate, c.k_ctl);
-    if (t_gate == 0.0f && go1 < 1e-4f) go1 = 0.0f;
-    if (go0 == 0.0f && go1 == 0.0f) return;                /* v59h: off (faded out): nothing to run */
-    if (st) {                                              /* stereo: detects on the mix, both sides alike */
-        for (int i = 0; i < c.n; i++) {
-            float x = pre[i], xr = preR[i], g = gate.gain(0.5f * (x + xr), thr_open, thr_close);
-            float go = go0 + (go1 - go0) * (float)(i + 1) * c.inv;
-            pre[i] = x * g * go + x * (1.0f - go);
-            preR[i] = xr * g * go + xr * (1.0f - go);
-        }
-        s_gate_on = go1;
-        return;
-    }
-    for (int i = 0; i < c.n; i++) {
-        float x = pre[i];
-        float go = go0 + (go1 - go0) * (float)(i + 1) * c.inv;
-        pre[i] = gate.tick(x, thr_open, thr_close) * go + x * (1.0f - go);
-    }
-    s_gate_on = go1;
-}
-
 inline int tidx(float t, int n) { int v = (int)(t + 0.5f); return v < 0 || v >= n ? 0 : v; }
 /* an engine block's type: a factory type (0 .. n - 1, as tidx), or an installed module's number as it is (exact in the
  * float: osfx_abi.h OSFX_NUM_BASE ..) */
@@ -362,6 +280,11 @@ inline bool is_mod(int32_t t) { return t >= (int32_t)OSFX_NUM_BASE; }
 int slot_of(int inst)                                      /* an instance's engine slot (fx_host.h), or -1 */
 {
     switch (inst) {
+    case 0: return 26;
+    case 4: return 22;
+    case DSP_X0 + 2: return 23;
+    case DSP_X0 + 3: return 24;
+    case DSP_X0 + DSP_WAH: return 25;
     case 1: return 0;
     case DSP_X0 + 0: return 1;
     case DSP_X0 + 1: return 2;
@@ -473,6 +396,39 @@ void fx_drop(int inst)                                     /* it left the chain 
     fxh_drop(s);
     fxs[s].want = -1; fxs[s].out = false; fxs[s].w = 0.0f; fxs[s].on = false;
 }
+void st_gate(const Ctx &c)
+{
+    const dsp_params *p = c.p;
+    if (is_mod(tval(p->gate_type, fxe::TYPES_GATE))) {     /* build 178: an installed gate, in its engine slot */
+        s_gate_on = 0.0f;                                  /* (this one fades in when it is back) */
+        fx_run(0, p->gate_on > 0.5f, p->gate_type, p->mk[5], c);
+        return;
+    }
+    if (fxs[26].want >= 0) fx_drop(0);
+    float t_gate = onoff(p->gate_on);
+    float thr_open = osm::pow10(clampf(p->gate_thresh_db, -90.0f, 0.0f) * 0.05f);
+    float thr_close = thr_open * 0.5f;
+    float go0 = s_gate_on, go1 = glide(go0, t_gate, c.k_ctl);
+    if (t_gate == 0.0f && go1 < 1e-4f) go1 = 0.0f;
+    if (go0 == 0.0f && go1 == 0.0f) return;                /* v59h: off (faded out): nothing to run */
+    if (st) {                                              /* stereo: detects on the mix, both sides alike */
+        for (int i = 0; i < c.n; i++) {
+            float x = pre[i], xr = preR[i], g = gate.gain(0.5f * (x + xr), thr_open, thr_close);
+            float go = go0 + (go1 - go0) * (float)(i + 1) * c.inv;
+            pre[i] = x * g * go + x * (1.0f - go);
+            preR[i] = xr * g * go + xr * (1.0f - go);
+        }
+        s_gate_on = go1;
+        return;
+    }
+    for (int i = 0; i < c.n; i++) {
+        float x = pre[i];
+        float go = go0 + (go1 - go0) * (float)(i + 1) * c.inv;
+        pre[i] = gate.tick(x, thr_open, thr_close) * go + x * (1.0f - go);
+    }
+    s_gate_on = go1;
+}
+
 /* the knobs for what plays in a main block's slot (fading out: the old type's): an installed module's own (mk) */
 inline const float *knobs_for(int s, float type, int n, const float *own, const float *mk)
 {
@@ -577,26 +533,10 @@ void st_cab(const Ctx &c)
     cab_run(0, p->cab_on, p->cab_level_db, p->cab_lcut, p->cab_hcut, c);
 }
 
-/* an EQ on both sides while the chain is stereo: the right its own state, from the left's where it starts */
-void copy_eq(osfx::Eq &d, const osfx::Eq &s)
-{
-    d = s;
-    d.bq.pState = d.state; d.bq.pCoeffs = d.coef;           /* (its own, not the copied pointers) */
-    for (int j = 0; j < 2; j++) { d.cut_f[j].bq.pState = d.cut_f[j].state; d.cut_f[j].bq.pCoeffs = d.cut_f[j].coef; }
-}
-void eq_run(osfx::Eq &l, osfx::Eq &r, int live, float *x, float *xr, int n, bool on, int t, const float *k, float kc)
-{
-    bool two = xr != nullptr;
-    if (two && !r_live[live]) copy_eq(r, l);
-    l.process(x, n, on, t, k, kc);
-    if (two) r.process(xr, n, on, t, k, kc);
-    r_live[live] = two;
-}
-/* (st is never set with the mono output: then eq_run is the left side alone, as before stereo) */
 void st_eq(const Ctx &c)
 {
     const dsp_params *p = c.p;
-    eq_run(eq, X->eq_r, 0, pre, st ? preR : nullptr, c.n, p->eq_on > 0.5f, tidx(p->eq_type, EQ_TYPES), p->eq_k, c.k_ctl);
+    fx_run(4, p->eq_on > 0.5f, p->eq_type, knobs_for(22, p->eq_type, fxe::TYPES_EQ, p->eq_k, p->mk[4]), c);
 }
 
 void st_mod(const Ctx &c)
@@ -630,11 +570,9 @@ void run_inst(int inst, const Ctx &c)
     const dsp_params::dsp_x &x = c.p->x[i];
     bool on = x.on > 0.5f;
     switch (DSP_XKIND(i)) {
-    case 4: eq_run(X->eq[i - 2], X->xeq_r[i - 2], i, pre, st ? preR : nullptr, c.n, on, tidx(x.type, EQ_TYPES), x.k, c.k_ctl); break;
-    case 8: if (st) to_mono(c.n); wah.run(pre, c.n, x, c.k_ctl, c.inv); break;   /* v60e (mono) */
     case 2: amp_run(1, x.on, x.k[0], x.k[1], x.k[2], c); break;                  /* build 139: the second Amp, Cab */
     case 3: cab_run(1, x.on, x.k[0], x.k[1], x.k[2], c); break;
-    default: fx_run(inst, on, x.type, x.k, c); break;      /* OD/FX, Mod, Delay (k[4]: its time), Reverb, AMP, Comp */
+    default: fx_run(inst, on, x.type, x.k, c); break;      /* the effect blocks (a Delay's k[4]: its time) */
     }
 }
 /* build 83: the Split at chain[k] (dsp_process runs its rows between these): split_begin returns the end of its rows
@@ -757,11 +695,7 @@ static void cut_off(const dsp_params *p)                   /* v59e: (a preset ch
         }
     for (int i = 0; i < DSP_NX; i++) {
         if (p->x[i].on > 0.5f) continue;
-        switch (DSP_XKIND(i)) {
-        case 8: wah.mix = 0.0f; break;                     /* v60e */
-        case 9: s_split_on = 0.0f; break;                  /* build 83 */
-        default: break;
-        }
+        if (DSP_XKIND(i) == 9) s_split_on = 0.0f;          /* build 83 */
     }
 }
 /* the chain p asks for: *want (the free chain, a valid order or the default), each entry's row; returns its length */
@@ -848,7 +782,7 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
         chain_set(want, want_row, want_n);
         if (want_st != stereo_out) {                       /* (the sides start over: each EQ's right from its left) */
             stereo_out = want_st;
-            for (bool &l : r_live) l = false;
+            geq_two = false;
             for (FxSlot &f : fxs) f.w = 0.0f;
         }
         change = false;
@@ -893,7 +827,7 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
         for (int i = 0; i < n; i++) out[i] *= o0 + (o1 - o0) * (float)(i + 1) * c.inv;
     s_level = l1;
     s_duck = d1; s_duck_out = o1;
-    if (stereo_out) r_live[1] = false;                     /* (the global EQ's right side: not this block) */
+    geq_two = false;                                       /* (the global EQ's right side: not this block) */
     geq.process(out, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);   /* the outputs only (not the tap) */
     limiter.process(out, n);
     if (p->out_r) for (int i = 0; i < n; i++) p->out_r[i] = out[i];
@@ -923,6 +857,9 @@ static void stereo_end(float *out, int n, const dsp_params *p, const Ctx &c, flo
         for (int i = 0; i < n; i++) { float g = o0 + (o1 - o0) * (float)(i + 1) * c.inv; out[i] *= g; outr[i] *= g; }
     s_level = l1;
     s_duck = d1; s_duck_out = o1;
-    eq_run(geq, X->geq_r, 1, out, outr, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);
+    if (!geq_two) osfx::copy_eq(X->geq_r, geq);
+    geq_two = true;
+    geq.process(out, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);
+    X->geq_r.process(outr, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);
     limiter.process2(out, outr, n);
 }

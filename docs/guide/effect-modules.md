@@ -1,9 +1,10 @@
 # Effect modules
 
-From firmware 1.1.0, every OD/FX, Mod, Delay and Reverb type is a **module**: a small, self-contained effect file.
+From firmware 1.1.0, every OD/FX, Mod, Delay and Reverb type (from build 177 also AMP and Comp, from build 178 EQ and
+Wah) is a **module**: a small, self-contained effect file.
 The firmware comes with its own (the built-in effects), and you can install more, written by anyone with the
 [effect SDK](https://open-stomp.dev/firmware/sdk) and shared as `.osfx` files. Installed effects appear in their
-block's **Type** list after the built-in types and work like them: presets, scenes and copies in a Free chain.
+block's **Type** list after the built-in types (the Gate gets a **Type** once a gate is installed) and work like them: presets, scenes and copies in a Free chain.
 
 Everything here is open source. The SDK is GPL-3.0, like the firmware, so an effect built with it is open source too.
 

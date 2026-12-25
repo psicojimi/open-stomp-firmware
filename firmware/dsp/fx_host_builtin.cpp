@@ -36,6 +36,10 @@ const Ops *find(int kind, int32_t t)                       /* (an installed modu
     static const Ops rev[] = {OpsOf<fxe::RevE<0>>::ops, OpsOf<fxe::RevE<1>>::ops, OpsOf<fxe::RevE<2>>::ops, OpsOf<fxe::RevE<3>>::ops,
                               OpsOf<fxe::RevE<4>>::ops};
     static const Ops comp[] = {OpsOf<fxe::CompE<0>>::ops, OpsOf<fxe::CompE<1>>::ops};
+    static const Ops eq[] = {OpsOf<fxe::EqE<0>>::ops, OpsOf<fxe::EqE<1>>::ops, OpsOf<fxe::EqE<2>>::ops};
+    static const Ops wah[] = {OpsOf<fxe::WahE<0>>::ops, OpsOf<fxe::WahE<1>>::ops, OpsOf<fxe::WahE<2>>::ops, OpsOf<fxe::WahE<3>>::ops,
+                              OpsOf<fxe::WahE<4>>::ops};
+    static_assert(sizeof eq / sizeof eq[0] == fxe::TYPES_EQ && sizeof wah / sizeof wah[0] == fxe::TYPES_WAH, "engines");
     static_assert(sizeof comp / sizeof comp[0] == fxe::TYPES_COMP && sizeof od / sizeof od[0] == fxe::TYPES_OD && sizeof mod / sizeof mod[0] == fxe::TYPES_MOD &&
                   sizeof dly / sizeof dly[0] == fxe::TYPES_DLY && sizeof rev / sizeof rev[0] == fxe::TYPES_REV, "engines");
     if (t < 0 || t >= fxe::types_of(kind)) return nullptr;
@@ -45,6 +49,8 @@ const Ops *find(int kind, int32_t t)                       /* (an installed modu
     case fxe::K_DLY: return &dly[t];
     case fxe::K_REV: return &rev[t];
     case fxe::K_COMP: return &comp[t];
+    case fxe::K_EQ: return &eq[t];
+    case fxe::K_WAH: return &wah[t];
     default: return nullptr;
     }
 }

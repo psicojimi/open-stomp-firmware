@@ -34,7 +34,7 @@ extern "C" {
 #define DSP_XK     16          /* knobs per extra instance (the Parametric EQ's 16) */
 #define DSP_XKIND(i) ((i) < 2 ? 1 : (i) < 4 ? 4 : (i) < 6 ? 5 : (i) < 8 ? 6 : (i) < 9 ? 7 : (i) < 10 ? 8 : (i) < 11 ? 9 : \
                       (i) < 12 ? 2 : (i) < 13 ? 3 : (i) < 20 ? 1 : (i) < 22 ? 10 : 11)
-/* v60e: kind 8, the Wah (extra instance 9 only; no main block): type = its model, k[0] position (0 heel .. 1 toe),
+/* v60e: kind 8, the Wah (extra instance 9 only; no main block): type = its model (or an installed module, its k[0] the position too), k[0] position (0 heel .. 1 toe),
  * k[1] mix, k[2] level (dB) */
 #define DSP_WAH    9
 #define DSP_WAH_MODELS 5
@@ -134,10 +134,10 @@ struct dsp_params {
     float out_stereo;
     float *out_r;
     float *tap_r;
-    /* build 77: an installed module's knobs on the four main blocks (natural units, its own order: OSFX_MAX_KNOBS):
-     * 0 OD/FX, 1 Mod, 2 Delay, 3 Reverb, used instead of od_k / mod_k / delay_k / rev_k while the block's type is a
+    /* build 77: an installed module's knobs on the main blocks (natural units, its own order: OSFX_MAX_KNOBS):
+     * 0 OD/FX, 1 Mod, 2 Delay, 3 Reverb, 4 EQ, 5 Gate (build 178), used instead of od_k / mod_k / ... while the block's type is a
      * module's number (>= OSFX_NUM_BASE). The copies (x[i]) take theirs in x[i].k. */
-    float mk[4][16];
+    float mk[6][16];
     /* build 83: each instance's row after the Split (0 the main chain, 1 row A, 2 row B; see DSP_SPLIT), and its
      * Stereo / Mono switch (1: a stereo effect plays mono; the sides glide over 10 ms as for a type change).
      * Appended: zero-filled params are the main chain, stereo effects in stereo, as before. */
@@ -155,6 +155,7 @@ struct dsp_params {
      * when stereo): [DSP_MTR_IN(i)] / [DSP_MTR_OUT(i)] instance i's input / output (where it is in the chain; not in
      * it: untouched), [DSP_MTR_CHAIN] the chain's output with vol_db, before the level. The reader zeroes them. */
     float *meter;
+    float gate_type;         /* build 178: 0 the gate above, or an installed module's number (its knobs: mk[5]) */
 };
 #define DSP_MTR_IN(i)  (2 * (i))
 #define DSP_MTR_OUT(i) (2 * (i) + 1)

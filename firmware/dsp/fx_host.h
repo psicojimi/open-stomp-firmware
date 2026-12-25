@@ -1,4 +1,4 @@
-/* The effect engines' host (dsp/fx_engine.h): os_dsp.cpp keeps one engine slot per OD/FX, Mod, Delay and Reverb
+/* The effect engines' host (dsp/fx_engine.h): os_dsp.cpp keeps one engine slot per effect block
  * instance and asks the host for the engine of the type each one plays.
  *   - the pedal (drivers/fxmods.c): every engine is a module, packed into the firmware's resource area; the main
  *     loop (fxmods_poll) loads the one a slot wants into the module areas and starts it, in the sandbox
@@ -13,8 +13,8 @@ extern "C" {
 #endif
 
 /* slots: 0..2 OD/FX (the main block, extra instances 0, 1), 3..5 Mod, 6..8 Delay, 9..10 Reverb,
- * 11..17 OD/FX 4 to 10, 18..19 AMP, 20..21 Comp (drivers/fxmods.c, os_dsp.cpp, and the names in main.c and commands.h go by this) */
-#define FXH_SLOTS 22
+ * 11..17 OD/FX 4 to 10, 18..19 AMP, 20..21 Comp, 22..24 EQ, 25 Wah, 26 Gate (an installed one) (drivers/fxmods.c, os_dsp.cpp, and the names in main.c and commands.h go by this) */
+#define FXH_SLOTS 27
 enum { FXH_EMPTY, FXH_LOADING, FXH_READY, FXH_FAILED };
 enum { FXH_WHY_NONE, FXH_WHY_FAULT, FXH_WHY_TIME, FXH_WHY_NAN, FXH_WHY_REFUSED, FXH_WHY_MISSING, FXH_WHY_ROOM,
        FXH_WHY_BAD };                                     /* why a slot failed (the first four: modfx's MODFX_*) */
