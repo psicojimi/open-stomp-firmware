@@ -1845,7 +1845,8 @@ static const uint8_t low_bat_tab[] = {0, 5, 10, 20};
 static const uint8_t fsx_kind[] = {1, 1, 4, 4, 5, 5, 6, 6, 7, 8}, fsx_n[] = {2, 3, 2, 3, 2, 3, 2, 3, 2, 0};
 #define FS_X0         (FS_LOOP_B + 1)
 #define FS_PP         (FS_X0 + (int)sizeof fsx_n)          /* build 117 (#57): Per Preset (fsmap.h) */
-#define FS_LAST       FS_PP
+#define FS_LAST       (FS_PP + 7)                        /* OD/FX 4..10 on/off: after Per Preset, so saved numbers
+                                                              (and the pedals' actions, PA_JOB) keep theirs */
 _Static_assert(FS_PP == 29, "s_fs_r's default is Per Preset");
 static int sidx(volatile float *v);
 /* what footswitch side does now, by the mode (a job number as lab_fs's) */
@@ -1866,6 +1867,7 @@ __attribute__((noipa)) static int fs_target(int a)          /* noipa: tests call
     int kind, n;
     if (a >= 2 && a < 2 + (int)NBLOCKS) kind = a - 2, n = -1;
     else if (a >= FS_X0 && a < FS_PP) kind = fsx_kind[a - FS_X0], n = fsx_n[a - FS_X0];
+    else if (a > FS_PP && a <= FS_LAST) kind = 1, n = 3 + a - FS_PP;
     else return -1;
     if (kind == 8) return WAH_I;
     for (int b = 0; b < NINST; b++)
@@ -1886,6 +1888,10 @@ static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 +
     if (i == FS_LOOP_A) return "Looper: rec / play / dub";
     if (i == FS_LOOP_B) return "Looper: stop / play";
     if (i == FS_PP) return "Per Preset";                   /* build 117 (#57) */
+    if (i > FS_PP && i <= FS_LAST) {
+        put(fmt_u(put(t, "OD/FX "), (uint32_t)(3 + i - FS_PP)), " on/off");
+        return t;
+    }
     if (i >= FS_X0 && i < FS_PP) {                         /* build 115: "OD/FX 2 on/off", "Wah on/off" */
         char *o = put(t, kind_name[fsx_kind[i - FS_X0]]);
         if (fsx_n[i - FS_X0]) { *o++ = ' '; o = fmt_u(o, fsx_n[i - FS_X0]); }
