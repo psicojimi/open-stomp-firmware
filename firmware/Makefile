@@ -29,6 +29,8 @@ CMSIS_SRC = $(addprefix $(TP)/CMSIS-DSP/Source/FilteringFunctions/, arm_fir_inte
 DSP_OBJ = $(OUT)/dsp/os_dsp.o $(OUT)/dsp/tuner.o $(OUT)/dsp/looper.o $(OUT)/dsp/drums.o $(OUT)/dsp/nam_a2.o $(OUT)/dsp/ir_conv.o $(OUT)/dsp/nam_light.o $(OUT)/dsp/dcblock.o \
           $(patsubst $(TP)/CMSIS-DSP/Source/FilteringFunctions/%.c,$(OUT)/dsp/%.o,$(CMSIS_SRC))
 OUT     = build
+# Both UIs (Settings > Appearance > Use New Interface): ui/README.md. CUSTOM_HOME=0: the original one only.
+CUSTOM_HOME ?= 1
 
 APPS    = v0-lights v1-display v2-meters v3-passthrough v4-volume v5-drive v6-usb v7-ui
 DRIVERS = $(patsubst drivers/%.c,$(OUT)/drivers/%.o,$(wildcard drivers/*.c)) $(OUT)/drivers/ui.o $(OUT)/drivers/tuner_ui.o
@@ -65,6 +67,14 @@ $(OUT)/selector.elf: selector/selector.c selector/tramp.S selector/selector.ld i
 $(OUT)/drivers/%.o: drivers/%.c $(wildcard drivers/*.h include/*.h)
 	@mkdir -p $(OUT)/drivers
 	$(CC) $(CFLAGS) -c $< -o $@
+
+ifeq ($(CUSTOM_HOME),1)
+$(OUT)/drivers/lcd_text.o: CFLAGS += -I$(OUT)
+$(OUT)/drivers/lcd_text.o: $(OUT)/font_packed.h
+endif
+$(OUT)/font_packed.h: drivers/font_data.h ../tools/fontpack.py
+	@mkdir -p $(OUT)
+	python3 -I ../tools/fontpack.py $< $@
 
 $(OUT)/drivers/ui.o: ui/ui.c ui/ui.h $(UI_CUSTOM_H) drivers/lcd.h
 	@mkdir -p $(OUT)/drivers

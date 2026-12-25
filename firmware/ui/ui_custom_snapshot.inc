@@ -12,7 +12,7 @@ UI_COLD static void cs_copy_up(char *dst, int cap, const char *src)
 {
     int i = 0;
     if (src && cap > 0) {
-        bool upper = ui_custom_get_style() < UI_CSTYLE_STOCK;   /* (AEON, LOFI) */
+        bool upper = ui_custom_get_style() < UI_CSTYLE_BRUTAL;   /* (AEON, LOFI) */
         for (; src[i] && i < cap - 1; i++) {
             char c = src[i];
             bool ratio = c == 'x' && i && src[i - 1] >= '0' && src[i - 1] <= '9' && src[i + 1] >= '0' && src[i + 1] <= '9';   /* 4x12 */
@@ -257,7 +257,7 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
 
     /* the cards: four to a page with a panel or when four are all (Remove then on a page of its own); else six */
     int nc = np - start, rm = has_rm(b) != 0;
-    s->wide = s->panel || (nc <= 4 && ui_custom_get_style() != UI_CSTYLE_STOCK);
+    s->wide = s->panel || nc <= 4;
     int per = s->wide ? 4 : UI_SCR_MAX_PARAMS, rel = sp - start;
     int pg = rel > 0 ? rel / per : 0, pages = (nc + rm + per - 1) / per;
     for (int i = pg * per; i < (pg + 1) * per && i < nc + rm; i++) {
@@ -427,9 +427,8 @@ UI_COLD static void cs_fill_name(ui_scr_t *s)
     s->nm[UI_SCR_NAME_LEN] = '\0';
 }
 
-UI_COLD static int custom_other_draw(int full)
+UI_COLD static void custom_other_draw(int full)             /* (every view ui_custom_handles_view leaves) */
 {
-    if (ui_custom_handles_view(page, mode, ppage)) return 0;
     ui_scr_t scr;
     cs_zero(&scr, (unsigned)sizeof(scr));
     cs_fill_chrome(&scr);
@@ -437,14 +436,7 @@ UI_COLD static int custom_other_draw(int full)
     if (mode == MODE_NAME) cs_fill_name(&scr);
     else if (mode == MODE_SETTINGS) cs_fill_settings(&scr);
     else if (mode == MODE_PICK || mode == MODE_LOAD || mode == MODE_SAVE) cs_fill_list_or_pick(&scr);
-    else if (page >= 0) { dl_update(); cs_fill_block(&scr); }
-    else return 0;
+    else { dl_update(); cs_fill_block(&scr); }
 
     ui_custom_screen_present(&scr, full != 0);
-    return 1;
-}
-
-UI_COLD void custom_splash_draw(const char *line)
-{
-    ui_custom_splash_present(line, ui_custom_theme_of(&T));
 }

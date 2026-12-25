@@ -26,10 +26,10 @@ UI_CUSTOM_COLD static void fb_draw_pill_hl(uint16_t *fb, int x, int y, int w, in
 {
     uint8_t sty = ui_custom_get_style();
     s = ui_case(s);
-    int r = (sty == UI_CSTYLE_BRUTAL) ? 0 : (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? (h / 2) : (sty == UI_CSTYLE_STOCK ? 5 : 3);
+    int r = (sty == UI_CSTYLE_BRUTAL) ? 0 : (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? (h / 2) : 3;
     if (hl || edge != fill)
         fb_card_box(fb, x, y, w, h, r, fill, edge, hl ? 2 : 1);
-    else if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT)
+    else if (sty == UI_CSTYLE_SOFT)
         fb_rbox_aa(fb, x, y, w, h, r, fill);
     else if (sty == UI_CSTYLE_GLASS)
         fb_glass_panel(fb, x, y, w, h, r, fill, 235, true, false, fill);
@@ -83,7 +83,7 @@ UI_CUSTOM_COLD static void draw_bar_pct(uint16_t *fb, int x, int y, int w, int h
     int r = (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? (h / 2) : 2;
     int fw = (w * p + 50) / 100;
     if (p > 0 && fw < 2) fw = 2;
-    if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) {
+    if (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) {
         fb_rbox_aa(fb, x, y, w, h, r, bg);
         if (fw > 0) {
             fb_rbox_aa(fb, x, y, fw, h, r, fg);
@@ -130,8 +130,8 @@ UI_CUSTOM_FN static void draw_top_bar(uint16_t *fb, const ui_scr_t *s, const ui_
     int pw = fb_measure_aa(pill_txt, &font_small) + 12;
     if (pw < 26) pw = 26;
     uint8_t sty = ui_custom_get_style();
-    int pr = (sty == UI_CSTYLE_BRUTAL) ? 0 : (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? 9 : (sty == UI_CSTYLE_STOCK ? 5 : 3);
-    if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT)
+    int pr = (sty == UI_CSTYLE_BRUTAL) ? 0 : (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? 9 : 3;
+    if (sty == UI_CSTYLE_SOFT)
         fb_rbox_aa(fb, px, 5, pw, 19, pr, pill_col);
     else if (sty == UI_CSTYLE_GLASS)
         fb_glass_panel(fb, px, 5, pw, 19, pr, pill_col, 240, true, false, pill_col);
@@ -673,8 +673,7 @@ UI_CUSTOM_COLD void ui_custom_screen_present(const ui_scr_t *s, bool force_full)
     if (!force_full && h == last_scr) return;
     last_scr = h;
     uint16_t *fb = ui_custom_framebuffer();
-    ui_render_screen(fb, s, ui_custom_get_theme(s->theme_idx));
-    ui_custom_flush(force_full);
+    for (int p = 0; ui_custom_pass(p, force_full); p++) ui_render_screen(fb, s, ui_custom_get_theme(s->theme_idx));
 }
 
 UI_CUSTOM_COLD void ui_custom_tuner_present(const ui_custom_tuner_t *tn, bool force_full)
@@ -684,25 +683,7 @@ UI_CUSTOM_COLD void ui_custom_tuner_present(const ui_custom_tuner_t *tn, bool fo
     if (!force_full && h == last_tn) return;
     last_tn = h;
     uint16_t *fb = ui_custom_framebuffer();
-    ui_render_tuner(fb, tn, ui_custom_get_theme(tn->theme_idx));
-    ui_custom_flush(force_full);
+    for (int p = 0; ui_custom_pass(p, force_full); p++) ui_render_tuner(fb, tn, ui_custom_get_theme(tn->theme_idx));
 }
 
-void ui_render_splash(uint16_t *fb, const char *line, const ui_custom_theme_t *t)
-{
-    fb_fill_rect(fb, 0, 0, UI_CUSTOM_W, UI_CUSTOM_H, t->bg);
-    const char *name = "OPEN STOMP";
-    int w = fb_measure_text(name, 4), x = (UI_CUSTOM_W - w) / 2;
-    fb_draw_text(fb, x, 92, name, t->text, 4);
-    fb_draw_text(fb, x, 92, "OPEN", t->accent, 4);
-    fb_fill_rrect(fb, UI_CUSTOM_W / 2 - 30, 132, 60, 3, 1, t->accent);
-    if (line) fb_draw_text_centered(fb, UI_CUSTOM_W / 2, 150, line, t->muted, 1);
-    fb_draw_text_centered(fb, UI_CUSTOM_W / 2, 216, "FREE FIRMWARE  GPL-3.0", t->dim, 1);
-}
 
-void ui_custom_splash_present(const char *line, uint8_t theme_idx)
-{
-    uint16_t *fb = ui_custom_framebuffer();
-    ui_render_splash(fb, line, ui_custom_get_theme(theme_idx));
-    ui_custom_flush(true);
-}

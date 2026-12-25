@@ -318,7 +318,60 @@ const char *ui_case(const char *s)
 
 /* ---- Off-screen RGB565 backbuffer in SDRAM (supports in-place integer dimming) ----------------- */
 static uint16_t custom_fb[UI_CUSTOM_W * UI_CUSTOM_H] UI_CUSTOM_SDRAM;
-static uint32_t band_sums[UI_CUSTOM_H / LCD_BAND] UI_CUSTOM_OCRAM;
+typedef uint32_t __attribute__((may_alias)) px2_t;          /* two pixels at once */
+
+/* ---- Only what changed is drawn ----------------------------------------------------------------------------------
+ * The main loop gets what the audio leaves (about 20 % of the CPU with a heavy preset), so a whole screen for every
+ * change is slow. Every frame is rendered twice (ui_custom_pass): the first time dry, where everything that writes
+ * pixels only notes what it would do in the 8-line bands it touches (band_now); then for real, but only in the bands
+ * whose notes differ from what they show (draw_mask). So whatever writes into the framebuffer must start with FB_GATE
+ * and skip the lines that are not ROW_ON, and a render function must do the same when it is called twice.
+ * With UI_CUSTOM_CHECK (the desktop preview) every frame is compared with one drawn in full. */
+#define NBANDS    (UI_CUSTOM_H / LCD_BAND)
+#define ALL_BANDS ((1u << NBANDS) - 1u)
+static uint32_t band_now[NBANDS] UI_CUSTOM_OCRAM, band_drawn[NBANDS] UI_CUSTOM_OCRAM;
+static uint32_t draw_mask = ALL_BANDS;
+static bool dry, bands_stale = true;                       /* stale: something else drew into the framebuffer */
+
+static inline uint32_t mix(uint32_t h, uint32_t v) { h = (h ^ v) * 0x9E3779B1u; return h ^ (h >> 15); }
+static inline uint32_t mix_xy(uint32_t h, int a, int b) { return mix(h, (uint32_t)a ^ (uint32_t)b << 16); }
+UI_CUSTOM_FAST static uint32_t mix_box(uint32_t kind, int x, int y, int w, int h, uint32_t c)
+{
+    return mix(mix_xy(mix_xy(kind, x, y), w, h), c);
+}
+UI_CUSTOM_FN static uint32_t mix_str(uint32_t h, const char *s)
+{
+    while (*s) h = mix(h, (uint8_t)*s++);
+    return h;
+}
+/* lines y .. y + h - 1: the bands they are in */
+UI_CUSTOM_FAST static uint32_t bands_of(int y, int h)
+{
+    int e = y + h - 1;
+    if (y < 0) y = 0;
+    if (e > UI_CUSTOM_H - 1) e = UI_CUSTOM_H - 1;
+    if (y > e) return 0;
+    return ((2u << (e / LCD_BAND)) - 1u) & ~((1u << (y / LCD_BAND)) - 1u);
+}
+UI_CUSTOM_FAST static void fb_note(uint32_t bands, uint32_t key)
+{
+    for (int b = 0; bands; b++, bands >>= 1)
+        if (bands & 1u) band_now[b] = mix(band_now[b], key);
+}
+#define FB_GATE(y, h, key) do { uint32_t bands_ = bands_of(y, h); \
+                                if (dry) { fb_note(bands_, key); return; } \
+                                if (!(bands_ & draw_mask)) return; } while (0)
+#define ROW_ON(y) ((draw_mask >> ((unsigned)(y) / LCD_BAND)) & 1u)
+
+static inline __attribute__((always_inline)) uint16_t mix565(uint16_t dst, uint16_t src, int alpha256)
+{
+    int dr = (dst >> 11) & 31, dg = (dst >> 5) & 63, db = dst & 31;
+    int sr = (src >> 11) & 31, sg = (src >> 5) & 63, sb = src & 31;
+    int r = dr + (((sr - dr) * alpha256) >> 8);
+    int g = dg + (((sg - dg) * alpha256) >> 8);
+    int b = db + (((sb - db) * alpha256) >> 8);
+    return (uint16_t)((r << 11) | (g << 5) | b);
+}
 
 /* ---- Tiny freestanding string & number helpers ------------------------------------------------- */
 UI_CUSTOM_FN int c_strlen(const char *s)
@@ -363,8 +416,9 @@ UI_CUSTOM_FN char *c_put_pad2(char *o, uint32_t v)
 /* ---- Crisp RGB565 framebuffer primitives ------------------------------------------------------- */
 UI_CUSTOM_FN void fb_px(uint16_t *fb, int x, int y, uint16_t c)
 {
-    if ((unsigned)x < UI_CUSTOM_W && (unsigned)y < UI_CUSTOM_H)
-        fb[y * UI_CUSTOM_W + x] = c;
+    if ((unsigned)x >= UI_CUSTOM_W || (unsigned)y >= UI_CUSTOM_H) return;
+    FB_GATE(y, 1, mix(mix_xy(1u, x, y), c));
+    fb[y * UI_CUSTOM_W + x] = c;
 }
 
 UI_CUSTOM_FAST void fb_fill_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c)
@@ -374,10 +428,17 @@ UI_CUSTOM_FAST void fb_fill_rect(uint16_t *fb, int x, int y, int w, int h, uint1
     int x2 = x + w > UI_CUSTOM_W ? UI_CUSTOM_W : x + w;
     int y2 = y + h > UI_CUSTOM_H ? UI_CUSTOM_H : y + h;
     if (x1 >= x2 || y1 >= y2) return;
+    FB_GATE(y1, y2 - y1, mix_box(2u, x1, y1, x2, y2, c));
+    const uint32_t cc = c | (uint32_t)c << 16;
     for (int py = y1; py < y2; py++) {
-        uint16_t *row = fb + py * UI_CUSTOM_W;
-        for (int px = x1; px < x2; px++)
-            row[px] = c;
+        if (!ROW_ON(py)) continue;
+        uint16_t *p = fb + py * UI_CUSTOM_W + x1;
+        int n = x2 - x1;
+        if ((uintptr_t)p & 2u) { *p++ = c; n--; }
+        px2_t *q = (px2_t *)(void *)p;
+        for (; n >= 8; n -= 8, q += 4) { q[0] = cc; q[1] = cc; q[2] = cc; q[3] = cc; }
+        for (; n >= 2; n -= 2) *q++ = cc;
+        if (n) *(uint16_t *)(void *)q = c;
     }
 }
 
@@ -395,9 +456,9 @@ UI_CUSTOM_FN void fb_vline(uint16_t *fb, int x, int y, int h, uint16_t c)
 UI_CUSTOM_FAST void fb_fill_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c)
 {
     if (w <= 0 || h <= 0) return;
+    FB_GATE(y, h, mix(mix_box(3u, x, y, w, h, c), (uint32_t)r));
     if (cur_style == UI_CSTYLE_BRUTAL) r = 0;
     else if (cur_style == UI_CSTYLE_GHIBLI && r > 0 && r < 4 && w >= 12 && h >= 12) r = 4;
-    else if (cur_style == UI_CSTYLE_STOCK && r > 0 && r < 6 && w >= 16 && h >= 16) r = 6;
     else if (cur_style == UI_CSTYLE_SOFT && r > 0 && r < 8 && w >= 20 && h >= 18) r = 8;
     else if (cur_style == UI_CSTYLE_GLASS && r > 0 && r < 8 && w >= 20 && h >= 18) r = 8;
     int m = (w < h ? w : h) / 2;
@@ -424,9 +485,9 @@ UI_CUSTOM_FAST void fb_fill_rrect(uint16_t *fb, int x, int y, int w, int h, int 
 UI_CUSTOM_COLD void fb_draw_rrect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c, int thick)
 {
     if (w <= 0 || h <= 0 || thick <= 0) return;
+    FB_GATE(y, h, mix_xy(mix_box(4u, x, y, w, h, c), r, thick));
     if (cur_style == UI_CSTYLE_BRUTAL) r = 0;
     else if (cur_style == UI_CSTYLE_GHIBLI && r > 0 && r < 4 && w >= 12 && h >= 12) r = 4;
-    else if (cur_style == UI_CSTYLE_STOCK && r > 0 && r < 6 && w >= 16 && h >= 16) r = 6;
     else if (cur_style == UI_CSTYLE_SOFT && r > 0 && r < 8 && w >= 20 && h >= 18) r = 8;
     else if (cur_style == UI_CSTYLE_GLASS && r > 0 && r < 8 && w >= 20 && h >= 18) r = 8;
     for (int t = 0; t < thick; t++) {
@@ -484,8 +545,8 @@ UI_CUSTOM_COLD void fb_card_box(uint16_t *fb, int x, int y, int w, int h, int r,
         fb_draw_rrect(fb, x, y, w, h, 0, edge, thick);
         return;
     }
-    if (st == UI_CSTYLE_STOCK || st == UI_CSTYLE_SOFT) {
-        int sr = (st == UI_CSTYLE_SOFT && r > 0 && r < 8 && w >= 22 && h >= 18) ? 8 : r;
+    if (st == UI_CSTYLE_SOFT) {
+        int sr = (r > 0 && r < 8 && w >= 22 && h >= 18) ? 8 : r;
         fb_rbox_aa(fb, x, y, w, h, sr, fill);
         if (thick >= 2) fb_draw_rrect(fb, x, y, w, h, sr, edge, thick);
         return;
@@ -528,6 +589,7 @@ UI_CUSTOM_COLD static void fb_draw_char(uint16_t *fb, int x, int y, char ch, uin
 UI_CUSTOM_COLD void fb_draw_text_max(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale, int max_px)
 {
     if (!s) return;
+    FB_GATE(y, 7 * scale, mix_str(mix_box(5u, x, y, scale, max_px, c), s));
     int cx = x;
     int gw = 5 * scale;
     for (int i = 0; s[i]; i++) {
@@ -558,6 +620,7 @@ UI_CUSTOM_FAST void fb_draw_aa_max(uint16_t *fb, int x, int y, const char *s,
                                    uint16_t fg, const struct lcd_font *f, int max_px)
 {
     if (!s || !f) return;
+    FB_GATE(y, f->height, mix_str(mix_box(6u, x, y, f->height, max_px, fg), s));   /* (no two fonts are as high) */
     int pen = x;
     int fr = (fg >> 11) & 31, fgc = (fg >> 5) & 63, fb_c = fg & 31;
     for (; *s; s++) {
@@ -565,30 +628,16 @@ UI_CUSTOM_FAST void fb_draw_aa_max(uint16_t *fb, int x, int y, const char *s,
         if (ch < 0x20 || ch > 0x7E) ch = '?';
         const struct lcd_glyph *g = &f->g[ch - 0x20];
         if (max_px > 0 && (pen - x + (int)g->adv) > max_px) break;
-        if (!f->rle && g->w > 0 && g->h > 0) {
-            int stride = ((int)g->w + 1) >> 1;
-            const uint8_t *px_base = f->px + g->off;
-            for (int gy = 0; gy < (int)g->h; gy++) {
+        const uint8_t *q = font_glyph(f, g);
+        for (int gx = 0, k = 0; gx < (int)g->w; gx++) {      /* (column by column) */
+            int px = pen + (int)g->x0 + gx;
+            for (int gy = 0; gy < (int)g->h; gy++, k++) {
+                int a = q[k >> 1] >> ((k & 1) * 4) & 15;
                 int py = y + (int)g->y0 + gy;
-                if ((unsigned)py >= (unsigned)UI_CUSTOM_H) continue;
-                const uint8_t *src = px_base + gy * stride;
-                uint16_t *row = fb + py * UI_CUSTOM_W;
-                for (int gx = 0; gx < (int)g->w; gx++) {
-                    int px = pen + (int)g->x0 + gx;
-                    if ((unsigned)px >= (unsigned)UI_CUSTOM_W) continue;
-                    int a = (src[gx >> 1] >> ((gx & 1) * 4)) & 15;
-                    if (!a) continue;
-                    if (a == 15) {
-                        row[px] = fg;
-                    } else {
-                        uint16_t bg = row[px];
-                        int br = (bg >> 11) & 31, bgc = (bg >> 5) & 63, bb = bg & 31;
-                        int r = br + (fr - br) * a / 15;
-                        int g_c = bgc + (fgc - bgc) * a / 15;
-                        int b = bb + (fb_c - bb) * a / 15;
-                        row[px] = (uint16_t)((r << 11) | (g_c << 5) | b);
-                    }
-                }
+                if (!a || (unsigned)px >= (unsigned)UI_CUSTOM_W || (unsigned)py >= (unsigned)UI_CUSTOM_H || !ROW_ON(py)) continue;
+                uint16_t *d = &fb[py * UI_CUSTOM_W + px], bg = *d;
+                int br = (bg >> 11) & 31, bgc = (bg >> 5) & 63, bb = bg & 31;
+                *d = (uint16_t)(((br + (fr - br) * a / 15) << 11) | ((bgc + (fgc - bgc) * a / 15) << 5) | (bb + (fb_c - bb) * a / 15));
             }
         }
         pen += (int)g->adv;
@@ -647,6 +696,9 @@ UI_CUSTOM_COLD void fb_draw_battery_big(uint16_t *fb, int x, int y, int8_t pct, 
 
 UI_CUSTOM_COLD void fb_draw_icon8(uint16_t *fb, int x, int y, const uint8_t rows[8], uint16_t c)
 {
+    uint32_t k = mix_box(7u, x, y, 0, 0, c);
+    for (int r = 0; r < 8; r++) k = mix(k, rows[r]);
+    FB_GATE(y, 8, k);
     for (int r = 0; r < 8; r++) {
         uint8_t bits = rows[r];
         for (int col = 0; col < 8; col++) {
@@ -659,6 +711,7 @@ UI_CUSTOM_COLD void fb_draw_icon8(uint16_t *fb, int x, int y, const uint8_t rows
 UI_CUSTOM_COLD void fb_draw_icon14(uint16_t *fb, int x, int y, uint8_t icon_id, uint16_t c)
 {
     if (icon_id >= UI_CICON_COUNT) icon_id = UI_CICON_OD;
+    FB_GATE(y, 14, mix_box(8u, x, y, icon_id, 0, c));
     const uint16_t *rows = icons14[icon_id];
     for (int r = 0; r < 14; r++) {
         uint16_t bits = rows[r];
@@ -671,7 +724,9 @@ UI_CUSTOM_COLD void fb_draw_icon14(uint16_t *fb, int x, int y, uint8_t icon_id, 
 
 UI_CUSTOM_FN void fb_scanlines(uint16_t *fb)
 {
+    FB_GATE(0, UI_CUSTOM_H, 9u);
     for (int y = 1; y < UI_CUSTOM_H; y += 2) {
+        if (!ROW_ON(y)) continue;
         uint16_t *row = fb + y * UI_CUSTOM_W;
         for (int x = 0; x < UI_CUSTOM_W; x++) {
             uint16_t c = row[x];
@@ -683,9 +738,11 @@ UI_CUSTOM_FN void fb_scanlines(uint16_t *fb)
 /* Pure integer RGB565 dimming adapted for both Dark and Light themes */
 UI_CUSTOM_FN void fb_dim_screen(uint16_t *fb, bool is_light)
 {
+    FB_GATE(0, UI_CUSTOM_H, 10u + is_light);
     const uint16_t slate = UI_RGB565(0x1E, 0x29, 0x3B);
     if (cur_style == UI_CSTYLE_GHIBLI) {
         for (int y = 0; y < UI_CUSTOM_H; y++) {
+            if (!ROW_ON(y)) continue;
             uint16_t *row = fb + y * UI_CUSTOM_W;
             for (int x = 0; x < UI_CUSTOM_W; x++) {
                 if (((x + y) & 1) == 0) row[x] = is_light ? slate : 0u;
@@ -695,6 +752,7 @@ UI_CUSTOM_FN void fb_dim_screen(uint16_t *fb, bool is_light)
     }
     const uint32_t s = ((uint32_t)slate | ((uint32_t)slate << 16)) & 0x07E0F81Fu;
     for (int i = 0; i < UI_CUSTOM_W * UI_CUSTOM_H; i++) {
+        if (!(i % UI_CUSTOM_W) && !ROW_ON(i / UI_CUSTOM_W)) { i += UI_CUSTOM_W - 1; continue; }
         uint16_t c = fb[i];
         if (is_light) {
             uint32_t d = ((uint32_t)c | ((uint32_t)c << 16)) & 0x07E0F81Fu;
@@ -715,7 +773,7 @@ UI_CUSTOM_FN uint16_t dsp_load_color(uint8_t load, const ui_custom_theme_t *t)
 
 static void fb_glass_backdrop(uint16_t *fb, const ui_custom_theme_t *t);
 static void draw_overlays(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y);
-static void draw_top_status_right(uint16_t *fb, const ui_custom_home_state_t *st,
+UI_CUSTOM_COLD static void draw_top_status_right(uint16_t *fb, const ui_custom_home_state_t *st,
                                   const ui_custom_theme_t *t, bool aa_bat);
 
 UI_CUSTOM_COLD void ui_style_backdrop(uint16_t *fb, const ui_custom_theme_t *t)
@@ -737,10 +795,8 @@ UI_CUSTOM_FN void draw_top_bar_frame(uint16_t *fb, const ui_custom_theme_t *t)
                        blend565(t->surface, t->text, 18), 140, true, false, t->accent);
         return;
     }
-    if (cur_style != UI_CSTYLE_STOCK) {
-        fb_fill_rect(fb, 0, 0, UI_CUSTOM_W, 30, t->surface);
-        fb_hline(fb, 0, 29, UI_CUSTOM_W, t->border);
-    }
+    fb_fill_rect(fb, 0, 0, UI_CUSTOM_W, 30, t->surface);
+    fb_hline(fb, 0, 29, UI_CUSTOM_W, t->border);
     if (cur_style == UI_CSTYLE_GHIBLI && !t->is_light)
         fb_hline(fb, 0, 30, UI_CUSTOM_W, UI_RGB565(0x0D, 0x0C, 0x14));
 }
@@ -775,8 +831,7 @@ UI_CUSTOM_COLD void draw_bottom_hint(uint16_t *fb, const ui_custom_theme_t *t, c
                        blend565(t->surface, t->text, 18), 130, true, false, t->accent);
     } else {
         fb_fill_rect(fb, 0, by, UI_CUSTOM_W, bh, t->surface);
-        if (cur_style != UI_CSTYLE_STOCK)
-            fb_hline(fb, 0, by, UI_CUSTOM_W, t->border);
+        fb_hline(fb, 0, by, UI_CUSTOM_W, t->border);
     }
     if (fb_measure_aa(txt, &font_small) <= UI_CUSTOM_W - 16)
         fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, fb_aa_vcenter_y(by, bh, &font_small), txt, t->muted, &font_small);
@@ -807,23 +862,8 @@ UI_CUSTOM_FN int draw_dsp_text(uint16_t *fb, int x, uint8_t load, const ui_custo
     return dx + dw + pw;
 }
 
-UI_CUSTOM_COLD static const ui_custom_theme_t *stock_auto_theme(void)
-{
-    static ui_custom_theme_t palette;
-    const struct ui_theme *t = ui_theme_now();
-    palette = (ui_custom_theme_t){
-        t->name, false, false,
-        t->bg, t->panel, t->sel, t->off,
-        t->accent, UI_RGB565(255, 214, 64), t->track,
-        t->text, t->dim, t->off,
-        UI_RGB565(80, 200, 120), UI_RGB565(255, 70, 60)
-    };
-    return &palette;
-}
-
 UI_CUSTOM_COLD const ui_custom_theme_t *ui_custom_get_theme(uint8_t idx)
 {
-    if (idx == UI_CTHEME_STOCK_AUTO) return stock_auto_theme();
     if (idx >= UI_CTHEME_COUNT) idx = UI_CTHEME_OBSIDIAN_CYAN;
     return &custom_themes[idx];
 }
@@ -875,12 +915,6 @@ UI_CUSTOM_COLD static void draw_perf_chain_block(uint16_t *fb, int x, int y, int
                                                   uint16_t glass_tint, bool is_split)
 {
     uint8_t st = cur_style;
-    if (st == UI_CSTYLE_STOCK) {
-        int r = h / 4;
-        if (act) fb_rbox_aa(fb, x, y, w, h, r, b->color);
-        else fb_rframe_aa(fb, x, y, w, h, r, 1, t->dim, t->bg);
-        return;
-    }
     uint16_t lc = act ? t->text : st >= UI_CSTYLE_BRUTAL ? t->muted : t->dim;
     int ty = y, th = h;
     if (st == UI_CSTYLE_BRUTAL) {
@@ -931,13 +965,12 @@ static void draw_chain_wire_h(uint16_t *fb, int x, int y, int w, uint16_t c)
     uint8_t st = cur_style;
     if (st == UI_CSTYLE_GLASS) {
         uint16_t white = UI_RGB565(0xFF, 0xFF, 0xFF);
+        FB_GATE(y, 1, mix_box(12u, x, y, w, 0, 0));
         uint16_t *row = fb + y * UI_CUSTOM_W;
         for (int i = 0; i < w; i++)
             if (x + i >= 0 && x + i < UI_CUSTOM_W) row[x + i] = blend565(row[x + i], white, 72);
     } else if (st == UI_CSTYLE_SOFT) {
         fb_fill_rect(fb, x, y - 1, w, 3, c);
-    } else if (st == UI_CSTYLE_STOCK) {
-        fb_fill_rect(fb, x, y - 1, w, 2, c);
     } else {
         fb_hline(fb, x, y, w, c);
     }
@@ -949,15 +982,14 @@ static void draw_chain_wire_v(uint16_t *fb, int x, int y, int h, uint16_t c)
     uint8_t st = cur_style;
     if (st == UI_CSTYLE_GLASS) {
         uint16_t white = UI_RGB565(0xFF, 0xFF, 0xFF);
+        FB_GATE(y, h, mix_box(13u, x, y, 0, h, 0));
         for (int i = 0; i < h; i++)
-            if (y + i >= 0 && y + i < UI_CUSTOM_H) {
+            if (y + i >= 0 && y + i < UI_CUSTOM_H && ROW_ON(y + i)) {
                 uint16_t *p = &fb[(y + i) * UI_CUSTOM_W + x];
                 *p = blend565(*p, white, 72);
             }
     } else if (st == UI_CSTYLE_SOFT) {
         fb_fill_rect(fb, x - 1, y, 3, h, c);
-    } else if (st == UI_CSTYLE_STOCK) {
-        fb_fill_rect(fb, x, y, 2, h, c);
     } else {
         fb_vline(fb, x, y, h, c);
     }
@@ -976,7 +1008,7 @@ static void draw_split_row(uint16_t *fb, const ui_custom_home_state_t *st, const
     }
 }
 
-__attribute__((noinline)) static void draw_perf_split_strip(uint16_t *fb, const ui_custom_home_state_t *st,
+UI_CUSTOM_COLD static void draw_perf_split_strip(uint16_t *fb, const ui_custom_home_state_t *st,
                                                             const ui_custom_theme_t *t, uint16_t ink_on_acc, int ym)
 {
     int pre[UI_CUSTOM_MAX_BLOCKS], ra[UI_CUSTOM_MAX_BLOCKS], rb[UI_CUSTOM_MAX_BLOCKS], post[UI_CUSTOM_MAX_BLOCKS];
@@ -994,19 +1026,18 @@ __attribute__((noinline)) static void draw_perf_split_strip(uint16_t *fb, const 
     int units = npre + npar + npost;
     int gaps = (npre > 1 ? npre - 1 : 0) + (npar > 1 ? npar - 1 : 0) + (npost > 1 ? npost - 1 : 0);
     int fork = 18 + (npre > 0 ? 4 : 0) + (npost > 0 ? 4 : 0);
-    int max_w = (sty == UI_CSTYLE_STOCK) ? 264 : (sty >= UI_CSTYLE_BRUTAL ? 288 : 296);
-    int pw = (sty == UI_CSTYLE_STOCK) ? 14 : (sty == UI_CSTYLE_SOFT ? 34 : (sty == UI_CSTYLE_GLASS ? 34 : 32));
-    int ph = (sty == UI_CSTYLE_STOCK) ? 16 : (sty == UI_CSTYLE_SOFT ? 20 : (sty == UI_CSTYLE_GLASS ? 18 : 20));
-    int pg = (sty == UI_CSTYLE_STOCK) ? 8 : 5;
-    int min_pw = (sty == UI_CSTYLE_STOCK) ? 10 : 18;
+    int max_w = sty >= UI_CSTYLE_BRUTAL ? 288 : 296;
+    int pw = sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS ? 34 : 32;
+    int ph = sty == UI_CSTYLE_GLASS ? 18 : 20;
+    int pg = 5;
+    int min_pw = 18;
     while (units * pw + gaps * pg + fork > max_w && pg > 2) pg--;
     while (units * pw + gaps * pg + fork > max_w && pw > min_pw) pw--;
-    if (sty == UI_CSTYLE_STOCK) ph = pw;
 
     int total = units * pw + gaps * pg + fork;
-    int x = ((sty == UI_CSTYLE_STOCK) ? 148 : 160) - total / 2;
-    int dy = (sty == UI_CSTYLE_STOCK) ? 3 + ph / 2 : (sty == UI_CSTYLE_GLASS ? 11 : 12);
-    uint16_t lc = (sty == UI_CSTYLE_SOFT) ? t->surface2 : (sty == UI_CSTYLE_STOCK ? t->dim : t->border);
+    int x = 160 - total / 2;
+    int dy = sty == UI_CSTYLE_GLASS ? 11 : 12;
+    uint16_t lc = (sty == UI_CSTYLE_SOFT) ? t->surface2 : t->border;
     uint16_t rc = st->split_active ? ((sty == UI_CSTYLE_SOFT) ? t->surface2 : t->muted) : lc;
 
     if (npre > 0) {
@@ -1035,8 +1066,6 @@ __attribute__((noinline)) static void draw_perf_split_strip(uint16_t *fb, const 
         draw_chain_wire_h(fb, xe, ly[l], xm - xe, rc);
     }
 
-    if (sty == UI_CSTYLE_STOCK && !st->split_active)
-        draw_chain_wire_h(fb, xs, ym, xm - xs + 2, lc);
     if (npost > 0) {
         draw_chain_wire_h(fb, xm, ym, 4, lc);
         draw_split_row(fb, st, post, npost, xm + 4, ym, pw, ph, pg, lc, false, t, ink_on_acc, glass_tint);
@@ -1066,59 +1095,17 @@ UI_CUSTOM_COLD static int draw_hero_line(uint16_t *fb, int nx, int y, int nw, co
     return nx + w;
 }
 
-__attribute__((noinline)) void fb_draw_rle_aa(uint16_t *fb, int x, int y, const char *s,
-                                                   uint16_t fg, const struct lcd_font *f, int max_px)
-{
-    if (!s || !f) return;
-    if (!f->rle) { fb_draw_aa_max(fb, x, y, s, fg, f, max_px); return; }
-    int pen = x;
-    int fr = (fg >> 11) & 31, fgc = (fg >> 5) & 63, fb_c = fg & 31;
-    const uint8_t *base = f->px;
-    for (; *s; s++) {
-        char ch = *s;
-        if (ch < 0x20 || ch > 0x7E) ch = '?';
-        const struct lcd_glyph *g = &f->g[ch - 0x20];
-        if (max_px > 0 && (pen - x + (int)g->adv) > max_px) break;
-        const uint8_t *p = base + g->off;
-        uint8_t n = 0, v = 0;
-        for (int gy = 0; gy < (int)g->h; gy++) {
-            int dy = y + (int)g->y0 + gy;
-            for (int gx = 0; gx < (int)g->w; gx++) {
-                if (!n) {
-                    uint8_t b = *p++;
-                    if (b < 0x80) { v = (b & 0x40) ? 15 : 0; n = (uint8_t)((b & 63) + 1); }
-                    else { v = b & 15; n = 1; }
-                }
-                n--;
-                if (!v || dy < 0 || dy >= UI_CUSTOM_H) continue;
-                int dx = pen + (int)g->x0 + gx;
-                if (dx < 0 || dx >= UI_CUSTOM_W) continue;
-                uint16_t *dst = &fb[dy * UI_CUSTOM_W + dx];
-                if (v >= 15) *dst = fg;
-                else {
-                    uint16_t bg = *dst;
-                    int br = (bg >> 11) & 31, bgc = (bg >> 5) & 63, bb = bg & 31;
-                    int r = br + (fr - br) * v / 15;
-                    int gc = bgc + (fgc - bgc) * v / 15;
-                    int bc = bb + (fb_c - bb) * v / 15;
-                    *dst = (uint16_t)((r << 11) | (gc << 5) | bc);
-                }
-            }
-        }
-        pen += g->adv;
-    }
-}
-
 __attribute__((noinline)) void fb_rbox_aa(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c)
 {
     if (w <= 0 || h <= 0) return;
     if (r * 2 > h) r = h / 2;
     if (r * 2 > w) r = w / 2;
+    FB_GATE(y, h, mix(mix_box(14u, x, y, w, h, c), (uint32_t)r));
     int fr = (c >> 11) & 31, fgc = (c >> 5) & 63, fb_c = c & 31;
     int R = 8 * r, R2 = R * R;
     for (int i = 0; i < h; i++) {
         int Y = y + i;
-        if (Y < 0 || Y >= UI_CUSTOM_H) continue;
+        if (Y < 0 || Y >= UI_CUSTOM_H || !ROW_ON(Y)) continue;
         int cy = (i < r) ? i : (i >= h - r ? h - 1 - i : -1);
         int k = 0;
         if (cy >= 0) {
@@ -1172,125 +1159,12 @@ UI_CUSTOM_COLD static void draw_perf_gear_btn(uint16_t *fb, int gx, int gy, bool
           : (cur_style == UI_CSTYLE_GHIBLI) ? 2
           : (cur_style == UI_CSTYLE_SOFT || cur_style == UI_CSTYLE_GLASS) ? 6 : 4;
     uint16_t gc = gfoc ? t->accent : t->muted;
-    if (cur_style != UI_CSTYLE_STOCK)
-        fb_card_box(fb, gx, gy, 20, 20, r, t->surface, gfoc ? t->accent : t->border, 1);
+    fb_card_box(fb, gx, gy, 20, 20, r, t->surface, gfoc ? t->accent : t->border, 1);
     for (int row = 0; row < 14; row++)
         for (int col = 0; col < 14; col++)
             if (ic14_g[row] & (1u << (13 - col))) fb_px(fb, gx + 3 + col, gy + 3 + row, gc);
     if (gfoc)
         fb_draw_rrect(fb, gx - 2, gy - 2, 24, 24, r ? r + 1 : 0, t->accent, 2);
-}
-
-__attribute__((noinline)) static void render_stock_perf_home(uint16_t *fb, const ui_custom_home_state_t *st,
-                                                           const ui_custom_theme_t *t)
-{
-    char buf[16];
-    uint16_t ink_on_acc = t->bg;
-    fb_fill_rect(fb, 0, 0, UI_CUSTOM_W, UI_CUSTOM_H, t->bg);
-    draw_top_status_right(fb, st, t, true);
-
-    if (st->has_menu_icon) {
-        int x = 10;
-        for (int i = 0; i < 3; i++)
-            fb_fill_rect(fb, x, 5 + i * 4, 16, 2, t->text);
-        if (st->perf_focus == 5) fb_fill_rect(fb, x, 17, 16, 2, t->accent);
-    }
-    if (st->edited_word && st->preset_edited)
-        fb_draw_aa(fb, st->has_menu_icon ? 34 : 8, 1, "Edited", t->accent, &font_small);
-
-    if (st->has_preset_page)
-        draw_perf_gear_btn(fb, st->show_scenes ? 214 : 288, 22, st->perf_focus == 4, t);
-    if (st->show_scenes) {
-        bool selected = st->perf_focus == 2 || st->perf_focus == 3;
-        if (selected)
-            fb_rframe_aa(fb, 238, 19, 75, 26, 6, 2, t->accent,
-                         st->perf_focus == 3 ? blend565(t->bg, t->accent, 80) : t->bg);
-        for (int i = 0; i < 4; i++) {
-            int x = 243 + i * 17;
-            bool active = st->active_scene == i;
-            buf[0] = (char)('1' + i);
-            buf[1] = '\0';
-            fb_rbox_aa(fb, x, 22, 14, 20, 3, active ? t->accent : t->surface);
-            fb_draw_aa_centered(fb, x + 7, 22 + (20 - font_small.height) / 2, buf,
-                                active ? ink_on_acc : t->muted, &font_small);
-        }
-    }
-
-    if (st->preset_num) {
-        c_put_pad2(buf, st->preset_num);
-        fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, 34, buf, t->accent, &font_title);
-    }
-
-    const char *name = st->name[0] ? st->name : "No preset";
-    bool star = st->preset_edited && !st->edited_word;
-    int maxw = UI_CUSTOM_W - 24 - (star ? fb_measure_aa("*", &font_huge) + 2 : 0);
-    const struct lcd_font *f = st->name_size == 2 ? &font_title
-                             : st->name_size == 1 ? &font_big : &font_huge;
-    if (f == &font_huge && fb_measure_aa(name, f) > maxw) f = &font_big;
-    if (f == &font_big && fb_measure_aa(name, f) > maxw) f = &font_title;
-    int tw = fb_measure_aa(name, f);
-    if (tw > maxw) tw = maxw;
-    int total = tw + (star ? fb_measure_aa("*", f) + 2 : 0);
-    int nx = (UI_CUSTOM_W - total) / 2;
-    int ny = 64 + (56 - f->height) / 2 + (f == &font_huge ? 0 : 3);
-    if (st->perf_focus == 1)
-        fb_rframe_aa(fb, nx - 10, 64, total + 20, 56, 10, 2, t->accent, t->bg);
-    fb_draw_rle_aa(fb, nx, ny, name, st->preset_num ? t->text : t->dim, f, maxw);
-    if (star)
-        fb_draw_rle_aa(fb, nx + tw + 2, ny, "*", t->accent, f, 0);
-
-    if (st->show_scenes && !st->preset_pending) {
-        c_put(buf, st->scene_name[st->active_scene & 3u]);
-        fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, 126, buf, t->muted, &font_body);
-    }
-
-    const int sx = 8, sy = 158, sw = UI_CUSTOM_W - 16, sh = 42, ym = sy + sh / 2;
-    bool focused = st->perf_focus == 6;
-    if (focused) fb_rframe_aa(fb, sx, sy, sw, sh, 10, 2, t->accent, t->surface);
-    else fb_rbox_aa(fb, sx, sy, sw, sh, 10, t->surface);
-    fb_draw_aa(fb, UI_CUSTOM_W - 26, ym - font_small.height / 2, ">>",
-               focused ? t->accent : t->muted, &font_small);
-
-    int n = st->block_count > UI_CUSTOM_MAX_BLOCKS ? UI_CUSTOM_MAX_BLOCKS : st->block_count;
-    if (st->has_split) {
-        draw_perf_split_strip(fb, st, t, ink_on_acc, 179);
-    } else if (!n) {
-        fb_draw_aa_centered(fb, 152, ym - font_small.height / 2, "No blocks", t->muted, &font_small);
-    } else {
-        const int W = sw - 40;
-        int z = 16, g = 8;
-        while (n * z + (n - 1) * g > W && g > 4) g--;
-        while (n * z + (n - 1) * g > W && z > 6) z--;
-        int x = sx + 12 + (W - (n * z + (n - 1) * g)) / 2;
-        uint16_t wire = blend565(t->dim, t->muted, 128);
-        for (int i = 0; i < n; i++) {
-            const ui_custom_block_t *b = &st->blocks[i];
-            draw_perf_chain_block(fb, x, ym - z / 2, z, z, b, b->active, t, ink_on_acc, 0, false);
-            if (i + 1 < n) draw_chain_wire_h(fb, x + z + 1, ym, g - 2, wire);
-            x += z + g;
-        }
-    }
-
-    if (st->show_bar) {
-        fb_rbox_aa(fb, 6, 210, UI_CUSTOM_W - 12, 26, 8, t->surface);
-        const char *tag = st->fs[0].mode;
-        int tw = fb_measure_aa(tag, &font_small);
-        int x = (UI_CUSTOM_W - tw) / 2;
-        if (st->fs_tag_bg)
-            fb_rbox_aa(fb, x - 6, 214, tw + 12, 18, 6, st->fs_tag_bg);
-        fb_draw_aa(fb, x, 214, tag, st->fs_tag_bg ? UI_RGB565(16, 16, 20) : t->accent, &font_small);
-        fb_draw_aa(fb, 14, 214, "<", t->muted, &font_small);
-        fb_draw_aa(fb, UI_CUSTOM_W - 20, 214, ">", t->muted, &font_small);
-        int w = fb_measure_aa(st->fs[1].label, &font_body);
-        int xmax = UI_CUSTOM_W - 22, avail = xmax - x - tw - 8;
-        const struct lcd_font *f = &font_body;             /* (small: a long name) */
-        if (w > avail || fb_measure_aa(st->fs[0].label, f) > x - 34) { f = &font_small; w = fb_measure_aa(st->fs[1].label, f); }
-        int ly = fb_aa_vcenter_y(210, 26, f);
-        fb_draw_aa_max(fb, 26, ly, st->fs[0].label, t->text, f, x - 34);
-        if (w > avail) w = avail;
-        fb_draw_aa_max(fb, xmax - w, ly, st->fs[1].label, t->text, f, w);
-    }
-    draw_overlays(fb, st, t, 209);
 }
 
 static void draw_bat_bolt(uint16_t *fb, int cx, int cy, bool filled, const ui_custom_theme_t *t)
@@ -1319,28 +1193,27 @@ UI_CUSTOM_COLD static void draw_playing(uint16_t *fb, int x, int y, int x1, cons
     }
 }
 
-__attribute__((noinline)) static void draw_top_status_right(uint16_t *fb, const ui_custom_home_state_t *st,
+UI_CUSTOM_COLD static void draw_top_status_right(uint16_t *fb, const ui_custom_home_state_t *st,
                                                           const ui_custom_theme_t *t, bool aa_bat)
 {
     char buf[16], *o;
-    bool stock = cur_style == UI_CSTYLE_STOCK;
-    int xr = stock ? 312 : cur_style >= UI_CSTYLE_SOFT ? 304 : 314, ty = stock ? 1 : fb_aa_vcenter_y(0, 29, &font_small);
+    int xr = cur_style >= UI_CSTYLE_SOFT ? 304 : 314, ty = fb_aa_vcenter_y(0, 29, &font_small);
     int8_t pct = st->battery_pct;
     uint16_t bc = st->battery_charging ? t->amber
-                : (pct >= 0 && pct <= (stock ? 10 : 15)) ? t->red
-                : (pct < 0 || stock) ? t->muted : t->green;
-    if (st->battery_mode >= 2u && (pct >= 0 || stock)) {
-        o = pct >= 0 ? c_put_u(buf, (uint32_t)pct) : c_put(buf, "--");
+                : (pct >= 0 && pct <= 15) ? t->red
+                : pct < 0 ? t->muted : t->green;
+    if (st->battery_mode >= 2u && pct >= 0) {
+        o = c_put_u(buf, (uint32_t)pct);
         c_put(o, "%");
         int tw = fb_measure_aa(buf, &font_small);
         xr -= tw;
         fb_draw_aa(fb, xr, ty, buf, bc, &font_small);
         xr -= 5;
     }
-    if (st->battery_mode != 2u || (pct < 0 && !stock)) {
-        bool in = st->battery_mode == 0 && (stock || pct >= 0);   /* (the % in the icon) */
-        int bw = in && !stock ? 27 : 22, bx = xr - bw - 2, by = stock ? 3 : 8, fw = 0;
-        if (aa_bat) fb_rframe_aa(fb, bx, by, bw, 13, 2, 1, bc, stock ? t->bg : t->surface);
+    if (st->battery_mode != 2u || pct < 0) {
+        bool in = st->battery_mode == 0 && pct >= 0;   /* (the % in the icon) */
+        int bw = in ? 27 : 22, bx = xr - bw - 2, by = 8, fw = 0;
+        if (aa_bat) fb_rframe_aa(fb, bx, by, bw, 13, 2, 1, bc, t->surface);
         else fb_draw_rrect(fb, bx, by, bw, 13, cur_style == UI_CSTYLE_BRUTAL ? 0 : 2, bc, 1);
         fb_fill_rect(fb, bx + bw, by + 4, 2, 5, bc);
         if (pct >= 0) {
@@ -1349,8 +1222,7 @@ __attribute__((noinline)) static void draw_top_status_right(uint16_t *fb, const 
             if (fw > 0) fb_fill_rect(fb, bx + 2, by + 2, fw, 9, bc);
         }
         if (in) {
-            if (pct >= 0) c_put_u(buf, (uint32_t)pct);
-            else c_put(buf, "--");
+            c_put_u(buf, (uint32_t)pct);
             int x = bx + bw / 2 - fb_measure_text(buf, 1) / 2;
             for (const char *p = buf; *p; p++, x += 6) {
                 const uint8_t *g = glyph5x7(*p);
@@ -1359,57 +1231,39 @@ __attribute__((noinline)) static void draw_top_status_right(uint16_t *fb, const 
                         if (g[col] & (1u << row))
                             fb_px(fb, x + col, by + 3 + row, x + col < bx + 2 + fw ? t->bg : t->text);
             }
-            if (st->battery_charging && !stock) { draw_bat_bolt(fb, bx - 5, by + 6, false, t); bx -= 5; }
+            if (st->battery_charging) { draw_bat_bolt(fb, bx - 5, by + 6, false, t); bx -= 5; }
         } else if (st->battery_charging) draw_bat_bolt(fb, bx + 11, by + 6, fw >= 9, t);
         xr = bx - 8;
     }
-    if (!stock || st->usb_connected) {
+    {
         xr -= 10;
         for (int r = 0; r < 12; r++)
             for (int c = 0; c < 10; c++)
                 if (ic12_usb[r] & (1u << (9 - c)))
-                    fb_px(fb, xr + c, (stock ? 3 : 8) + r, st->usb_connected ? t->accent : t->muted);
+                    fb_px(fb, xr + c, 8 + r, st->usb_connected ? t->accent : t->muted);
         xr -= 5;
     }
-    if (!stock || st->bt_connected) {
+    {
         xr -= 10;
         for (int r = 0; r < 12; r++)
             for (int c = 0; c < 10; c++)
                 if (ic12_bt[r] & (1u << (9 - c)))
-                    fb_px(fb, xr + c, (stock ? 3 : 9) + r, st->bt_connected ? t->accent : t->dim);
+                    fb_px(fb, xr + c, 9 + r, st->bt_connected ? t->accent : t->dim);
         xr -= 5;
     }
-    if (stock && st->show_dsp) {
-        c_put(c_put_u(buf, st->dsp_load), "%");
-        xr -= fb_measure_aa(buf, &font_small) + 7;
-        fb_draw_aa(fb, xr, ty, buf, st->dsp_load >= 90 ? t->red : t->text, &font_small);
-        xr -= fb_measure_aa("DSP", &font_small) + 4;
-        fb_draw_aa(fb, xr, ty, "DSP", t->muted, &font_small);
-    }
-    if (stock) {
-        int n = st->drums_run + (st->loop_state != 0u);
-        draw_playing(fb, xr - 16 * n - 4, 3, xr, st, t);
-    }
+
 }
 
-uint16_t blend565(uint16_t dst, uint16_t src, int alpha256)
-{
-    int dr = (dst >> 11) & 31, dg = (dst >> 5) & 63, db = dst & 31;
-    int sr = (src >> 11) & 31, sg = (src >> 5) & 63, sb = src & 31;
-    int r = dr + (((sr - dr) * alpha256) >> 8);
-    int g = dg + (((sg - dg) * alpha256) >> 8);
-    int b = db + (((sb - db) * alpha256) >> 8);
-    return (uint16_t)((r << 11) | (g << 5) | b);
-}
+uint16_t blend565(uint16_t dst, uint16_t src, int alpha256) { return mix565(dst, src, alpha256); }
 
 /* Smooth dithered ambient luminous backdrop so frosted glass has depth with zero RGB565 banding */
-__attribute__((noinline)) static void fb_glass_backdrop(uint16_t *fb, const ui_custom_theme_t *t)
+UI_CUSTOM_COLD static void glass_backdrop_make(uint16_t *fb, const ui_custom_theme_t *t)
 {
     uint16_t orb1 = t->accent;
     uint16_t orb2 = t->is_mono ? t->surface2
-                  : blend565(t->accent, UI_RGB565(0x5E, 0x5C, 0xE6), 176); /* Apple indigo */
+                  : mix565(t->accent, UI_RGB565(0x5E, 0x5C, 0xE6), 176); /* Apple indigo */
     uint16_t orb3 = t->is_mono ? t->muted
-                  : blend565(t->accent, t->is_light ? UI_RGB565(0xE0, 0xE7, 0xFF) : UI_RGB565(0x9E, 0x7A, 0xFF), 130);
+                  : mix565(t->accent, t->is_light ? UI_RGB565(0xE0, 0xE7, 0xFF) : UI_RGB565(0x9E, 0x7A, 0xFF), 130);
     static const int8_t bayer[4] = {-3, 3, 1, -1};
     int k1 = t->is_light ? 44 : 46;
     int k2 = t->is_light ? 40 : 44;
@@ -1424,20 +1278,36 @@ __attribute__((noinline)) static void fb_glass_backdrop(uint16_t *fb, const ui_c
             int dx1 = x - 58, d1 = dx1 * dx1 + y1;
             if (d1 < 28000) {
                 int a = ((28000 - d1) * k1) / 28000 + dth;
-                if (a > 0) c = blend565(c, orb1, a > 255 ? 255 : a);
+                if (a > 0) c = mix565(c, orb1, a > 255 ? 255 : a);
             }
             int dx2 = x - 266, d2 = dx2 * dx2 + y2;
             if (d2 < 30000) {
                 int a = ((30000 - d2) * k2) / 30000 + dth;
-                if (a > 0) c = blend565(c, orb2, a > 255 ? 255 : a);
+                if (a > 0) c = mix565(c, orb2, a > 255 ? 255 : a);
             }
             int dx3 = x - 168, d3 = dx3 * dx3 + y3;
             if (d3 < 18000) {
                 int a = ((18000 - d3) * k3) / 18000 + dth;
-                if (a > 0) c = blend565(c, orb3, a > 255 ? 255 : a);
+                if (a > 0) c = mix565(c, orb3, a > 255 ? 255 : a);
             }
             row[x] = c;
         }
+    }
+}
+
+/* It depends on the colours only and takes long to compute: kept, and copied from then on */
+static uint16_t glass_bg[UI_CUSTOM_W * UI_CUSTOM_H] UI_CUSTOM_SDRAM;
+UI_CUSTOM_FAST static void fb_glass_backdrop(uint16_t *fb, const ui_custom_theme_t *t)
+{
+    static uint32_t made;
+    uint32_t key = mix_xy(mix_box(15u, t->bg, t->accent, t->surface2, t->muted, t->is_mono), t->is_light, 0) | 1u;
+    FB_GATE(0, UI_CUSTOM_H, key);
+    if (made != key) { made = key; glass_backdrop_make(glass_bg, t); }
+    for (int y = 0; y < UI_CUSTOM_H; y++) {
+        if (!ROW_ON(y)) continue;
+        px2_t *d = (px2_t *)(void *)(fb + y * UI_CUSTOM_W);
+        const px2_t *q = (const px2_t *)(const void *)(glass_bg + y * UI_CUSTOM_W);
+        for (int n = UI_CUSTOM_W / 8; n; n--, d += 4, q += 4) { d[0] = q[0]; d[1] = q[1]; d[2] = q[2]; d[3] = q[3]; }
     }
 }
 
@@ -1450,22 +1320,23 @@ __attribute__((noinline)) void fb_glass_panel(uint16_t *fb, int x, int y, int w,
     if (r * 2 > w) r = w / 2;
     uint16_t white = UI_RGB565(0xFF, 0xFF, 0xFF);
     uint16_t black = UI_RGB565(0x00, 0x00, 0x00);
+    FB_GATE(y, h + 1, mix(mix_xy(mix(mix_box(16u, x, y, w, h, tint), (uint32_t)r), alpha, bright_rim | focus_ring << 1), acc));
     int R = 8 * r, R2 = R * R;
     bool lens = focus_ring || alpha >= 190;                /* reflections only on what is selected or active */
 
     /* Subtle floating contact shadow below capsule */
-    if (h >= 20 && y + h < UI_CUSTOM_H) {
+    if (h >= 20 && y + h < UI_CUSTOM_H && ROW_ON(y + h)) {
         int sy = y + h;
         int sx0 = x + r, sx1 = x + w - r;
         if (sx0 < 0) sx0 = 0;
         if (sx1 > UI_CUSTOM_W) sx1 = UI_CUSTOM_W;
         for (int px = sx0; px < sx1; px++)
-            fb[sy * UI_CUSTOM_W + px] = blend565(fb[sy * UI_CUSTOM_W + px], black, 64);
+            fb[sy * UI_CUSTOM_W + px] = mix565(fb[sy * UI_CUSTOM_W + px], black, 64);
     }
 
     for (int i = 0; i < h; i++) {
         int Y = y + i;
-        if (Y < 0 || Y >= UI_CUSTOM_H) continue;
+        if (Y < 0 || Y >= UI_CUSTOM_H || !ROW_ON(Y)) continue;
         int cy = (i < r) ? i : (i >= h - r ? h - 1 - i : -1);
         int edge_k = 0;
         if (cy >= 0) {
@@ -1485,15 +1356,15 @@ __attribute__((noinline)) void fb_glass_panel(uint16_t *fb, int x, int y, int w,
                     int la = (alpha * cv) / 16;
                     int lx = x + k, rx = x + w - 1 - k;
                     if (lx >= 0 && lx < UI_CUSTOM_W) {
-                        uint16_t p = blend565(fb[Y * UI_CUSTOM_W + lx], tint, la);
-                        if (focus_ring) p = blend565(fb[Y * UI_CUSTOM_W + lx], acc, 255 * cv / 16);
-                        else if (bright_rim) p = blend565(p, white, (i < h / 2 ? 72 : 26) * cv / 16);
+                        uint16_t p = mix565(fb[Y * UI_CUSTOM_W + lx], tint, la);
+                        if (focus_ring) p = mix565(fb[Y * UI_CUSTOM_W + lx], acc, 255 * cv / 16);
+                        else if (bright_rim) p = mix565(p, white, (i < h / 2 ? 72 : 26) * cv / 16);
                         fb[Y * UI_CUSTOM_W + lx] = p;
                     }
                     if (rx != lx && rx >= 0 && rx < UI_CUSTOM_W) {
-                        uint16_t p = blend565(fb[Y * UI_CUSTOM_W + rx], tint, la);
-                        if (focus_ring) p = blend565(fb[Y * UI_CUSTOM_W + rx], acc, 255 * cv / 16);
-                        else if (bright_rim) p = blend565(p, white, (i < h / 2 ? 72 : 26) * cv / 16);
+                        uint16_t p = mix565(fb[Y * UI_CUSTOM_W + rx], tint, la);
+                        if (focus_ring) p = mix565(fb[Y * UI_CUSTOM_W + rx], acc, 255 * cv / 16);
+                        else if (bright_rim) p = mix565(p, white, (i < h / 2 ? 72 : 26) * cv / 16);
                         fb[Y * UI_CUSTOM_W + rx] = p;
                     }
                 }
@@ -1506,10 +1377,13 @@ __attribute__((noinline)) void fb_glass_panel(uint16_t *fb, int x, int y, int w,
         if (x0 < 0) x0 = 0;
         if (x1 > UI_CUSTOM_W) x1 = UI_CUSTOM_W;
         uint16_t *row = fb + Y * UI_CUSTOM_W;
+        bool plain = cy < 0 && i > 0 && i < h - 1 && !sheen && !bot_bounce && !(focus_ring && (i == 1 || i == h - 2));
         for (int px = x0; px < x1; px++) {
-            uint16_t p = blend565(row[px], tint, alpha);
-            if (sheen > 0) p = blend565(p, white, sheen);
-            if (bot_bounce > 0) p = blend565(p, white, bot_bounce);
+            if (plain && px > x0)                          /* (most of it: the tint only, between the two rims) */
+                for (; px < x1 - 1; px++) row[px] = mix565(row[px], tint, alpha);
+            uint16_t p = mix565(row[px], tint, alpha);
+            if (sheen > 0) p = mix565(p, white, sheen);
+            if (bot_bounce > 0) p = mix565(p, white, bot_bounce);
             bool on_top = (i == 0);
             bool on_bot = (i == h - 1);
             bool on_side = (px == x0 || px == x1 - 1) && (cy < 0);
@@ -1521,11 +1395,11 @@ __attribute__((noinline)) void fb_glass_panel(uint16_t *fb, int x, int y, int w,
             if (focus_ring && (on_top || on_bot || on_side || i == 1 || i == h - 2))
                 p = acc;
             else if (bright_rim && on_top)
-                p = blend565(p, white, lens ? 140 : 72);
+                p = mix565(p, white, lens ? 140 : 72);
             else if (bright_rim && on_bot)
-                p = blend565(p, white, 26);
+                p = mix565(p, white, 26);
             else if (bright_rim && on_side)
-                p = blend565(p, white, 40);
+                p = mix565(p, white, 40);
             row[px] = p;
         }
     }
@@ -1575,14 +1449,14 @@ UI_CUSTOM_COLD static void draw_name_fit(uint16_t *fb, int x, int y, int w, int 
     *e = '\0';
     if (cut) {
         s[cut] = '\0';
-        fb_draw_rle_aa(fb, x, ty, s, t->text, f, w);
+        fb_draw_aa_max(fb, x, ty, s, t->text, f, w);
         ty += pitch;
     }
     const char *l = cut ? s + cut + 1 : s;
     int lw = fb_measure_aa(l, f), sw = star ? fb_measure_aa("*", f) : 0;
     if (lw > w - sw) lw = w - sw;
-    fb_draw_rle_aa(fb, x, ty, l, t->text, f, w - sw);
-    if (star) fb_draw_rle_aa(fb, x + lw, ty, "*", t->accent, f, 0);
+    fb_draw_aa_max(fb, x, ty, l, t->text, f, w - sw);
+    if (star) fb_draw_aa_max(fb, x + lw, ty, "*", t->accent, f, 0);
 }
 
 UI_CUSTOM_COLD static void draw_menu_icon(uint16_t *fb, int x, bool foc, const ui_custom_theme_t *t)
@@ -1591,7 +1465,7 @@ UI_CUSTOM_COLD static void draw_menu_icon(uint16_t *fb, int x, bool foc, const u
     for (int i = 0; i < 3; i++) fb_fill_rect(fb, x + 6, 10 + i * 4, 12, 2, foc ? ink_on(t) : t->text);
 }
 
-UI_CUSTOM_FAST static void render_polished_perf_home(uint16_t *fb, const ui_custom_home_state_t *st,
+UI_CUSTOM_COLD static void render_polished_perf_home(uint16_t *fb, const ui_custom_home_state_t *st,
                                                      const ui_custom_theme_t *t)
 {
     char buf[24];
@@ -1627,7 +1501,7 @@ UI_CUSTOM_FAST static void render_polished_perf_home(uint16_t *fb, const ui_cust
         fb_card_box(fb, bx, by, bw, nh, brutal ? 0 : 10, wait ? t->amber : brutal ? t->accent : t->surface2,
                     solid ? t->accent : t->border, 1);
         const struct lcd_font *nf = nh >= 38 && fb_measure_aa(buf, &font_big) <= bw - 6 ? &font_big : &font_title;
-        fb_draw_rle_aa(fb, bx + (bw - fb_measure_aa(buf, nf)) / 2, fb_aa_vcenter_y(by, nh, nf), buf,
+        fb_draw_aa_max(fb, bx + (bw - fb_measure_aa(buf, nf)) / 2, fb_aa_vcenter_y(by, nh, nf), buf,
                        solid ? ink : t->accent, nf, 0);
         if (word)
             fb_draw_aa_centered(fb, bx + bw / 2, fb_aa_vcenter_y(by + nh + 2, 14, &font_small), ui_case(st->edited_txt), t->accent, &font_small);
@@ -1716,7 +1590,7 @@ static void render_live_view(uint16_t *fb, const ui_custom_home_state_t *st, con
         }
         int x = (UI_CUSTOM_W - nw - fb_measure_aa(s, f)) / 2;
         if (nw) fb_draw_aa(fb, x, fb_aa_vcenter_y(sy, sh, &font_title), buf, ink_on(t), &font_title);
-        fb_draw_rle_aa(fb, x + nw, fb_aa_vcenter_y(sy, sh, f), s, ink_on(t), f, 0);
+        fb_draw_aa_max(fb, x + nw, fb_aa_vcenter_y(sy, sh, f), s, ink_on(t), f, 0);
     }
     if (st->show_bar)
         for (int i = 0; i < 2; i++) {
@@ -1733,15 +1607,11 @@ static void render_live_view(uint16_t *fb, const ui_custom_home_state_t *st, con
     draw_overlays(fb, st, t, 199);
 }
 
-UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st,
+UI_CUSTOM_COLD void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st,
                                                const ui_custom_theme_t *t)
 {
     if (st->live) {
         render_live_view(fb, st, t);
-        return;
-    }
-    if (cur_style == UI_CSTYLE_STOCK) {
-        render_stock_perf_home(fb, st, t);
         return;
     }
     if (cur_style >= UI_CSTYLE_BRUTAL) {
@@ -1945,8 +1815,6 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
                 uint16_t tc = b->active ? t->text : t->dim;
                 fb_card_box(fb, px, py, pill_w, pill_h, 4, b->active ? b->bg : t->surface,
                             b->active ? b->color : t->dim, 1);
-                if (cur_style == UI_CSTYLE_STOCK && b->active)
-                    fb_fill_rect(fb, px + 5, py + 1, pill_w - 10, 2, b->color);
                 if (fb_measure_aa(b->id, &font_small) <= pill_w - 4)
                     fb_draw_aa_centered(fb, px + pill_w / 2, fb_aa_vcenter_y(py, pill_h, &font_small), b->id, tc, &font_small);
                 else
@@ -2005,11 +1873,6 @@ UI_CUSTOM_FN static void draw_tile(uint16_t *fb, int x, int y, int w, int h, con
         else fb_rframe_aa(fb, x, y, w, h, 10, 1, t->dim, t->surface);
         if (act) fb_rbox_aa(fb, x + w / 2 - 6, y + 3, 12, 3, 1, b->color);
         ring_r = 10;
-    } else if (sty == UI_CSTYLE_STOCK) {
-        uint16_t off = st->theme_idx == UI_CTHEME_STOCK_AUTO ? t->amber_dark : t->surface;
-        fb_rbox_aa(fb, x, y, w, h, 7, act ? blend565(t->bg, b->color, 160) : off);
-        fb_fill_rect(fb, x + 6, y, w - 12, 4, act ? b->color : t->dim);
-        ring_r = 7;
     } else if (gh) {
         fb_card_box(fb, x, y, w, h, 2, solid ? b->color : t->surface,
                     solid ? t->bg : (b->active ? t->border : t->dim), 1);
@@ -2230,7 +2093,7 @@ UI_CUSTOM_FN static int split_item(split_item_t *it, int n, int x, int w, int id
     return n + 1;
 }
 
-__attribute__((noinline)) static void render_free_split_routing(uint16_t *fb, const ui_custom_home_state_t *st,
+UI_CUSTOM_COLD static void render_free_split_routing(uint16_t *fb, const ui_custom_home_state_t *st,
                                                      const ui_custom_theme_t *t)
 {
     static const int16_t UI_CUSTOM_RO ly[3] = {128, 96, 160};   /* the wire's y: main, A, B */
@@ -2397,16 +2260,16 @@ UI_CUSTOM_COLD void ui_render_chain_view(uint16_t *fb, const ui_custom_home_stat
         }
     }
 
-    const char *mstr = cur_style == UI_CSTYLE_STOCK ? "Chain" : ui_case("CHAIN");
+    const char *mstr = ui_case("CHAIN");
     fb_draw_aa(fb, lx, fb_aa_vcenter_y(0, 29, &font_small), mstr, t->accent, &font_small);
     lx += fb_measure_aa(mstr, &font_small) + 7;
     if (st->preset_edited && st->edited_word)
         fb_draw_aa(fb, lx, fb_aa_vcenter_y(0, 29, &font_small),
-                   st->edited_txt[0] == 'S' ? "Saved" : cur_style == UI_CSTYLE_STOCK ? "Edited" : ui_case("EDITED"), t->muted, &font_small);
-    else if (cur_style != UI_CSTYLE_STOCK)
+                   st->edited_txt[0] == 'S' ? "Saved" : ui_case("EDITED"), t->muted, &font_small);
+    else
         draw_playing(fb, lx, 9, st->show_dsp ? 132 : 200, st, t);
 
-    if (cur_style != UI_CSTYLE_STOCK && st->show_dsp) draw_dsp_text(fb, 0, st->dsp_load, t, true);
+    if (st->show_dsp) draw_dsp_text(fb, 0, st->dsp_load, t, true);
     draw_top_status_right(fb, st, t, cur_style != UI_CSTYLE_BRUTAL);
 
     /* 2. Preset Row (y = 34..62, h = 28): [NUM]  NAME*   [S1]  [GEAR] */
@@ -2438,8 +2301,7 @@ UI_CUSTOM_COLD void ui_render_chain_view(uint16_t *fb, const ui_custom_home_stat
 
         int nm_max = right_x - rx;
         if (nm_max > 24) {
-            bool stock = cur_style == UI_CSTYLE_STOCK;
-            char *o = c_put(buf, st->name[0] ? st->name : stock ? "No preset" : ui_case("NO PRESET"));
+            char *o = c_put(buf, st->name[0] ? st->name : ui_case("NO PRESET"));
             if (st->preset_edited && !st->edited_word) c_put(o, "*");
             const struct lcd_font *nf = fb_measure_aa(buf, &font_title) <= nm_max - 8 ? &font_title
                                       : fb_measure_aa(buf, &font_body) <= nm_max - 8 ? &font_body : &font_small;
@@ -2597,45 +2459,75 @@ UI_CUSTOM_COLD static void draw_overlays(uint16_t *fb, const ui_custom_home_stat
     if (cur_style == UI_CSTYLE_GHIBLI && !t->is_light) fb_scanlines(fb);
 }
 
-/* Flush only changed 8-line bands through lcd_window / lcd_put so DMA dirty-band tracking on the
- * real ST7789V panel, Unicorn's panel verifier and desktop ui_preview all stay synchronised. */
-UI_CUSTOM_FN static uint32_t hash_band(const uint16_t *p)
-{
-    const uint32_t *w = (const uint32_t *)p;
-    uint32_t h = 2166136261u;
-    for (int i = 0; i < (LCD_BAND * UI_CUSTOM_W) / 2; i++)
-        h = (h ^ w[i]) * 16777619u;
-    return h ? h : 1u;
-}
-
 UI_CUSTOM_COLD uint16_t *ui_custom_framebuffer(void)
 {
     return custom_fb;
 }
 
-UI_CUSTOM_COLD void ui_custom_flush(bool force_full)
+/* the bands in the mask to the screen, neighbours together */
+UI_CUSTOM_COLD static void flush_bands(uint32_t mask)
 {
-    const int nbands = UI_CUSTOM_H / LCD_BAND;
-    for (int b = 0; b < nbands; b++) {
-        const uint16_t *src = custom_fb + b * LCD_BAND * UI_CUSTOM_W;
-        uint32_t sum = hash_band(src);
-        if (force_full || band_sums[b] != sum) {
-            band_sums[b] = sum;
-            lcd_window(0, b * LCD_BAND, UI_CUSTOM_W, LCD_BAND);
-            for (int i = 0; i < LCD_BAND * UI_CUSTOM_W; i++)
-                lcd_put(src[i]);
-        }
+    for (int b = 0; b < NBANDS; b++) {
+        int e = b;
+        while (e < NBANDS && (mask >> e & 1u)) e++;
+        if (e > b) lcd_blit(b * LCD_BAND, (e - b) * LCD_BAND, custom_fb + b * LCD_BAND * UI_CUSTOM_W);
+        b = e;
     }
+}
+
+/* All of it: for what draws without ui_custom_pass (the next frame is then drawn in full) */
+UI_CUSTOM_COLD void ui_custom_flush(void)
+{
+    flush_bands(ALL_BANDS);
+    bands_stale = true;
+}
+
+/* A frame: for (int p = 0; ui_custom_pass(p, force_full); p++) render(); */
+UI_CUSTOM_COLD bool ui_custom_pass(int pass, bool force_full)
+{
+    if (pass == 0) {
+        dry = true;
+        for (int b = 0; b < NBANDS; b++) band_now[b] = 1u + cur_style;
+        return true;
+    }
+    dry = false;
+    if (pass == 1) {
+        uint32_t m = 0;
+        for (int b = 0; b < NBANDS; b++) {
+            if (band_now[b] != band_drawn[b]) m |= 1u << b;
+            band_drawn[b] = band_now[b];
+        }
+        draw_mask = force_full || bands_stale ? ALL_BANDS : m;
+        bands_stale = false;
+        if (draw_mask) return true;
+    } else {
+#ifdef UI_CUSTOM_CHECK
+        static uint16_t part[UI_CUSTOM_W * UI_CUSTOM_H];
+        if (pass == 2) {                                   /* (once more, in full) */
+            for (int i = 0; i < UI_CUSTOM_W * UI_CUSTOM_H; i++) part[i] = custom_fb[i];
+            flush_bands(draw_mask);
+            draw_mask = ALL_BANDS;
+            return true;
+        }
+        for (int i = 0; i < UI_CUSTOM_W * UI_CUSTOM_H; i++)
+            if (part[i] != custom_fb[i]) { ui_custom_check_failed(i % UI_CUSTOM_W, i / UI_CUSTOM_W); break; }
+#else
+        flush_bands(draw_mask);
+#endif
+    }
+    draw_mask = ALL_BANDS;
+    return false;
 }
 
 UI_CUSTOM_COLD void ui_custom_present(const ui_custom_home_state_t *st, bool force_full)
 {
     const ui_custom_theme_t *t = ui_custom_get_theme(st->theme_idx);
-    if (st->chain_view)
-        ui_render_chain_view(custom_fb, st, t);
-    else
-        ui_render_performance_home(custom_fb, st, t);
-    ui_custom_flush(force_full);
+    for (int p = 0; ui_custom_pass(p, force_full); p++) {
+        if (st->chain_view)
+            ui_render_chain_view(custom_fb, st, t);
+        else
+            ui_render_performance_home(custom_fb, st, t);
+    }
 }
 
 UI_CUSTOM_COLD void ui_custom_qsave_present(uint8_t sel, int n, int slot, const char *name, uint8_t theme_idx)
@@ -2664,5 +2556,5 @@ UI_CUSTOM_COLD void ui_custom_qsave_present(uint8_t sel, int n, int slot, const 
         fb_draw_aa_centered(fb, bx + bw / 2, fb_aa_vcenter_y(by, 24, &font_small),
                             ui_case(lbl[n == 2 ? 4 + i : i == 2 && n == 3 ? 3 : i]), act ? ink_on_acc : t->text, &font_small);
     }
-    ui_custom_flush(true);
+    ui_custom_flush();
 }

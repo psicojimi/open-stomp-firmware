@@ -10,11 +10,34 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 
 ## [1.2.2] - in beta
 
-Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The earlier betas have some of them: see
+Not a stable release yet: these changes are in 1.2.2-beta.4 (build 177). The earlier betas have some of them: see
 **Betas** below.
 
 ### Added
 
+- **New Interface** (Settings > Appearance > Use New Interface, off at first), by
+  [psicojimi](https://github.com/psicojimi): other screens for Home, the blocks and the lists. Off is the usual
+  interface, unchanged. Settings is the same in both. ([#101](https://github.com/JackMechem/open-stomp-firmware/issues/101))
+  With it on:
+  - **Five styles** (Settings > Appearance > Style): AEON, LOFI, BRUTAL, SOFT and GLASS.
+  - **20 colour themes** (Settings > Appearance > Colours), 10 dark and 10 light, with checked contrast.
+  - **New pages** for the chain, the blocks, the EQ, the cab, the looper, the drums, the mixer and the tuner. A line at the
+    bottom says what the knob does. An Amp with no model or a Cab with no IR says so, and Home shows when the drums or a
+    loop play.
+  - **Hold gestures**: HOME held half a second goes Home from any screen (a tap: one step back). SAVE held asks to save
+    over the preset in use; a tap opens Save, Save as..., Cancel. On the Tiny Stomp the knob held goes back, held on goes
+    Home, and with the knob held the right footswitch asks to save. The knob held on Home opens the menu. A strip shows
+    how long is left.
+  - **Unsaved edits**: a preset footswitch pressed away from Home asks for a second press. **Compare with saved** plays the
+    saved preset and goes back to your changes; **Discard changes** drops them.
+  - **Volume**: turning the volume knob shows its level.
+  - **Live view** (Home View): the preset's name, the scene and the footswitches, large.
+  - **Scene names**: a name from a list for each scene, kept in the preset.
+  - **Split**: the knob goes through both rows from the chain itself, with a "+" at the end of each.
+  - **A quick menu** with Settings, the tuner, the looper and the drums first.
+- **Two Native Amps at once**, by [sung-woo-lee](https://github.com/sung-woo-lee): two NAM models (A2-Lite, as Open
+  Stomp Manager converts them) now fit on the processor together, at about 82 %. One Amp takes about 42 %; it was
+  47-49 %. They sound the same as before. ([#112](https://github.com/JackMechem/open-stomp-firmware/pull/112))
 - **Effect SDK: `os::PolyShift`**, a pitch shifter for whole chords, up to two octaves either way, for drop tuning,
   octaves and whammy effects. It takes about 2.5 % of the processor. Effects built with it run on the firmware you
   have. ([#13](https://github.com/JackMechem/open-stomp-firmware/issues/13))
@@ -39,6 +62,14 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
   it. At 0 dB models play as before. **Settings > Sound > Normalize Level** sets how loud learning makes them and moves
   every normalized model together. USB: `normalize`. ([#98](https://github.com/JackMechem/open-stomp-firmware/issues/98))
 
+### Changed
+
+- **Moving a block** past a Split leaves it where you put it, before the Split or after the rows.
+- **Large NAM models**: the biggest that fit in an Amp are about 4 % smaller, and one that doesn't fit is refused at
+  upload. Models with 2, 4 or 8 channels take more of the processor than before. Models converted to A2-Lite aren't
+  affected. ([#113](https://github.com/JackMechem/open-stomp-firmware/issues/113),
+  [#114](https://github.com/JackMechem/open-stomp-firmware/issues/114))
+
 ### Fixed
 
 - **An effect that didn't come on** ([#94](https://github.com/JackMechem/open-stomp-firmware/issues/94)):
@@ -56,6 +87,9 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Betas
 
+- **1.2.2-beta.4** (build 177): two Native Amps at once, and a second interface to switch to, with five styles and 20
+  colour themes. Use it with Open Stomp Manager 0.13.2-beta.2, which doesn't show the new interface's settings: change
+  them on the pedal.
 - **1.2.2-beta.3** (build 171): Screen Brightness, a crash log, effects that didn't come on or came back after
   uninstalling, and polyphonic pitch shifting for effect modules (Drop Tune and Pitch Pedal in the effects library).
   Use it with Open Stomp Manager 0.13.2-beta.2.
@@ -64,44 +98,6 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 - **1.2.2-beta.1** (build 168): Normalize, each NAM model's level, set by hand or learned from your playing, with
   Settings > Sound > Normalize Level; quiet models are no longer capped. Use it with Open Stomp Manager 0.13.2-beta.1,
   which shows Normalize on the Amp block.
-
-### Changed (the six-style UI, `CUSTOM_HOME=1`)
-
-- **Hold gestures**: HOME held half a second goes Home from any screen (a tap: one step back, as before); SAVE held
-  asks to save over the preset in use (Yes, No), a tap opens Save, Save as..., Cancel. On the Tiny Stomp the knob held goes back, held on
-  goes Home, and with the knob held the right footswitch saves. A strip shows how long is left. They replace the double
-  press and the quick save's button chord. Holding the knob on Home opens the menu.
-- **Brutal, Soft and Glass** share one new Home: larger preset name, readable scenes and footswitches.
-- **Preset Name Size, Edited Mark and Footswitch Bar** work in every style.
-- **Pages**: every EQ band can be chosen and says what it changes, graphic EQs are sliders, the cab's curve follows its
-  cuts, the looper, the drums and the mixer have pages with all their controls and real values, Settings show each row's
-  help. A footswitch asks before it leaves a page's unsaved edits.
-- **Colours**: 20 themes, 10 dark and 10 light, with checked contrast, instead of 28; an old choice becomes the nearest
-  one. Tokyo Neon keeps its pink; Tokyo Night is new. The blocks' colours are easier to
-  tell apart, in dark and light themes.
-- **Split**: the knob goes through both rows from the chain itself, with a "+" at the end of each; a press on Split opens
-  its own controls. A block being moved goes through the rows too.
-- **First install**: AEON with Tokyo Neon. Saved choices stay. The Stock style is now called Original, first in the list.
-- **Quick menu**: Settings, then the tuner, the looper and the drums, and words for what each row is set to. **Settings** come in
-  five groups: Playing, Sound, Screen, Connections and This Pedal.
-- **Preset page**: Delete is last and red. The bottom line names the action (Save, Delete, Compare...).
-- An Amp with no model or a Cab with no IR says so, and how to load one. Home shows when the drums or a loop play.
-- **Brutal, Soft and Glass** write in sentence case, in one typeface.
-- **Normalize** and **Learn** on the Amp's page, as cards in the six styles: Learn shows how far it is, and the bottom
-  line says that Normalize is saved to the model.
-- **Screen Brightness** is now the firmware's own (1.2.2-beta.3); the level you had set is kept. The `bright` USB command
-  is now that setting, 0.1 to 1.
-
-### Added (the six-style UI, `CUSTOM_HOME=1`)
-
-- **Compare with saved** (quick menu and preset page): hear the saved preset, then go back to your changes.
-  **Discard changes**, there and in the Save question, goes back to the saved preset.
-- **Live view** (Home View): the preset's name, the scene and the footswitches, large.
-- **Scene names** (preset page): a name from a list for each scene, kept in the preset.
-
-### Changed
-
-- **Moving a block** past a Split leaves it where you put it, before the Split or after the rows.
 
 ## [1.2.1] - 2026-12-17
 

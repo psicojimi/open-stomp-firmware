@@ -378,7 +378,7 @@ __attribute__((noipa)) static void chain_remove(int b)
 }
 /* Settings > Chain: fixed -> free keeps the blocks that are on, in order; free -> fixed brings back the eight (the
  * ones that weren't in it at the end, off) and drops the copies */
-__attribute__((noipa)) static const char *act_chain(int k)
+UI_BOTH __attribute__((noipa)) static const char *act_chain(int k)
 {
     if (!k) return chain_free > 0.5f ? "Free" : "Fixed";
     if (chain_free < 0.5f) {
@@ -435,7 +435,7 @@ __attribute__((noipa)) static void chain_poll(void)
         int b = ovl_veto - 1;
         ovl_veto = 0;
         char m[56], *o = put(m, b >= 0 && b < NINST ? inst_nm[b] : "Block");
-        o = put(o, ": kept off, the DSP would be at ");
+        o = put(o, " kept off: DSP ");
         o = fmt_u(o, (uint32_t)ovl_veto_pct);
         put(o, " %");
         dsp_message(m, "");
