@@ -95,9 +95,9 @@ void dcache_set(int on)
     irq_restore(pm);
 }
 
-int mpu_region(int region, uint32_t base, int size_log2, int type)
+int mpu_region_srd(int region, uint32_t base, int size_log2, int type, uint32_t srd)
 {
-    if (((MPU_TYPE >> 8) & 0xFFu) <= (uint32_t)region || type < 0 || type >= MEM_TYPES || size_log2 < 5) return -1;
+    if (((MPU_TYPE >> 8) & 0xFFu) <= (uint32_t)region || type < 0 || type >= MEM_TYPES || size_log2 < (srd ? 8 : 5)) return -1;
     uint32_t pm = irq_save();
     dcache_clean_inval_all();                             /* nothing of the old type stays dirty in the cache */
     MPU_RNR = (uint32_t)region;
@@ -105,11 +105,12 @@ int mpu_region(int region, uint32_t base, int size_log2, int type)
     MPU_RBAR = base & ~((1u << size_log2) - 1u);
     /* XN, read / write for privileged code only (v75: AP 001; was 011, everyone: unprivileged code is the effect
      * modules', which may write their own RAM only, drivers/modfx.h), on */
-    MPU_RASR = (1u << 28) | (1u << 24) | attr[type] | ((uint32_t)(size_log2 - 1) << 1) | 1u;
+    MPU_RASR = (1u << 28) | (1u << 24) | attr[type] | ((srd & 0xFFu) << 8) | ((uint32_t)(size_log2 - 1) << 1) | 1u;
     dsb(); isb();
     dcache_clean_inval_all();
     irq_restore(pm);                                      /* (interrupts as they were) */
     return 0;
 }
 
+int mpu_region(int region, uint32_t base, int size_log2, int type) { return mpu_region_srd(region, base, size_log2, type, 0); }
 int sdram_mem(int region, uint32_t base, int type) { return mpu_region(region, base, 20, type); }

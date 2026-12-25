@@ -15,6 +15,8 @@
 #define CRASH_SEEN  252u                   /* in a record's place: ~0 new, 0 seen */
 #define APP_FLASH   0x00040000u            /* the app in flash (custom-only: where the boot program copies from) */
 extern const uint32_t __image_end[];       /* app.ld: the end of the loaded image in ITCM (= its length) */
+extern const uint32_t __sdcode_start[], __sdcode_end[], __sdcode_load[];   /* build 182: ... then the screens' code: it runs
+                                                              from the SDRAM */
 struct crash_rec {
     uint32_t magic, kind, exc, frame[8];   /* kind 0 fault, 1 hang; frame: r0 r1 r2 r3 r12 lr pc xpsr */
     uint32_t cfsr, hfsr, mmfar, bfar, icsr, shcsr, iabr[5], ms, ua_rec, ua_play, ua_fifo;
@@ -54,10 +56,14 @@ static void crash_fill(struct crash_rec *r, uint32_t kind, const uint32_t *frame
      * the first and last, and what the first holds vs what it should. (code_bad = ~0: flash not readable.) */
     r->build = FW_BUILD;
     r->code_bad = 0; r->code_first = r->code_last = r->code_got = r->code_want = 0;
-    uint32_t len = (uint32_t)__image_end & ~3u, chunk[32];
-    for (uint32_t a = 0; a < len; a += sizeof chunk) {
-        uint32_t n = len - a < sizeof chunk ? len - a : sizeof chunk;
-        if (!flash_ok || flash_busy || flash_read(APP_FLASH + a, chunk, n)) { r->code_bad = ~0u; break; }   /* (v69: not
+    uint32_t itcm = (uint32_t)__image_end & ~3u, len = itcm + (uint32_t)((const char *)__sdcode_end - (const char *)__sdcode_start);
+    uint32_t n, chunk[32];
+    for (uint32_t at = 0; at < len; at += n) {             /* (a: where it runs; f: where in the app's image) */
+        int sd = at >= itcm;
+        uint32_t a = sd ? (uint32_t)__sdcode_start + (at - itcm) : at, f = sd ? (uint32_t)__sdcode_load + (at - itcm) : at;
+        n = (sd ? len : itcm) - at;
+        if (n > sizeof chunk) n = sizeof chunk;
+        if (!flash_ok || flash_busy || flash_read(APP_FLASH + f, chunk, n)) { r->code_bad = ~0u; break; }   /* (v69: not
                                                               while the interrupted code is using the flash) */
         for (uint32_t k = 0; k < n / 4; k++) {
             uint32_t got = *(const volatile uint32_t *)(a + 4 * k);

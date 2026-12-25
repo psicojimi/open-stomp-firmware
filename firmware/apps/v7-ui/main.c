@@ -3054,8 +3054,8 @@ static void perf_apply(void)                               /* the settings above
     if (loop_mem_st == -2)                                 /* .looper (v45): 0x80400000..0x82000000, cached (v75: it
                                                               starts at 0x80700000; 0x80300000..0x80700000 is the effect
                                                               modules' RAM, MPU region 15, which wins: fxmods.h) */
-        loop_mem_st = mpu_region(12, 0x80400000u, 22, MEM_WB) | mpu_region(13, 0x80800000u, 23, MEM_WB)
-                    | mpu_region(14, 0x81000000u, 24, MEM_WB);
+        loop_mem_st = mpu_region_srd(12, 0x80000000u, 25, MEM_WB, 1u);   /* build 182: one region, the 32 MB without the
+                                                              first 4 (it was 12, 13, 14); 13: the screens' code (startup.c) */
     int dc = s_dcache > 0.5f && usb_mem == 0;
     if (dc != dcache_now) { dcache_set(dc); dcache_now = dc; }
     int f = sidx(&s_fb_mem), d = sidx(&s_dly_mem);

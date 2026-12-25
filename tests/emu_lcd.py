@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 from unicorn.arm_const import UC_CPU_ARM_CORTEX_M7
-from unicorn import UC_ARCH_ARM, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 
 app, out = sys.argv[1], sys.argv[2]
 fs = sys.argv[3] if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else "none"
@@ -213,6 +213,55 @@ def on_write(uc, access, addr, size, value, data):
 # on every load and store (2026-12-08: emu_solo 190 s -> see docs/PROJECT.md); RAM accesses need no model or check.
 mu.hook_add(UC_HOOK_MEM_READ, on_read, begin=0x40000000, end=0x4FFFFFFF)
 mu.hook_add(UC_HOOK_MEM_READ, on_read, begin=0xE0001004, end=0xE0001007)
+
+# build 182: the MPU, modelled (Unicorn's is not used): the boot program's regions (tests/emu_mpu.py), then the app's
+# writes. What runs from the SDRAM (the screens' code) must be in a region that allows it, Normal memory, at the time.
+MPU = {"rnr": 0, "ctrl": 5, "r": {0: [0xC0000000, 0x03100039], 1: [0x80000000, 0x0310003B], 2: [0x60000000, 0x03030039],
+       3: [0, 0x0310003B], 4: [0, 0x03030021], 5: [0x20000000, 0x03030021], 6: [0x20200000, 0x03030023]}}
+
+
+def mpu_at(a):
+    """The region that rules address a and its RASR (the highest number wins), or None."""
+    for n in sorted(MPU["r"], reverse=True):
+        rbar, rasr = MPU["r"][n]
+        lg = (rasr >> 1 & 31) + 1
+        if rasr & 1 and a >> lg == rbar >> lg and not (lg >= 8 and rasr >> 8 >> (a >> (lg - 3) & 7) & 1):
+            return n, rasr
+    return None
+
+
+def mpu_read(uc, access, a, size, value, data):
+    g = MPU["r"].get(MPU["rnr"], [0, 0])
+    v = {0xE000ED90: 16 << 8, 0xE000ED94: MPU["ctrl"], 0xE000ED98: MPU["rnr"], 0xE000ED9C: g[0] | MPU["rnr"],
+         0xE000EDA0: g[1]}.get(a)
+    if v is not None:
+        uc.mem_write(a, struct.pack("<I", v))
+
+
+def mpu_write(uc, access, a, size, v, data):
+    g = MPU["r"].setdefault(MPU["rnr"], [0, 0])
+    if a == 0xE000ED94: MPU["ctrl"] = v
+    elif a == 0xE000ED98: MPU["rnr"] = v & 0xFF
+    elif a == 0xE000ED9C: g[0] = v & ~0x1F
+    elif a == 0xE000EDA0: g[1] = v & 0xFFFFFFFF
+    SD["ok"] = None
+
+
+SD = {"ok": None, "runs": 0}
+
+
+def sd_run(uc, a, size, data):
+    SD["runs"] += 1
+    if SD["ok"] is None:
+        m = mpu_at(a)
+        SD["ok"] = m is not None and not m[1] >> 28 & 1 and m[1] >> 16 & 0x3F in (0x02, 0x0A)      # not XN; Normal, cached
+        if not SD["ok"]:
+            st["bad"].append((f"code runs from {a:#x}, MPU {m and (m[0], hex(m[1]))}", "mpu"))
+
+
+mu.hook_add(UC_HOOK_MEM_READ, mpu_read, begin=0xE000ED90, end=0xE000EDA3)
+mu.hook_add(UC_HOOK_MEM_WRITE, mpu_write, begin=0xE000ED90, end=0xE000EDA3)
+mu.hook_add(UC_HOOK_BLOCK, sd_run, begin=0x80000000, end=0x81FFFFFF)
 mu.hook_add(UC_HOOK_MEM_WRITE, on_write, begin=0x40000000, end=0x4FFFFFFF)
 mu.hook_add(UC_HOOK_MEM_WRITE, on_write, begin=0x9C000000, end=0x9C020003)
 # Unicorn's IT-block bug (tests/thumb_it.py) needs the ELF's code map: use the .elf next to the .bin, if any
@@ -241,6 +290,9 @@ if rep is not None:
     FRAME, STOP = 0x2003E000, 0x3FF00
     mu.mem_write(FRAME, struct.pack("<8I", 0xAAAA0000, 1, 2, 3, 12, 0x0000BEEF, 0x00001234, 0x21000000))
     mu.mem_write(STOP, b"\x00\xbf\x00\xbf")
+    if "--wipe-sdcode" in sys.argv:                 # build 182: the crash screen needs none of the SDRAM's code
+        mu.mem_write(0x801C0000, b"\x00\xde" * 0x20000); mu.ctl_remove_cache(0x801C0000, 0x80200000)
+    sd_before = SD["runs"]
     mu.reg_write(UC_ARM_REG_R0, FRAME); mu.reg_write(UC_ARM_REG_R1, 3)
     mu.reg_write(UC_ARM_REG_SP, 0x2003F000); mu.reg_write(UC_ARM_REG_LR, STOP | 1)
     try:
@@ -248,6 +300,9 @@ if rep is not None:
         print(f"crash report returned: pc {mu.reg_read(15):#x}")
     except UcError as e:
         print(f"crash report: {e} at pc {mu.reg_read(15):#x}")
+        st["bad"].append((f"crash report: {e}", "cpu"))
+    if SD["runs"] != sd_before:
+        st["bad"].append(("the crash report ran code from the SDRAM", "crash"))
 
 if AUDIO:
     stock = {}
@@ -282,6 +337,17 @@ for n, v in enumerate(brs):
             if base <= a < base + size:
                 st["bad"].append((f"BR{n} {v:#x} covers {a:#x}", "address decode"))
 print("SEMC windows after init:", [hex(v) for v in brs])
+
+# build 182: the MPU as the app leaves it (each address: the region that rules it, privileged / unprivileged access)
+for a, n, xn, ap in ((0x80000000, 8, 1, 1), (0x80100000, 9, 1, 1), (0x801BFFFC, 9, 1, 1), (0x801C0000, 13, 0, 5), (0x801FFFFC, 13, 0, 5),
+                     (0x80200000, 11, 1, 1), (0x80300000, 15, 1, 3), (0x806FFFFC, 15, 1, 3), (0x80700000, 12, 1, 1),
+                     (0x807FFFFC, 12, 1, 1), (0x80800000, 12, 1, 1), (0x81000000, 12, 1, 1), (0x81FFFFFC, 12, 1, 1)):
+    g = mpu_at(a)
+    if not g or (g[0], g[1] >> 28 & 1, g[1] >> 24 & 7) != (n, xn, ap):
+        st["bad"].append((f"MPU at {a:#x}: {g and (g[0], hex(g[1]))}, expected region {n} XN {xn} AP {ap}", "mpu"))
+if not SD["runs"]:
+    st["bad"].append(("no code ran from the SDRAM", "mpu"))
+print("blocks of the screens' code run from the SDRAM:", SD["runs"])
 
 im = Image.new("RGB", (320, 240))
 for y in range(240):

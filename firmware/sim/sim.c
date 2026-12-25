@@ -235,6 +235,7 @@ void power_update(uint32_t ms, int host, int allow_host) { (void)ms; (void)host;
 const struct power_status *power_get(void) { return &pw; }
 void power_set_exact(int on) { (void)on; }
 int sdram_mem(int region, uint32_t base, int type) { (void)region; (void)base; (void)type; return 0; }
+int mpu_region_srd(int region, uint32_t base, int size_log2, int type, uint32_t srd) { (void)region; (void)base; (void)size_log2; (void)type; (void)srd; return 0; }
 int mpu_region(int region, uint32_t base, int size_log2, int type) { (void)region; (void)base; (void)size_log2; (void)type; return 0; }
 void dcache_set(int on) { (void)on; }
 int dcache_enabled(void) { return 1; }

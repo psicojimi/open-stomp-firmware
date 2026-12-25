@@ -82,5 +82,12 @@ check("the boot copy runs (emu_lcd: display, audio, USB, register checks)", r1.r
 same = r1.returncode == 0 and r2.returncode == 0 and \
     (work / "lcd-boot.png").read_bytes() == (work / "lcd-app.png").read_bytes()
 check("and draws the same screen as the app run directly", same)
+# build 182: a crash report with the SDRAM's code gone (it draws all the same, and runs none of it)
+nm = subprocess.run(["arm-none-eabi-nm", str(build / "v7-ui.elf")], capture_output=True, text=True).stdout
+rep = next(x.split()[0] for x in nm.split("\n") if x.endswith(" app_fault_report"))
+r3 = subprocess.run([sys.executable, "-I", str(ROOT / "tests" / "emu_lcd.py"), str(boot_bin), str(work / "lcd-crash.png")] + args
+                    + [f"--report={rep}", "--wipe-sdcode"], capture_output=True, text=True, env=env)
+check("the crash screen draws without the screens' code in the SDRAM", r3.returncode == 0 and "crash report returned" in r3.stdout
+      and r1.returncode == 0 and (work / "lcd-crash.png").read_bytes() != (work / "lcd-boot.png").read_bytes(), last(r3))
 shutil.rmtree(work)
 sys.exit(0 if ok else 1)

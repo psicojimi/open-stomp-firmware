@@ -50,7 +50,7 @@ for seg in elf.iter_segments():
     if seg["p_type"] == "PT_LOAD" and seg["p_filesz"]:
         mu.mem_write(seg["p_paddr"], seg.data())
 for sec in elf.iter_sections():
-    if sec.name == ".data":
+    if sec.name in (".data", ".sdcode"):
         mu.mem_write(sec["sh_addr"], sec.data())
     if sec.name in (".bss", ".usbram"):
         mu.mem_write(sec["sh_addr"], bytes(sec["sh_size"]))

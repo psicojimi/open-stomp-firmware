@@ -62,7 +62,7 @@ for seg in elf.iter_segments():
     if seg["p_type"] == "PT_LOAD" and seg["p_filesz"]:
         mu.mem_write(seg["p_paddr"], seg.data())
 for sec in elf.iter_sections():
-    if sec.name == ".data":
+    if sec.name in (".data", ".sdcode"):
         mu.mem_write(sec["sh_addr"], sec.data())
     if sec.name in (".bss", ".usbram"):
         mu.mem_write(sec["sh_addr"], bytes(sec["sh_size"]))
@@ -1122,6 +1122,18 @@ if "command" in sym and "accept_upload" in sym:
           r[27] == 1 and r[28] == 0xFE70 and r[29] == 0xFE70 and r[30] == 0xDEADBEEF and r[31] == old,
           f"bad {r[27]} first {r[28]:#x} last {r[29]:#x} is {r[30]:#x} was {r[31]:#x}")
     wr(0xFE70, old)
+    sd_ = sym["__sdcode_start"] + 0x1234                    # build 182: the screens' code, in the SDRAM, is compared too
+    n_sd = flash.find(bytes(mu.mem_read(sd_, 64)), 0x40000, 0x80000)
+    old = rd(sd_)
+    wr(sd_, 0xDEADBEEF)
+    flash[CR:CR + 0x1000] = b"\xff" * 0x1000
+    call("app_fault_report", FR, 3)
+    r = rec()
+    check("crash record: a changed word of the screens' code (SDRAM) is found too",
+          n_sd > 0 and r[27] == 1 and r[28] == sd_ and r[29] == sd_ and r[30] == 0xDEADBEEF and r[31] == old,
+          f"bad {r[27]} first {r[28]:#x} is {r[30]:#x} was {r[31]:#x}")
+    wr(sd_, old)
+    call("app_fault_report", FR, 3)
     ln = [struct.unpack_from("<I", flash, CR + 256 * i_)[0] for i_ in range(16)]
     for _ in range(14): call("app_fault_report", FR, 3)
     lf = [struct.unpack_from("<I", flash, CR + 256 * i_)[0] for i_ in range(16)]

@@ -5,6 +5,7 @@ MEMORY
     ITCM (rwx) : ORIGIN = 0x00000000, LENGTH = 0x3F000
     DTCM (rw)  : ORIGIN = 0x20000000, LENGTH = 0x40000
     OCRAM (rw) : ORIGIN = 0x20200000, LENGTH = 0x40000
+    SDCODE (rx) : ORIGIN = 0x801C0000, LENGTH = 0x40000    /* build 182: the screens' code (.sdcode), the end of .sdram's 1 MB */
     SDRAM (rw) : ORIGIN = 0x80100000, LENGTH = 0x01F00000  /* 32 MB at 0x80000000 (BR0); the first 1 MB: framebuffer */
     RES (r)    : ORIGIN = 0x600C0000, LENGTH = 0x40000     /* v48: read in place (XIP). v68: after both app slots (the
                                                              one file for every model holds the app at 0x60040000 and
@@ -18,7 +19,7 @@ SECTIONS
      * place, to leave ITCM for code. Nothing an interrupt reads may be there: while a flash command runs (saving), the
      * flash can't be read. What interrupt code needs is marked ITCM_RO (.rodata.itcm.*: kept here); tests/res_check.py
      * checks that no code an interrupt can reach reads the resource area. */
-    .text : { *(.text*) *(.rodata.itcm*) *(EXCLUDE_FILE(*v7-ui/main.o *libdrivers.a:ui.o) .rodata*) . = ALIGN(4); } > ITCM
+    .text : { *(.text.itcm*) *(EXCLUDE_FILE(*libdrivers.a:ui.o *libdrivers.a:ui_home_custom.o *libdrivers.a:ui_custom_screens.o *libdrivers.a:ui_home_custom_adapter.o *libdrivers.a:lcd_text.o *libdrivers.a:tuner_ui.o) .text*) *(.rodata.itcm*) *(EXCLUDE_FILE(*v7-ui/main.o *libdrivers.a:ui.o) .rodata*) . = ALIGN(4); } > ITCM
     /* build 104: code that only the main loop runs and that needn't be fast (Settings, the USB command line: UI_COLD,
      * ui.h, section .res.code) runs in place from here too, and ui.c's read-only data is here. The boot program's MPU
      * region 2 makes the flash executable and cached. Calls to and from it go through linker veneers. The same rule:
@@ -32,6 +33,12 @@ SECTIONS
     } > ITCM
     .data : { __data_start = .; *(.data*) . = ALIGN(4); __data_end = .; } > DTCM AT > ITCM
     __data_load = LOADADDR(.data);
+    /* build 182: the screens' code runs from the SDRAM (through the instruction cache), to leave ITCM for the effect
+     * modules. It is part of the image the boot program puts in the ITCM, after .data, where the modules' code goes
+     * later: startup.c copies it out before main (sdcode_load). Main loop only: nothing an interrupt or the crash screen
+     * can reach may be here (UI_ITCM, ui.h, keeps a function in the ITCM; tests/res_check.py checks). */
+    .sdcode : { __sdcode_start = .; *libdrivers.a:ui.o(.text*) *libdrivers.a:ui_home_custom.o(.text*) *libdrivers.a:ui_custom_screens.o(.text*) *libdrivers.a:ui_home_custom_adapter.o(.text*) *libdrivers.a:lcd_text.o(.text*) *libdrivers.a:tuner_ui.o(.text*) . = ALIGN(4); __sdcode_end = .; } > SDCODE AT> ITCM
+    __sdcode_load = LOADADDR(.sdcode);
     .bss (NOLOAD) : { __bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); __bss_end = .; } > DTCM
     /* (the controller's queue heads first: they need 2 KB alignment, which after the others left a 1 KB hole) */
     .usbram (NOLOAD) : { __usbram_start = .; *dcd_ci_hs.o(.usbram*) *(.usbram*) . = ALIGN(4); __usbram_end = .; } > OCRAM
@@ -41,7 +48,7 @@ SECTIONS
     .sdram (NOLOAD) : { . = ALIGN(8); __sdram_start = .; *(.sdram*) . = ALIGN(4); __sdram_end = .; } > SDRAM
     .tuner 0x80200000 (NOLOAD) : { __tuner_start = .; *(.tuner*) . = ALIGN(4); __tuner_end = .; } > SDRAM     /* v39: its own 1 MB (MPU region 11, write-back) */
     /* v75: 0x80300000 .. 0x80700000 is the effect modules' RAM (drivers/fxmods.h; MPU region 15) */
-    .looper 0x80700000 (NOLOAD) : { *(.looper*) } > SDRAM     /* v45: to the end (MPU regions 12..14, write-back) */
+    .looper 0x80700000 (NOLOAD) : { *(.looper*) } > SDRAM     /* v45: to the end (MPU region 12, write-back) */
     __image_end = LOADADDR(.data) + SIZEOF(.data);
     /* v75: the rest of the ITCM the boot program fills is the effect modules' code pool (drivers/fxmods.c) */
     __modcode_start = ALIGN(__image_end, 64);
@@ -49,7 +56,8 @@ SECTIONS
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.attributes) *(.comment) }
     __stack_top = ORIGIN(DTCM) + LENGTH(DTCM);
     ASSERT(__bss_end + 0x6000 <= __stack_top, "DTCM: less than 24 KB left for the stack (stack margin)")
-    ASSERT(ADDR(.sdram) + SIZEOF(.sdram) <= 0x80200000, ".sdram: past its 1 MB (MPU region 9)")
+    ASSERT(ADDR(.sdram) + SIZEOF(.sdram) <= 0x801C0000, ".sdram: past its 768 KB (.sdcode comes next)")
+    ASSERT(__sdcode_load + SIZEOF(.sdcode) <= ORIGIN(ITCM) + LENGTH(ITCM), "the image: more than the boot program copies")
     ASSERT(SIZEOF(.tuner) <= 0x100000, ".tuner: past its 1 MB (MPU region 11)")
     ASSERT(SIZEOF(.looper) <= 0x1900000, ".looper: past the SDRAM's end")
     ASSERT(__modcode_end - __modcode_start >= 0xC000, "ITCM: less than 48 KB left for the effect modules' code")

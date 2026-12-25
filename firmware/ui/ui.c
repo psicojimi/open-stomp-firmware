@@ -171,8 +171,8 @@ static uint32_t h_status, h_name, h_bar, h_strip, h_tile[UI_MAXB + 5], h_row[32]
 static int h_ntiles;
 
 /* ---- tiny formatting (no libc) ------------------------------------------------------------------ */
-static char *put(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
-static char *put_u(char *o, uint32_t v)
+UI_ITCM static char *put(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
+UI_ITCM static char *put_u(char *o, uint32_t v)
 {
     char t[11]; int n = 0;
     do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v);
@@ -3704,8 +3704,8 @@ void ui_suspend(int on)
 int ui_suspended(void) { return suspended; }
 void ui_rbox(int x, int y, int w, int h, int r, uint16_t c, uint16_t out) { rbox(x, y, w, h, r, c, out); }
 uint16_t ui_mix(uint16_t b, uint16_t c, int k) { return mix(b, c, k); }
-char *ui_put(char *o, const char *s) { return put(o, s); }
-char *ui_put_u(char *o, uint32_t v) { return put_u(o, v); }
+UI_ITCM char *ui_put(char *o, const char *s) { return put(o, s); }
+UI_ITCM char *ui_put_u(char *o, uint32_t v) { return put_u(o, v); }
 int ui_iround(float f) { return iround(f); }
 uint32_t ui_hash(uint32_t h, uint32_t v) { return hu(h, v); }
 void ui_save_button(void)

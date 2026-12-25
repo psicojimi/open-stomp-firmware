@@ -4,7 +4,8 @@
 #include "rt.h"
 
 extern uint32_t __stack_top, __data_start, __data_end, __data_load, __bss_start, __bss_end, __usbram_start, __usbram_end,
-                __ocram_start, __ocram_end, __sdram_start, __sdram_end, __tuner_start, __tuner_end;
+                __ocram_start, __ocram_end, __sdram_start, __sdram_end, __tuner_start, __tuner_end,
+                __sdcode_start, __sdcode_end, __sdcode_load;
 extern void (*__init_array_start[])(void), (*__init_array_end[])(void);
 extern int main(void);
 
@@ -42,12 +43,30 @@ __attribute__((noinline, used)) void mpu_fix_tcm(void)      /* not static: tests
     __asm volatile("dsb\n isb");
 }
 
+/* build 182: the screens' code (.sdcode, app.ld) from the image to where it runs, then that memory made code: Normal,
+ * write-through, read-only (a stray write faults at the writer), executable. The boot program's own region there is
+ * Device memory, which nothing may run from. Region 13: above .sdram's (9: never run), below the modules' RAM. Both caches
+ * are off here (main turns them on, each emptied first), so what is copied is in the SDRAM itself. */
+__attribute__((noinline, used)) void sdcode_init(void)      /* not static: tests/emu_mpu.py calls it */
+{
+    MPU_RNR = 13u;
+    MPU_RASR = 0;                                          /* (off while it is written) */
+    __asm volatile("dsb\n isb");
+    const uint32_t *s = &__sdcode_load;
+    for (volatile uint32_t *d = &__sdcode_start; d < &__sdcode_end; ) *d++ = *s++;
+    __asm volatile("dsb");
+    MPU_RBAR = 0x801C0000u;
+    MPU_RASR = (6u << 24) | (1u << 17) | (17u << 1) | 1u;  /* 256 KB */
+    __asm volatile("dsb\n isb");
+}
+
 void __attribute__((noreturn)) app_start(void)
 {
     mpu_fix_tcm();
     SCB_VTOR = 0;
     REG32(0xE000ED88u) |= 0xFu << 20;   /* CPACR: full FPU access (boot did this too) */
     __asm volatile("dsb\n isb");
+    sdcode_init();
     const uint32_t *s = &__data_load;
     for (uint32_t *d = &__data_start; d < &__data_end; ) *d++ = *s++;
     for (uint32_t *d = &__bss_start; d < &__bss_end; ) *d++ = 0;

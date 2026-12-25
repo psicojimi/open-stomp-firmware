@@ -10,6 +10,8 @@ enum { MEM_DEVICE, MEM_UNCACHED, MEM_WT, MEM_WB, MEM_TYPES };   /* as boot / Nor
  * off for the change; the D-cache is cleaned and invalidated around it. Returns -1 if the MPU has no such region. */
 int sdram_mem(int region, uint32_t base, int type);
 int mpu_region(int region, uint32_t base, int size_log2, int type);   /* 2^size_log2 bytes (>= 32) */
+/* ... without the eighths whose bit is set in srd (bit 0: the first; 256 bytes or more) */
+int mpu_region_srd(int region, uint32_t base, int size_log2, int type, uint32_t srd);
 void dcache_set(int on);                                    /* the D-cache on / off (off at boot: mem.c) */
 int dcache_enabled(void);
 void dcache_clean(const volatile void *p, uint32_t bytes);   /* write dirty lines back (before a DMA reads them) */

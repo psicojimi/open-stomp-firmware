@@ -29,7 +29,7 @@ import nam2os  # noqa: E402
 import nuxdfu  # noqa: E402
 
 from elftools.elf.elffile import ELFFile  # noqa: E402
-from unicorn import UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc, UcError  # noqa: E402
+from unicorn import UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_PROT_EXEC, UC_PROT_READ, UC_MODE_THUMB, Uc, UcError  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M7  # noqa: E402
 
 OUT = ROOT / "docs" / "guide" / "images"
@@ -65,10 +65,12 @@ class Pedal:
             if seg["p_type"] == "PT_LOAD" and seg["p_filesz"]:
                 mu.mem_write(seg["p_paddr"], seg.data())
         for sec in elf.iter_sections():
-            if sec.name == ".data":
+            if sec.name in (".data", ".sdcode"):
                 mu.mem_write(sec["sh_addr"], sec.data())
             if sec.name in (".bss", ".usbram"):
                 mu.mem_write(sec["sh_addr"], bytes(sec["sh_size"]))
+        if elf.get_section_by_name(".sdcode"):                # (build 182: the screens' code: read-only, as the MPU has it)
+            mu.mem_protect(0x801C0000, 0x40000, UC_PROT_READ | UC_PROT_EXEC)
         mu.mem_write(0xE000ED88, struct.pack("<I", 0xF << 20))
         self.st = {"lut": list(struct.unpack_from("<64I", self.flash, 0x80)), "unlocked": False, "key": False,
                    "wel": False, "rx": bytearray(), "need": 0, "tx": bytearray(), "prog": None, "cyc": 0, "writing": False, "clash": None}

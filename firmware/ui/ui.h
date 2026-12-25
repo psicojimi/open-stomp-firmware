@@ -28,7 +28,11 @@
 #if defined(__arm__) && !defined(OS_SIM)
 #define UI_COLD __attribute__((section(".res.code"), noinline))
 #define UI_OCRAM __attribute__((section(".ocram"), aligned(4)))   /* build 109: main-loop-only data, out of DTCM */
+/* build 182: the rest of the screens' code runs from the SDRAM (app.ld .sdcode), main loop only too; this stays in the
+ * ITCM: what the crash screen uses */
+#define UI_ITCM __attribute__((section(".text.itcm"), noinline))
 #else
+#define UI_ITCM
 #define UI_COLD
 #define UI_OCRAM
 #endif

@@ -15,11 +15,14 @@ Indirect calls (blx rN) are listed: their targets are the DSP's own (libdsp, all
   python3 tests/res_check.py firmware/build/v7-ui.elf        -> "PASS ..." or what reads it, exit 1
 Also used by tests/emu_flash.py (reachable()), which checks the reads the emulator sees at run time.
 """
+import bisect
 import re
 import subprocess
 import sys
 
 RES_LO, RES_HI = 0x600C0000, 0x60100000
+# build 182: the screens' code runs from the SDRAM (app.ld .sdcode): main loop only, and not even the crash screen's
+SD_LO, SD_HI = 0x801C0000, 0x80200000
 # what main.c hands to interrupt code (audio.c's processor, tick and watch)
 CALLBACKS = ["proc", "input_tick", "hang_watch"]
 # allowed to read the resource area from interrupt context: the crash screen (fonts are there already)
@@ -47,6 +50,8 @@ def parse(elf):
         m = FN.match(line)
         if m:
             cur = m.group(2)
+            if cur in funcs:                              # (static functions and veneers of the same name: all of them)
+                cur += "@" + m.group(1)
             funcs[cur] = {"addr": int(m.group(1), 16), "ins": []}
             continue
         m = INS.match(line)
@@ -77,6 +82,8 @@ def analyse(elf):
     word = lambda a: int.from_bytes(img[a:a + 4], "little") if a + 4 <= len(img) else None
     roots = vector_roots(elf, funcs) + [c for c in CALLBACKS if c in funcs]
     seen, todo, edges = set(), list(roots), {}
+    starts = sorted((f["addr"], n) for n, f in funcs.items())
+    holder = lambda v: starts[max(bisect.bisect_right(starts, (v, "\x7f")) - 1, 0)][1]   # the function an address is in
     reads, indirect = {}, {}
     while todo:
         f = todo.pop()
@@ -87,8 +94,8 @@ def analyse(elf):
         for addr, op, rest in funcs[f]["ins"]:
             m = re.match(r"([0-9a-f]+) <([^>+]+)(\+0x[0-9a-f]+)?>", rest.split("\t")[-1] if "\t" in rest else rest)
             if op.startswith(("bl", "b")) and not op.startswith(("blx", "bx", "bic")) and m:
-                t = m.group(2)
-                if t != f and not m.group(3):
+                t = holder(int(m.group(1), 16))
+                if t != f:
                     edges.setdefault(f, set()).add(t)
                     todo.append(t)
             if op in ("blx",) or (op == "bx" and "lr" not in rest):
@@ -96,16 +103,37 @@ def analyse(elf):
             lit = re.search(r"\[pc(?:, #-?\d+)?\]\s*@ \(?(?:0x)?([0-9a-f]+)", rest)   # (a veneer: "[pc] @ addr")
             if op.startswith("ldr") and lit:
                 v = word(int(lit.group(1), 16))
-                if v is not None and RES_LO <= v < RES_HI:
+                if v is not None and (RES_LO <= v < RES_HI or SD_LO <= v < SD_HI):
                     reads.setdefault(f, set()).add(v)
             mw = re.match(r"(r\d+|ip|lr), #(\d+)", rest)
             if op.startswith("movw") and mw:
                 regs[mw.group(1)] = int(mw.group(2))
             if op.startswith("movt") and mw and mw.group(1) in regs:
                 v = regs.pop(mw.group(1)) | int(mw.group(2)) << 16
-                if RES_LO <= v < RES_HI:
+                if RES_LO <= v < RES_HI or SD_LO <= v < SD_HI:
                     reads.setdefault(f, set()).add(v)
     return {"roots": roots, "reachable": seen, "reads": reads, "indirect": indirect, "funcs": funcs}
+
+
+def bounds(elf):
+    """where .sdcode starts and ends"""
+    out = subprocess.run(["arm-none-eabi-nm", elf], capture_output=True, text=True, check=True).stdout
+    return {int(x.split()[0], 16) for x in out.split("\n") if x.endswith(("__sdcode_start", "__sdcode_end"))}
+
+
+def pointers(elf, funcs):
+    """the words of the ITCM image and .data that point into the screens' code, but for the veneers' (whose callers are
+    direct, so followed): interrupt code could call one of those indirectly"""
+    img, out = image(elf), []
+    v_at = {f["addr"] + 4 * k for n, f in funcs.items() if "_veneer" in n for k in range(4)}
+    b = bounds(elf)
+    end = int(next(x.split()[0] for x in subprocess.run(["arm-none-eabi-nm", elf], capture_output=True, text=True,
+                                                         check=True).stdout.split("\n") if x.endswith(" __sdcode_load")), 16)
+    for a in range(0, min(end, len(img)) - 3, 4):
+        v = int.from_bytes(img[a:a + 4], "little")
+        if SD_LO <= v < SD_HI and v & 1 and v < max(b) and a not in v_at:
+            out.append((a, v))
+    return out
 
 
 def reachable(elf):
@@ -120,11 +148,24 @@ def main():
     for f in sorted(a["reachable"]):
         if f in a["funcs"] and RES_LO <= a["funcs"][f]["addr"] < RES_HI and f not in ALLOWED:
             bad.setdefault(f, set()).add(a["funcs"][f]["addr"])
+    # build 182: nor the screens' code, the crash screen included (a crash may be the SDRAM's)
+    for f in sorted(a["reachable"]):
+        at = {a["funcs"][f]["addr"]} if f in a["funcs"] else set()
+        sd = {v for v in at | a["reads"].get(f, set()) if SD_LO <= v < SD_HI}
+        if f == "crash_fill":                              # (it reads that code, to compare it with the flash's; runs none)
+            sd -= bounds(elf)
+        if sd:
+            bad.setdefault(f, set()).update(sd)
+    ptr = pointers(elf, a["funcs"])
+    for at, v in ptr:
+        print(f"FAIL  the word at {at:#x} (ITCM) points to the screens' code at {v:#x}: interrupt code could call it")
+    if ptr:
+        sys.exit(1)
     if bad:
         for f, v in sorted(bad.items()):
-            print(f"FAIL  {f} (reachable from an interrupt) reads or runs from the resource area: {', '.join(hex(x) for x in sorted(v))}")
+            print(f"FAIL  {f} (reachable from an interrupt) reads or runs from the resource area or the SDRAM: {', '.join(hex(x) for x in sorted(v))}")
         sys.exit(1)
-    print(f"PASS  {len(a['roots'])} interrupt roots, {len(a['reachable'])} functions reachable, none reads the resource area "
+    print(f"PASS  {len(a['roots'])} interrupt roots, {len(a['reachable'])} functions reachable, none reads the resource area or reaches the screens' code "
           f"(crash screen allowed: {', '.join(sorted(f for f in a['reads'] if f in ALLOWED)) or 'none'}); "
           f"{sum(len(v) for v in a['indirect'].values())} indirect calls in {', '.join(sorted(a['indirect']))}")
 

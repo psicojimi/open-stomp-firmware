@@ -22,13 +22,14 @@ sym = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_sy
 ok = True
 
 
-def run(regions, ctrl=0x5):
+def run(regions, ctrl=0x5, fn="mpu_fix_tcm", pre=None, post=None):
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     mu.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M7)
     for base, size in ((0, 0x40000), (0x20000000, 0x40000), (0xE0000000, 0x100000)):
         mu.mem_map(base, size)
     mu.mem_map(0x600C0000, 0x40000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
     mu.mem_map(0x80200000, 0x100000)                        # v48: the tuner's SDRAM (also the Bluetooth rings)
+    mu.mem_map(0x80100000, 0x100000)                        # .sdram and (build 182) .sdcode
     mu.mem_map(0x80400000, 0x1C00000)                       # v58: .looper (the looper; the extra delays' lines)
     for seg in elf.iter_segments():
         if seg["p_type"] == "PT_LOAD" and seg["p_filesz"] and (seg["p_paddr"] < 0x40000 or seg["p_paddr"] >= 0x600C0000):
@@ -57,9 +58,13 @@ def run(regions, ctrl=0x5):
     mu.hook_add(UC_HOOK_CODE, lambda uc, a, s, d: uc.emu_stop(), begin=STOP, end=STOP)
     mu.reg_write(UC_ARM_REG_SP, 0x2003F000)
     mu.reg_write(UC_ARM_REG_LR, STOP | 1)
-    mu.emu_start(sym["mpu_fix_tcm"] | 1, STOP, timeout=10_000_000)   # (a hang guard: no count=, tests/thumb_it.py)
+    if pre:
+        pre(mu, mpu)
+    mu.emu_start(sym[fn] | 1, STOP, timeout=10_000_000)   # (a hang guard: no count=, tests/thumb_it.py)
     if mu.reg_read(UC_ARM_REG_PC) != STOP:
-        sys.exit(f"mpu_fix_tcm: did not return (pc {mu.reg_read(UC_ARM_REG_PC):#x})")
+        sys.exit(f"{fn}: did not return (pc {mu.reg_read(UC_ARM_REG_PC):#x})")
+    if post:
+        post(mu, mpu)
     return mpu
 
 
@@ -82,5 +87,27 @@ check("a different layout is left alone", m["r"][5][1] == 0x03030023 and m["r"][
 odd = dict(BOOT); odd[4] = (0x10000000, 0x03030021)               # unexpected base: region 4 untouched
 m = run(odd)
 check("unexpected base: that region untouched", m["r"][4] == [0x10000000, 0x03030021] and m["r"][5][1] == 0x03030023)
+
+# build 182: sdcode_init puts the screens' code where it runs, exactly as linked, never with its region on while it writes,
+# then makes that memory code: Normal write-through, read-only, executable; nothing else changed
+sd = elf.get_section_by_name(".sdcode")
+base, code = sd["sh_addr"], sd.data()
+wrote, end = [], {}
+
+
+def watch(mu, mpu):
+    mu.hook_add(UC_HOOK_MEM_WRITE, lambda uc, acc, a, size, v, d: wrote.append((a, size, mpu["r"].get(13, [0, 0])[1] & 1)),
+                begin=0x80000000, end=0x81FFFFFF)
+
+
+start = dict(want); start[13] = (0x801C0000, 0x06020023)           # (left on by something else: the worst case)
+m = run({k: tuple(v) for k, v in start.items()}, fn="sdcode_init", pre=watch,
+        post=lambda mu, mpu: end.update(code=bytes(mu.mem_read(base, len(code)))))
+check("the screens' code is copied to the SDRAM as linked", end["code"] == code and len(code) > 0x1000, f"({len(code)} bytes)")
+check("only there, and with its MPU region off meanwhile",
+      wrote and all(base <= a and a + n <= base + len(code) and not on for a, n, on in wrote))
+check("region 13: 256 KB, read-only, executable, write-through; the others as they were",
+      m["r"].pop(13) == [0x801C0000, 0x06020023] and m["r"] == want)
+check("it fits its region", base == 0x801C0000 and len(code) <= 0x40000)
 print("PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)
