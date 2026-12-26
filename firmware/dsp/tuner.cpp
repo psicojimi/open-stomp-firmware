@@ -74,7 +74,8 @@ struct Bqd {                               /* the same in double: low cut-offs (
     double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
     inline double tick(double x) { double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
 };
-template <class B> ITCM_FN void lowpass(B &f, float fc, float q)      /* RBJ low-pass */
+template <class B> __attribute__((always_inline)) inline void lowpass(B &f, float fc, float q)   /* RBJ low-pass (inlined: the
+                                                                   interrupt calls it, and ITCM_FN didn't hold a template) */
 {
     float w = 2.0f * 3.14159265f * fc / (float)TUNER_FS, cw = osm::cos(w), alpha = osm::sin(w) / (2.0f * q);
     double a0 = 1.0 + alpha;

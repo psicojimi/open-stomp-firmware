@@ -56,6 +56,9 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
   takes about 42 % instead of 47 to 49 %. Models with 2, 4 or 8 channels take more than before, and the largest model that
   fits is 4 % smaller; a file that doesn't fit is refused when you upload it.
 
+- **The Cab and the Light Amp take less of the processor**, with the same sound: their convolution now uses a
+  real FFT through a 32-point complex one and an unrolled inner loop.
+
 ### Fixed
 
 - **Memory that kept what it held before power-on** is cleared at every start (build 181), so a screen can't read a
