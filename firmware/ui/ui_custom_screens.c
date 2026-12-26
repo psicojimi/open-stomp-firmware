@@ -592,13 +592,43 @@ UI_CUSTOM_FN static uint16_t mem_colour(const ui_custom_theme_t *t, int k)
     return c[k < 0 || k > 6 ? 6 : k];
 }
 
+/* build 188: an effect type's description under its list: a card clear of the bottom edge, up to two lines */
+UI_CUSTOM_COLD static void draw_about(uint16_t *fb, const ui_custom_theme_t *t, const char *s)
+{
+    enum { Y = 186, H = 46, W = 292 };
+    draw_card_box(fb, 6, Y, 308, H, 5, t->surface, t->border, 1);
+    const struct lcd_font *f = &font_body;
+    char a[112];
+    int cut = 0, n = 0;
+    for (; s[n] && n < (int)sizeof a - 1; n++) a[n] = s[n];
+    a[n] = '\0';
+    if (fb_measure_aa(a, f) > W) {
+        for (int small = 0; small < 2; small++) {          /* (too long for two lines: the small font) */
+            if (small) f = &font_small;
+            cut = 0;
+            for (int k = 1; k < n; k++) {
+                if (s[k] != ' ') continue;
+                a[k] = '\0';
+                if (fb_measure_aa(a, f) <= W) cut = k;
+                a[k] = ' ';
+            }
+            if (cut && fb_measure_aa(s + cut + 1, f) <= W) break;
+        }
+    }
+    if (!cut) { fb_draw_aa_centered(fb, 160, fb_aa_vcenter_y(Y, H, f), a, t->text, f); return; }
+    a[cut] = '\0';
+    fb_draw_aa_centered(fb, 160, fb_aa_vcenter_y(Y + 4, 19, f), a, t->text, f);
+    fb_draw_aa_centered(fb, 160, fb_aa_vcenter_y(Y + 23, 19, f), s + cut + 1, t->text, f);
+}
+
 UI_CUSTOM_FN static void render_rows_screen(uint16_t *fb, const ui_scr_t *s, const ui_custom_theme_t *t)
 {
     draw_top_bar(fb, s, t, s->top_pill, t->accent, s->top_sub);
     const bool gh = ui_custom_get_style() == UI_CSTYLE_GHIBLI;
     const int y0 = 34, rh = gh ? 26 : 28, pitch = 30;
     int tot = (int)s->total_rows;
-    bool need_sb = (tot > UI_SCR_MAX_ROWS);
+    const int vis = s->about ? UI_SCR_MAX_ROWS - 1 : UI_SCR_MAX_ROWS;
+    bool need_sb = (tot > vis);
 
     for (int i = 0; i < (int)s->nrows && i < UI_SCR_MAX_ROWS; i++) {
         const ui_scr_row_t *r = &s->rows[i];
@@ -687,19 +717,20 @@ UI_CUSTOM_FN static void render_rows_screen(uint16_t *fb, const ui_scr_t *s, con
     /* 2px Right Scrollbar Track + Thumb (only when content scrolls) */
     if (need_sb) {
         int sb_y = y0 + 2;
-        int sb_h = (UI_SCR_MAX_ROWS * pitch) - 6;
+        int sb_h = (vis * pitch) - 6;
         fb_fill_rect(fb, 311, sb_y, 2, sb_h, t->surface2);
-        int th = (sb_h * UI_SCR_MAX_ROWS) / tot;
+        int th = (sb_h * vis) / tot;
         if (th < 14) th = 14;
         if (th > sb_h) th = sb_h;
-        int max_top = tot - UI_SCR_MAX_ROWS;
+        int max_top = tot - vis;
         int pos = (int)s->top_row;
         if (pos > max_top) pos = max_top;
         int ty = sb_y + ((sb_h - th) * pos) / max_top;
         fb_fill_rect(fb, 311, ty, 2, th, t->accent);
     }
 
-    draw_bottom_hint(fb, t, s->hint);
+    if (s->about) draw_about(fb, t, s->hint);
+    else draw_bottom_hint(fb, t, s->hint);
 }
 
 /* ---- PRESET NAME PAGE -------------------------------------------------------------------------- */

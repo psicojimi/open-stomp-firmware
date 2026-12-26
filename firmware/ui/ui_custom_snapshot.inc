@@ -394,13 +394,16 @@ UI_COLD static void cs_fill_list_or_pick(ui_scr_t *s)
     int n = is_pick ? pick_n() : (P ? P->count : 0);
     s->total_rows = (uint16_t)n;
     s->sel_row = (uint16_t)(lsel >= 0 ? lsel : 0);
+    s->about = is_pick && pick_about() != 0;               /* build 188: an effect's Type list */
+    const int vis = s->about ? UI_SCR_MAX_ROWS - 1 : UI_SCR_MAX_ROWS;
     int top = ltop;
-    if (lsel >= top + UI_SCR_MAX_ROWS) top = lsel - UI_SCR_MAX_ROWS + 1;
+    if (lsel >= top + vis) top = lsel - vis + 1;
     if (lsel >= 0 && lsel < top) top = lsel;
+    if (top > n - vis) top = n - vis;
     if (top < 0) top = 0;
     s->top_row = (uint16_t)top;
 
-    for (int i = 0; i < UI_SCR_MAX_ROWS && top + i < n; i++) {
+    for (int i = 0; i < vis && top + i < n; i++) {
         int idx = top + i;
         ui_scr_row_t *dst = &s->rows[s->nrows++];
         dst->selected = (lsel == idx);

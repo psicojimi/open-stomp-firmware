@@ -136,6 +136,7 @@ typedef struct {
 
     /* Bottom Hint & Transient Popup */
     char hint[112];
+    bool about;           /* (build 188: hint is an effect type's description: a taller card, 5 rows) */
 
     char popup_text[48];
     uint8_t popup_level;

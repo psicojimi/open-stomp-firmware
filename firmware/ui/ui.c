@@ -2138,7 +2138,11 @@ static const char *pick_about(void)
 static int lrows(void)
 {
     if (mode == MODE_PICK && pick_set()) return (s_bottom() - SR_Y) / SR_H;
+#ifdef OPENSTOMP_CUSTOM_HOME
+    return pick_about() ? LIST_ROWS - 1 : LIST_ROWS;       /* (build 188: the description's card takes one) */
+#else
     return pick_about() ? (LCD_H - HELP_H - LROW_Y) / LROW_H : LIST_ROWS;
+#endif
 }
 static int pick_n(void) { return iround(pick_p()->max - pick_p()->min) + 1; }
 static int pick_empty(int i) { ui_label_p = pick_p(); const char *l = pick_p()->label ? pick_p()->label(i) : "?"; return l[0] == 'N' && l[1] == 'o' && l[2] == 'n' && l[3] == 'e' && !l[4]; }
