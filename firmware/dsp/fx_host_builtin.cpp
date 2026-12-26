@@ -66,7 +66,7 @@ struct Slot {
 };
 /* each slot's arena: the most its kind needs (OD/FX none, Mod 8 KB, Delay 1 MB, Reverb Shimmer's) */
 constexpr uint32_t ARENA_MOD = fxt::Mod::LEN, ARENA_DLY = fxt::Delay::LEN, ARENA_REV = fxe::rev_arena(fxt::REV_SHIMMER);
-float mod_mem[3][ARENA_MOD], dly_mem[3][ARENA_DLY], rev_mem[2][ARENA_REV];
+float mod_mem[5][ARENA_MOD], dly_mem[3][ARENA_DLY], rev_mem[2][ARENA_REV];
 Slot slots[FXH_SLOTS];
 float fs_ = 48000.0f;
 
@@ -103,7 +103,7 @@ static void make(int s)
     int32_t type = p->type;
     int kind = p->kind;
     p->ops = find(kind, type);
-    p->arena = kind == fxe::K_MOD ? mod_mem[s - 3] : kind == fxe::K_DLY ? dly_mem[s - 6] : kind == fxe::K_REV ? rev_mem[s - 9] : nullptr;
+    p->arena = kind == fxe::K_MOD ? mod_mem[s < 6 ? s - 3 : s - 16 + 3]   /* (slots 3..5, 16, 17) */ : kind == fxe::K_DLY ? dly_mem[s - 6] : kind == fxe::K_REV ? rev_mem[s - 9] : nullptr;
     p->arena_n = kind == fxe::K_MOD ? ARENA_MOD : kind == fxe::K_DLY ? ARENA_DLY : kind == fxe::K_REV ? ARENA_REV : 0;
     if (!p->ops) { p->state = FXH_FAILED; return; }
     if (p->ops->size > OBJ || p->ops->arena > p->arena_n) { p->ops = nullptr; p->state = FXH_FAILED; return; }

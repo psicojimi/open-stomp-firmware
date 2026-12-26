@@ -750,8 +750,8 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
 
     int cur = (fw->ph_pend >= 0) ? fw->ph_pend : (fw->presets ? fw->presets->current() : -1);
     const char *pnm = (cur >= 0 && fw->presets) ? fw->presets->name(cur) : 0;
-    out->preset_num     = (cur >= 0 && cur < 250) ? (uint8_t)(cur + 1) : 0u;
-    out->preset_total   = (fw->presets && fw->presets->count > 0) ? (uint8_t)fw->presets->count : 100u;
+    out->preset_num     = (cur >= 0) ? (uint16_t)(cur + 1) : 0u;
+    out->preset_total   = (fw->presets && fw->presets->count > 0) ? (uint16_t)fw->presets->count : 100u;
     out->preset_edited  = (fw->ph_pend < 0 && cur >= 0 && fw->presets && fw->presets->edited &&
                            fw->presets->edited() != 0);
     out->preset_pending = (fw->ph_pend >= 0);

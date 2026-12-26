@@ -10,16 +10,16 @@
  * main blocks, the copy's xk). Picking one sets its defaults (tv_knobs_poll, x_poll), as a copy's new type does. */
 
 LABELS2(wah_label, "Classic", "Vintage", "Vocal", "Wide", "Bass")
-#define TV_N 27                                            /* the main blocks (TV_M of them); then the copies */
+#define TV_N 24                                            /* the main blocks (TV_M of them); then the copies */
 #define TV_M 6                                             /* OD/FX, Mod, Delay, Reverb, EQ, Gate (their mk rows) */
 static volatile float *const tv_type[TV_N] = {&od_type, &mod_type, &delay_type, &rev_type, &eq_type, &gate_type,
                                               &x_type[0], &x_type[1],
                                               &x_type[4], &x_type[5], &x_type[6], &x_type[7], &x_type[8],
-                                              &x_type[13], &x_type[14], &x_type[15], &x_type[16], &x_type[17], &x_type[18], &x_type[19],
+                                              &x_type[13], &x_type[14], &x_type[18], &x_type[19],
                                               &x_type[20], &x_type[21], &x_type[22], &x_type[23],
                                               &x_type[2], &x_type[3], &x_type[DSP_WAH]};
-static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 2, 3, DSP_WAH};
-static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 4, 0, 1, 1, 5, 5, 6, 6, 7, 1, 1, 1, 1, 1, 1, 1, 10, 10, 11, 11, 4, 4, 8};
+static const int8_t tv_x[TV_N] = {-1, -1, -1, -1, -1, -1, 0, 1, 4, 5, 6, 7, 8, 13, 14, 18, 19, 20, 21, 22, 23, 2, 3, DSP_WAH};
+static const uint8_t tv_kind[TV_N] = {1, 5, 6, 7, 4, 0, 1, 1, 5, 5, 6, 6, 7, 1, 1, 5, 5, 10, 10, 11, 11, 4, 4, 8};
 static volatile float tv_ui[TV_N];                         /* the Type rows' values: a place in the list */
 static int16_t tv_seen[TV_N] = {[0 ... TV_N - 1] = -1};
 static uint8_t tv_miss[TV_N];                              /* the type isn't in the list: an extra last entry */
@@ -109,10 +109,9 @@ static const char *tv_label(int i, int pos)
 }
 #define TVT(i) static const char *tvt##i(int p) { return tv_label(i, p); }
 TVT(0) TVT(1) TVT(2) TVT(3) TVT(4) TVT(5) TVT(6) TVT(7) TVT(8) TVT(9) TVT(10) TVT(11) TVT(12) TVT(13) TVT(14) TVT(15) TVT(16) TVT(17)
-TVT(18) TVT(19) TVT(20) TVT(21) TVT(22) TVT(23) TVT(24) TVT(25) TVT(26)
+TVT(18) TVT(19) TVT(20) TVT(21) TVT(22) TVT(23)
 static const char *(*const tvt[TV_N])(int) = {tvt0, tvt1, tvt2, tvt3, tvt4, tvt5, tvt6, tvt7, tvt8, tvt9, tvt10,
-    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17, tvt18, tvt19, tvt20, tvt21, tvt22, tvt23,
-    tvt24, tvt25, tvt26};
+    tvt11, tvt12, tvt13, tvt14, tvt15, tvt16, tvt17, tvt18, tvt19, tvt20, tvt21, tvt22, tvt23};
 
 static struct ui_curve xeq_curve[2];                       /* (chain.h) */
 static void xeq2_resp(const float *hz, int n, float *db), xeq3_resp(const float *hz, int n, float *db);

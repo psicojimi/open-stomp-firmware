@@ -26,14 +26,16 @@ extern "C" {
 #define DSP_BLOCKS 8           /* 0 gate, 1 drive, 2 amp, 3 cab, 4 eq, 5 mod, 6 delay, 7 reverb */
 #define DSP_NX     24          /* v58: extra instances: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb; v60e: + the Wah;
                                   build 83: + the Split; build 139: + a second Amp and Cab;
-                                  + 7 OD/FX (10 in all), extras 13..19, after the others so no id moved;
+                                  + 7 OD/FX, extras 13..19, after the others so no id moved;
+                                  build 186: 13, 14 (5 OD/FX in all), 15..17 none (DSP_NONE), 18, 19 Mod 4 and 5;
                                   build 177: + 2 AMP (20, 21), 2 Comp (22, 23) */
 #define DSP_X0     DSP_BLOCKS  /* the first extra instance's id in a chain */
 #define DSP_INST   (DSP_BLOCKS + DSP_NX)
 #define DSP_CHAIN  12          /* the longest free chain */
 #define DSP_XK     16          /* knobs per extra instance (the Parametric EQ's 16) */
+#define DSP_NONE   12          /* build 186: extras 15..17, held for later: no block, never in a chain */
 #define DSP_XKIND(i) ((i) < 2 ? 1 : (i) < 4 ? 4 : (i) < 6 ? 5 : (i) < 8 ? 6 : (i) < 9 ? 7 : (i) < 10 ? 8 : (i) < 11 ? 9 : \
-                      (i) < 12 ? 2 : (i) < 13 ? 3 : (i) < 20 ? 1 : (i) < 22 ? 10 : 11)
+                      (i) < 12 ? 2 : (i) < 13 ? 3 : (i) < 15 ? 1 : (i) < 18 ? DSP_NONE : (i) < 20 ? 5 : (i) < 22 ? 10 : 11)
 /* v60e: kind 8, the Wah (extra instance 9 only; no main block): type = its model (or an installed module, its k[0] the position too), k[0] position (0 heel .. 1 toe),
  * k[1] mix, k[2] level (dB) */
 #define DSP_WAH    9

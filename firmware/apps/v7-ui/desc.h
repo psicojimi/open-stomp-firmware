@@ -137,7 +137,7 @@ static int desc_make(unsigned i)
     case 4: d_presets(1, eqp_g6_n, eqp_g6, NEQP(eqp_g6_n), 7); return 1;
     case 5: d_presets(2, eqp_g10_n, eqp_g10, NEQP(eqp_g10_n), 11); return 1;
     case 6: d_presets(3, eqp_geq_n, eqp_geq, NEQP(eqp_geq_n), EQ_K); return 1;
-    case 7: d_raw("l,chain,"); for (int b = 0; b < NINST; b++) { if (b) d_raw(";"); d_text(chain_name[b]); } return 1;
+    case 7: d_raw("l,chain,"); for (int b = 0; b < NINST; b++) { if (DSP_KIND(b) == DSP_NONE) continue; if (b) d_raw(";"); d_text(chain_name[b]); } return 1;
 #ifdef OPENSTOMP_CUSTOM_HOME
     case 8: d_raw("l,scenes,"); for (int s = 0; s <= SCN_NAMES; s++) { if (s) d_raw(";"); d_text(lab_scn(s)); } return 1;
 #endif

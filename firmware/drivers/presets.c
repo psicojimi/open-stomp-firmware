@@ -4,6 +4,7 @@
 
 #define PRESET_BASE  0x00F60000u
 #define PRESET_BASE2 0x003E0000u                          /* presets 20.. */
+#define PRESET_BASE3 0x00DB0000u                          /* presets 100.. (build 186) */
 #define PRESET_SIZE  0x1000u
 #define LAST_LOG     0x00F58000u
 #define SETTINGS_OFF 0x00F59000u                          /* pedal settings, same image format */
@@ -12,12 +13,14 @@
 #define MOVE_LOG     0x00F5E000u                          /* a reorder in progress (preset_move) */
 #define MOVE_SPARE   0x00F5F000u                          /* ... and the preset it holds aside */
 #define MOVE_MAGIC   0x564D534Fu                          /* "OSMV" */
+#define MOVE_MAGIC2 (0x564D534Fu ^ 0x01000000u)         /* build 186: 10 bits a preset */
 #define LOG_WORDS    (0x1000u / 4u)
 #define HDR          16u                                  /* magic, version, n, crc */
 #define IMAGE_MAX    (HDR + PRESET_NAME + PRESET_MAX * 20u)
 
 _Static_assert(PRESET_BASE + 20u * PRESET_SIZE <= FLASH_WRITABLE_HI, "presets past the end of flash");
-_Static_assert(PRESET_BASE2 + (PRESET_COUNT - 20u) * PRESET_SIZE <= FLASH_WRITABLE2_HI, "presets past their range");
+_Static_assert(PRESET_BASE2 + 80u * PRESET_SIZE <= FLASH_WRITABLE2_HI, "presets past their range");
+_Static_assert(PRESET_BASE3 + (PRESET_COUNT - 100u) * PRESET_SIZE <= FLASH_WRITABLE3_HI, "presets 101.. past the writable range");
 _Static_assert(LAST_LOG >= 0x00F58000u, "the log overlaps the IR slots");
 _Static_assert(SETTINGS_OFF >= LAST_LOG + 0x1000u && SETTINGS_OFF + 0x1000u <= PRESET_BASE, "settings overlap");
 _Static_assert(MOVE_LOG >= 0x00F5D000u && MOVE_SPARE + 0x1000u <= PRESET_BASE, "the reorder sectors overlap");
@@ -29,7 +32,8 @@ static uint8_t img[IMAGE_MAX] __attribute__((section(".tuner.io"), aligned(4)));
 uint32_t preset_offset(int i)
 {
     if (i < 0 || i >= PRESET_COUNT) return 0;
-    return i < 20 ? PRESET_BASE + (uint32_t)i * PRESET_SIZE : PRESET_BASE2 + (uint32_t)(i - 20) * PRESET_SIZE;
+    return i < 20 ? PRESET_BASE + (uint32_t)i * PRESET_SIZE : i < 100 ? PRESET_BASE2 + (uint32_t)(i - 20) * PRESET_SIZE :
+                    PRESET_BASE3 + (uint32_t)(i - 100) * PRESET_SIZE;
 }
 
 
@@ -131,8 +135,8 @@ static int log_scan(int *last)
             if (w == 0xFFFFFFFFu) continue;
             next = (int)((q + k) / 4u) + 1;                    /* after the last written word */
             uint32_t i = (w >> 8) & 0xFFu;
-            if ((w & 0xFFu) == 0x5Au && (w >> 24) == 0xA5u && ((w >> 16) & 0xFFu) == (~i & 0xFFu))
-                *last = (int)i;
+            if (((w & 0xFFu) == 0x5Au || (w & 0xFFu) == 0x5Bu) && (w >> 24) == 0xA5u && ((w >> 16) & 0xFFu) == (~i & 0xFFu))
+                *last = (int)i + ((w & 0xFFu) == 0x5Bu ? 256 : 0);     /* (0x5B: presets 257.., build 186) */
         }
     }
     log_next = next;
@@ -156,7 +160,7 @@ int preset_set_last(int i)
         log_next = 0;
     }
     uint8_t w[4];
-    wr32le(w, 0x5Au | (uint32_t)i << 8 | (~(uint32_t)i & 0xFFu) << 16 | 0xA5u << 24);
+    wr32le(w, (i < 256 ? 0x5Au : 0x5Bu) | ((uint32_t)i & 0xFFu) << 8 | (~(uint32_t)i & 0xFFu) << 16 | 0xA5u << 24);
     r = flash_program(LAST_LOG + (uint32_t)log_next * 4u, w, 4);
     log_next++;
     return r;
@@ -205,23 +209,28 @@ int preset_move(int from, int to)
     int alone = preset_info(to, name) == 0;
     int r = copy_sector(MOVE_SPARE, preset_offset(from));
     if (!r) r = flash_erase_4k(MOVE_LOG);
-    uint32_t w = (uint32_t)from | (uint32_t)to << 8 | (uint32_t)alone << 16;
+    uint32_t w = (uint32_t)from | (uint32_t)to << 10 | (uint32_t)alone << 20;
     if (!r) r = move_word(1, w);
     if (!r) r = move_word(2, ~w);
-    if (!r) r = move_word(0, MOVE_MAGIC);
+    if (!r) r = move_word(0, MOVE_MAGIC2);
     return r ? r : move_run(from, to, alone, 0);
 }
 
 int preset_move_resume(void)
 {
-    uint8_t h[16 + 4 * PRESET_COUNT];
+    uint8_t h[16];
     int r = flash_read(MOVE_LOG, h, sizeof h);
     if (r) return r;
-    uint32_t w = rd32le(h + 4);
-    if (rd32le(h) != MOVE_MAGIC || rd32le(h + 8) != ~w || rd32le(h + 12) != 0xFFFFFFFFu) return 0;
-    int from = (int)(w & 0xFFu), to = (int)(w >> 8 & 0xFFu), done = 0;
+    uint32_t magic = rd32le(h), w = rd32le(h + 4);
+    if ((magic != MOVE_MAGIC && magic != MOVE_MAGIC2) || rd32le(h + 8) != ~w || rd32le(h + 12) != 0xFFFFFFFFu) return 0;
+    int bits = magic == MOVE_MAGIC2 ? 10 : 8, mask = (1 << bits) - 1;     /* (MOVE_MAGIC: one begun by build 185) */
+    int from = (int)w & mask, to = (int)(w >> bits) & mask, done = 0;
     if (from >= PRESET_COUNT || to >= PRESET_COUNT || from == to) return 0;
-    while (done < PRESET_COUNT && rd32le(h + 16 + 4 * done) == 0) done++;
-    r = move_run(from, to, (int)(w >> 16 & 1u), done);
+    for (; done < PRESET_COUNT; done++) {
+        uint8_t d[4];
+        if ((r = flash_read(MOVE_LOG + 16u + 4u * (uint32_t)done, d, 4))) return r;
+        if (rd32le(d)) break;
+    }
+    r = move_run(from, to, (int)(w >> (2 * bits) & 1u), done);
     return r ? r : 1;
 }

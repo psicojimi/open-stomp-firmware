@@ -349,7 +349,7 @@ UI_COLD static void command(const char *c)
     if (word(c, "mods")) {                                 /* v75: the effect modules: each slot's, the pools */
         static const char *const ITCM_RO sn[FXH_SLOTS] = {"od", "od2", "od3", "mod", "mod2", "mod3", "delay", "delay2",
                                                           "delay3", "reverb", "reverb2",
-                                                          "od4", "od5", "od6", "od7", "od8", "od9", "od10",
+                                                          "od4", "od5", "od6", "od7", "od8", "mod4", "mod5",
                                                           "ampsim", "ampsim2", "comp", "comp2", "eq", "eq2", "eq3", "wah", "gate"};
         static const char *const ITCM_RO st[4] = {"empty", "loading", "ready", "failed"};
         o = put(o, "mods sandbox="); o = put(o, fx_sandbox ? "off" : "on");
@@ -441,6 +441,7 @@ UI_COLD static void command(const char *c)
         uint32_t each[DSP_INST + 1], t = dsp_prof(each, 1);
         o = put(o, "prof worst="); o = fmt_fix(o, (int32_t)((uint64_t)t * 1000u / dsp_period), 1); *o++ = '%';
         for (int b = 0; b <= DSP_INST; b++) {
+            if (b < DSP_INST && DSP_KIND(b) == DSP_NONE) continue;
             if (!each[b]) continue;
             *o++ = ' '; o = put(o, b < DSP_INST ? chain_name[b] : "rest"); *o++ = '=';
             o = fmt_fix(o, (int32_t)((uint64_t)each[b] * 1000u / dsp_period), 1);
@@ -466,7 +467,7 @@ UI_COLD static void command(const char *c)
         while (*q == ' ') q++;
         while (*q && *q != ' ') q++;
         if (!parse_float(r, &a) || !parse_float(q, &b) || a < 1 || a > PRESET_COUNT || b < 1 || b > PRESET_COUNT)
-            o = put(o, "err preset_move <1..100> <1..100>");
+            o = put(o, "err preset_move <1..300> <1..300>");
         else o = put(o, p_move((int)a - 1, (int)b - 1) ? "err preset_move: empty or flash" : "ok preset_move");
         goto done;
     }
@@ -480,7 +481,7 @@ UI_COLD static void command(const char *c)
     for (unsigned k = 0; k < 5 && !what; k++) if ((r = word(c, pcmd[k].w))) what = pcmd[k].what;
     if (what) {
         float fn = 0;
-        if (!parse_float(r, &fn) || fn < 1 || fn > PRESET_COUNT) { o = put(o, "err preset 1..100"); goto done; }
+        if (!parse_float(r, &fn) || fn < 1 || fn > PRESET_COUNT) { o = put(o, "err preset 1..300"); goto done; }
         int i = (int)fn - 1, e;
         const char *nm = r;
         while (*nm == ' ') nm++;
@@ -529,7 +530,7 @@ UI_COLD static void command(const char *c)
     if ((r = word(c, "slotname"))) {
         static uint8_t sec[0x1000] __attribute__((section(".tuner.io")));
         float fn = 0;
-        if (!parse_float(r, &fn) || fn < 1 || fn > SLOT_COUNT) { o = put(o, "err slotname 1..100 [ir] name"); goto done; }
+        if (!parse_float(r, &fn) || fn < 1 || fn > SLOT_COUNT) { o = put(o, "err slotname 1..200 [ir] name"); goto done; }
         const char *q = r;
         while (*q == ' ') q++;
         while (*q && *q != ' ') q++;
@@ -537,7 +538,7 @@ UI_COLD static void command(const char *c)
         const char *a = word(q, "ir");
         struct picker *pk = a ? &pk_ir : &pk_nam;
         if (a) { q = a; while (*q == ' ') q++; }
-        if (!*q) { o = put(o, "err slotname 1..100 [ir] name"); goto done; }
+        if (!*q) { o = put(o, "err slotname 1..200 [ir] name"); goto done; }
         if (!flash_ok) { o = put(o, "err flash not ready"); goto done; }
         audio_dsp_pause(0);
         int i = (int)fn - 1, e = slot_rename(pk->kind, i, q, sec);
@@ -550,7 +551,7 @@ UI_COLD static void command(const char *c)
     if ((r = word(c, "save")) || (r = word(c, "delete"))) {   /* save N (the last upload) [keep] | delete N [ir] */
         int del = c[0] == 'd';
         float fn = 0;
-        if (!parse_float(r, &fn) || fn < 1 || fn > SLOT_COUNT) { o = put(o, "err slot 1..100"); goto done; }
+        if (!parse_float(r, &fn) || fn < 1 || fn > SLOT_COUNT) { o = put(o, "err slot 1..200"); goto done; }
         int i = (int)fn - 1;
         const char *q = r;
         while (*q == ' ') q++;
@@ -565,7 +566,7 @@ UI_COLD static void command(const char *c)
         if (e) { o = put(o, del ? "err delete " : "err save "); o = put(o, e < 0 ? "-" : ""); o = fmt_u(o, (uint32_t)(e < 0 ? -e : e)); goto done; }
         o = put(o, del ? "ok deleted " : "ok saved "); o = put(o, pk->kind == SLOT_KIND_IR ? "ir " : "");
         o = put(o, slot_label(pk, i));
-        if (!del && !word(q + (*q == ' '), "keep")) *pk->sel = (float)(M_SLOT0 + i);   /* (build 139: 'keep': not selected) */
+        if (!del && !word(q + (*q == ' '), "keep")) *pk->sel = (float)M_ENTRY(i);   /* (build 139: 'keep': not selected) */
         goto done;
     }
     if ((r = word(c, "perf"))) {                           /* perf | perf bench [n] (settings: fb_mem, dly_mem, lcd_dma, lcd_diff) */
@@ -688,7 +689,7 @@ UI_COLD static void command(const char *c)
         o = put(o, "params:");
         for (unsigned i = 0; i < NKEYS; i++) { ROOM(); *o++ = ' '; o = put(o, keys[i].key); }
         out_write(buf); o = buf;                           /* (the usage text below: the whole of buf) */
-        o = put(o, " <v> | chain [gate,drive,...] | ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n] | upload <len> <crc32> | slots [ir] | save <1-100> | delete <1-100> [ir] | presets | preset N | preset_save N [name] | preset_name N name | preset_delete N | preset_move <from> <to> | settings | charge_usb 0|1 | themes | theme <n> | theme_color <role> <RRGGBB> | theme_copy | theme_colors | perf | perf bench [n] | fb_mem 0-3 | dly_mem 0-3 | lcd_dma 0|1 | lcd_diff 0|1 | tuner on|off|toggle | block <name|1-8> on|off|toggle | fsmap [set l|r <key> <1st> <2nd> | clear l|r] | tap | events on|off | scene 1-4|next|prev | loop a|b|undo|redo|clear|half|rev|wave | loopread <sample> <count> | loopload <samples>|done | loopwrite <sample> <bytes> <crc32> | ble at <cmd>|log|raw|rate [bps]|blast <n> | version | fbsum | fb <band> <count> | flashread <offset> <length> | flashcrc <offset> <length> | crashtest hang|fault | restest [n] [nofix|read] | normalize [1|2 learn|stop|<dB>] | datawrite <offset> <len> <crc32>");
+        o = put(o, " <v> | chain [gate,drive,...] | ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n] | upload <len> <crc32> | slots [ir] | save <1-200> | delete <1-200> [ir] | presets | preset N | preset_save N [name] | preset_name N name | preset_delete N | preset_move <from> <to> | settings | charge_usb 0|1 | themes | theme <n> | theme_color <role> <RRGGBB> | theme_copy | theme_colors | perf | perf bench [n] | fb_mem 0-3 | dly_mem 0-3 | lcd_dma 0|1 | lcd_diff 0|1 | tuner on|off|toggle | block <name|1-8> on|off|toggle | fsmap [set l|r <key> <1st> <2nd> | clear l|r] | tap | events on|off | scene 1-4|next|prev | loop a|b|undo|redo|clear|half|rev|wave | loopread <sample> <count> | loopload <samples>|done | loopwrite <sample> <bytes> <crc32> | ble at <cmd>|log|raw|rate [bps]|blast <n> | version | fbsum | fb <band> <count> | flashread <offset> <length> | flashcrc <offset> <length> | crashtest hang|fault | restest [n] [nofix|read] | normalize [1|2 learn|stop|<dB>] | datawrite <offset> <len> <crc32>");
         goto done;
     }
     o = put(o, "? "); o = put(o, c);

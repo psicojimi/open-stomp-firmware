@@ -160,8 +160,8 @@ enum ui_custom_chain_focus {
 typedef struct {
     bool chain_view;           /* false: Performance Home, true: Chain View */
     bool is_perf_mode;         /* true when firmware prefs->perf is enabled */
-    uint8_t preset_num;        /* 1..100 (0 when no preset is loaded) */
-    uint8_t preset_total;      /* total preset slots (100, or 20 in preview) */
+    uint16_t preset_num;       /* 1..300 (0 when no preset is loaded) */
+    uint16_t preset_total;     /* total preset slots (300, or 20 in preview) */
     bool preset_edited;
     bool preset_pending;       /* true while ph_pend >= 0 (waiting to load after knob turn) */
     char name_line1[16];       /* 3x uppercase Hero line 1 */

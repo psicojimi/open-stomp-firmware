@@ -6,6 +6,7 @@
  *   0x00F5E000, 0x00F5F000   a reorder in progress: its log, the preset held aside (preset_move)
  *   0x00F60000 + i*4 KB  preset i < 20 (as before v33)
  *   0x003E0000 + (i-20)*4 KB  preset i >= 20 (0x003E0000 .. 0x00430000; free since v32, flash.h)
+ *   0x00DB0000 + (i-100)*4 KB preset i >= 100 (0x00DB0000 .. 0x00E78000, build 186)
  * A preset stores its parameters by name, so presets keep working when the firmware adds or drops a
  * parameter: a name the firmware doesn't know is ignored, and a parameter the preset lacks keeps its
  * default.
@@ -14,7 +15,7 @@
 #pragma once
 #include <stdint.h>
 
-#define PRESET_COUNT 100
+#define PRESET_COUNT 300                /* 100 before build 186 */
 #define PRESET_NAME  24                 /* bytes, including the terminating 0 */
 #define PRESET_KEY   16
 #define PRESET_MAX   200                /* parameters per preset (an image: 40 + 20 per parameter <= 4 KB) */

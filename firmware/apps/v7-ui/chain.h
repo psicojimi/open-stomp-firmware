@@ -190,6 +190,7 @@ static int keys_ready;                                     /* key_default holds 
 UI_COLD static void x_defaults(int i)
 {
     int kind = DSP_XKIND(i);
+    if (kind == DSP_NONE) return;
     if (kind == 2) { xk[i][0] = 0; xk[i][1] = 0; xk[i][2] = 0; return; }   /* build 139: the second Amp: 0 dB, Native */
     if (kind == 3) { xk[i][0] = 0; xk[i][1] = EQ_LCUT_OFF; xk[i][2] = EQ_HCUT_OFF; xk[i][3] = 0; return; }   /* Cab: 0 dB,
                                                               no cuts, Full */
@@ -272,8 +273,8 @@ __attribute__((noipa)) static void x_poll(void)            /* a copy's type chan
 }
 
 #define NKIND (DSP_BLOCKS + 4)                              /* v60e: + the Wah (kind 8); build 83: the Split (9); 177: AMP, Comp */
-static const char *const kind_name[NKIND] = {"Gate", "OD/FX", UI_AMP, UI_CAB, "EQ", "Mod", "Delay", "Reverb", "Wah", "Split",
-                                             UI_AMPSIM, "Comp"};
+static const char *const kind_name[NKIND + 1] = {"Gate", "OD/FX", UI_AMP, UI_CAB, "EQ", "Mod", "Delay", "Reverb", "Wah", "Split",
+                                             UI_AMPSIM, "Comp", ""};                                             /* (DSP_NONE) */
 #define AMPSIM_COLOR RGB565(240, 90, 80)
 #define COMP_COLOR RGB565(160, 210, 80)
 /* names: "Delay", or "Delay 1", "Delay 2" while there are more than one in the chain (by instance order) */
@@ -493,14 +494,14 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
         for (int k = 0; k < lim && b < 0; k++) {
             const char *a = chain_name[k], *t = q;
             while (*a && *a == *t) { a++; t++; }
-            if (!*a && (*t == 0 || *t == ' ' || *t == ',')) { b = k; q = t; }
+            if (!*a && (*t == 0 || *t == ' ' || *t == ',') && DSP_KIND(k) != DSP_NONE) { b = k; q = t; }
         }
         if (b < 0 || n >= max || (seen >> b & 1u) || (chain_free < 0.5f && b >= DSP_BLOCKS && b != WAH_I)) n = -1;
         else { seen |= 1u << b; ord[n++] = (int8_t)b; }
     }
     int named = (int)(seen >> WAH_I & 1u);
     if (n < 0 || (chain_free < 0.5f && n != 0 && n != DSP_BLOCKS + named)) {
-        o = put(o, chain_free > 0.5f ? "err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2, wah, split, amp2 cab2, drive4..drive10, ampsim ampsim2, comp comp2)"
+        o = put(o, chain_free > 0.5f ? "err chain: up to 12 different blocks (gate drive amp cab eq mod delay rev, drive2 drive3 eq2 eq3 mod2 mod3 delay2 delay3 rev2, wah, split, amp2 cab2, drive4 drive5, mod4 mod5, ampsim ampsim2, comp comp2)"
                    : wah ? "err chain: all 8 of gate drive amp cab eq mod delay rev, once each (and wah, if you like)"
                          : "err chain: all 8 of gate drive amp cab eq mod delay rev, once each");
         return o;

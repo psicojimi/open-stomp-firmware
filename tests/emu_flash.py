@@ -348,7 +348,7 @@ def check(name, cond, detail=""):
 BUF, BUF2 = 0x20230000, 0x20238000
 LO, HI = 0x00EE0000, 0x01000000
 LO2, HI2 = 0x00200000, 0x00690000                       # v33: slots 11-50, presets 21-100; v38: slots 51-100 (flash.h)
-LO3, HI3 = 0x00700000, 0x00900000                       # v77: installed effect modules (flash.h, fxstore.h)
+LO3, HI3 = 0x00700000, 0x00E78000                       # v77: installed effect modules (flash.h, fxstore.h)
 inside = lambda i: LO <= i < HI or LO2 <= i < HI2 or LO3 <= i < HI3
 
 # 1. init

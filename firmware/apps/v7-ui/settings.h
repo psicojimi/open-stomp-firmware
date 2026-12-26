@@ -77,7 +77,7 @@ UI_COLD static int set_isdef(volatile float *v, float x)
  * one is given: they were assigned by themselves until then (60..64, 68..72, 80..87) ---- */
 static void ml_init(void);
 static int ma_has_cc(int cc);                              /* build 179 (midiassign.h) */
-UI_COLD static const char *act_pc_in(int run) { return run ? 0 : sidx(&s_pc_off) ? "Presets 1-100 (PC 1-100)" : "Presets 1-100"; }
+UI_COLD static const char *act_pc_in(int run) { return run ? 0 : sidx(&s_pc_off) ? "Presets 1-127 (PC 1-127)" : "Presets 1-128"; }
 UI_COLD static char *cc_pretty(char *o, int t, int max)    /* a target's name: "delay_mix" -> "Delay mix" */
 {
     const char *s = t < 0 ? "(nothing)" : cc_tname(t);
@@ -111,7 +111,7 @@ UI_COLD static const char *lab_in_n(int k)                  /* Incoming's value:
 }
 UI_COLD static void cc_rows_build(void)
 {
-    static const struct ui_param head[] = {HEAD("Presets"), {"PC 0-99", 0, 0, 0, 0, UI_ACTION, UI_RO, act_pc_in}, HEAD("Mapped")};
+    static const struct ui_param head[] = {HEAD("Presets"), {"PC 0-127", 0, 0, 0, 0, UI_ACTION, UI_RO, act_pc_in}, HEAD("Mapped")};
     int n = 0, r = CC_IN_FIXED + 1;
     for (int h = 0; h < CC_IN_FIXED; h++) cc_rows[h] = head[h];
     for (int pre = 0; pre < 2; pre++)

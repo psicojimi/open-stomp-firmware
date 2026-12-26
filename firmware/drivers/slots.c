@@ -10,14 +10,21 @@
 #define IR_BASE2  0x002A0000u
 #define NAM_BASE3 0x00430000u                              /* slots 50.. (v38, slots.h) */
 #define IR_BASE3  0x004F8000u
+#define NAM_BASE4 0x00900000u                              /* slots 100.. (build 186) */
+#define IR_BASE4  0x00A90000u
 _Static_assert(NAM_BASE2 + 40 * NAM_SIZE <= IR_BASE2, "NAM slots run into the IR slots");
 _Static_assert(IR_BASE2 + 40 * IR_SIZE <= 0x003E0000u, "IR slots run into the presets");
-_Static_assert(NAM_BASE3 + (SLOT_COUNT - 50) * NAM_SIZE <= IR_BASE3, "NAM slots 51.. run into the IR slots");
-_Static_assert(IR_BASE3 + (SLOT_COUNT - 50) * IR_SIZE <= FLASH_WRITABLE2_HI, "IR slots 51.. past the writable range");
+_Static_assert(NAM_BASE3 + 50 * NAM_SIZE <= IR_BASE3, "NAM slots 51.. run into the IR slots");
+_Static_assert(IR_BASE3 + 50 * IR_SIZE <= FLASH_WRITABLE2_HI, "IR slots 51.. past the writable range");
+_Static_assert(NAM_BASE4 + (SLOT_COUNT - 100) * NAM_SIZE <= IR_BASE4, "NAM slots 101.. run into the IR slots");
+_Static_assert(IR_BASE4 + (SLOT_COUNT - 100) * IR_SIZE <= 0x00DB0000u, "IR slots 101.. run into the presets");
 
 uint32_t slot_offset(int kind, int i)
 {
     if (i < 0 || i >= SLOT_COUNT) return 0;
+    if (i >= 100)
+        return kind == SLOT_KIND_NAM ? NAM_BASE4 + (uint32_t)(i - 100) * NAM_SIZE :
+               kind == SLOT_KIND_IR  ? IR_BASE4 + (uint32_t)(i - 100) * IR_SIZE : 0;
     if (i >= 50)
         return kind == SLOT_KIND_NAM ? NAM_BASE3 + (uint32_t)(i - 50) * NAM_SIZE :
                kind == SLOT_KIND_IR  ? IR_BASE3 + (uint32_t)(i - 50) * IR_SIZE : 0;

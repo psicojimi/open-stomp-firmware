@@ -5,13 +5,15 @@
  *   IR  slot i >= 10: 0x002A0000 + (i - 10) * 32 KB  (0x002A0000 .. 0x003E0000)
  *   NAM slot i >= 50: 0x00430000 + (i - 50) * 16 KB  (0x00430000 .. 0x004F8000, v38: stock leftovers, unused since v32)
  *   IR  slot i >= 50: 0x004F8000 + (i - 50) * 32 KB  (0x004F8000 .. 0x00690000)
+ *   NAM slot i >= 100: 0x00900000 + (i - 100) * 16 KB (0x00900000 .. 0x00A90000, build 186: flash.h)
+ *   IR  slot i >= 100: 0x00A90000 + (i - 100) * 32 KB (0x00A90000 .. 0x00DB0000)
  * Each slot holds a slot image (tools/nam2os.py slot_image): 72-byte header, then the payload. The name may run into
  * the header's 16 reserved bytes (v37: up to 47 characters, NUL-terminated; older images have zeros there). A slot
  * whose header is not a valid image (blank, or the leftover from the first selector install) is empty. */
 #pragma once
 #include <stdint.h>
 
-#define SLOT_COUNT     100
+#define SLOT_COUNT     200                /* 100 before build 186 */
 #define SLOT_KIND_NAM  1
 #define SLOT_KIND_IR   2
 #define SLOT_HDR_SIZE  72u

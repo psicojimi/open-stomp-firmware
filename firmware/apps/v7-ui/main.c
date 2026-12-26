@@ -131,8 +131,12 @@ static volatile float rev_kv[5][4] = {{0.5f, 0.6f, 0.3f}, {0.5f, 20, 0.5f, 0.35f
 #define NAM_IMAGE_MAX 12288u
 #define IR_IMAGE_MAX (SLOT_HDR + 16u + 4u * IR_MAX)
 #define M_SLOT0  0
-#define M_USB    SLOT_COUNT
-#define M_COUNT  (M_USB + 1)
+/* a picker's entries: 0..99 the first 100 slots, 100 the USB upload (what presets saved before build 186 hold),
+ * 101.. slots 101.. */
+#define M_USB    100
+#define M_COUNT  (SLOT_COUNT + 1)
+#define M_SLOT(e)   ((e) < M_USB ? (e) : (e) - 1)          /* a slot's entry -> the slot */
+#define M_ENTRY(s)  ((s) < M_USB ? (s) : (s) + 1)          /* ... and back */
 #define OCRAM_BUF __attribute__((section(".ocram"), aligned(4)))   /* not hot: keep DTCM for DSP (zeroed at start since
                                                                      build 109, like .bss) */
 /* build 139: the main loop's upload buffers in SDRAM (cached; not zeroed: written before they are read), to leave
@@ -292,9 +296,10 @@ struct picker {
     /* Model / Variant (v37): slots named "Model | Variant" are grouped; the Amp / Cab page shows a Model list and,
      * when the model has more than one, a Variant list. These are views of *sel (the slot: what presets store). */
     volatile float *gsel, *vsel;                          /* the Model and Variant rows' values */
-    int8_t gof[M_COUNT];                                  /* each entry's model (-1: empty) */
-    int8_t ghead[M_COUNT];                                /* each model's first entry */
+    int16_t *gof;                                         /* each entry's model (-1: empty); M_COUNT, in OCRAM */
+    uint8_t *ghead;                                       /* each model's first entry; M_COUNT */
     int ng, g_seen, v_seen;
+    uint32_t grp_sig;                                     /* what gof was made from (0: nothing yet) */
     /* build 139: the second Amp's / Cab's picker: its engine (1), and the first's picker, whose slot list and USB entry
      * it shares (copied in by pk_update); it loads only while its block is in the chain (inst) */
     int eng;
@@ -302,17 +307,19 @@ struct picker {
     int inst;
 };
 static struct slot_info nam_slots[SLOT_COUNT] OCRAM_BUF, ir_slots[SLOT_COUNT] OCRAM_BUF;
+static int16_t pk_gof[4][M_COUNT] OCRAM_BUF;              /* the four pickers' (DTCM is full) */
+static uint8_t pk_ghead[4][M_COUNT] OCRAM_BUF;
 static volatile float amp_grp, amp_var, cab_grp, cab_var;   /* (UI only: not preset keys) */
-static struct picker pk_nam = {.kind = SLOT_KIND_NAM, .sel = &amp_model, .gsel = &amp_grp, .vsel = &amp_var, .usb_image = usb_nam_image,
+static struct picker pk_nam = {.gof = pk_gof[0], .ghead = pk_ghead[0], .kind = SLOT_KIND_NAM, .sel = &amp_model, .gsel = &amp_grp, .vsel = &amp_var, .usb_image = usb_nam_image,
                                .usb_cap = NAM_IMAGE_MAX, .usb_label = "USB (empty)", .slot = nam_slots, .loaded = -1};
-static struct picker pk_ir = {.kind = SLOT_KIND_IR, .sel = &cab_ir, .gsel = &cab_grp, .vsel = &cab_var, .usb_image = usb_ir_image,
+static struct picker pk_ir = {.gof = pk_gof[1], .ghead = pk_ghead[1], .kind = SLOT_KIND_IR, .sel = &cab_ir, .gsel = &cab_grp, .vsel = &cab_var, .usb_image = usb_ir_image,
                               .usb_cap = IR_IMAGE_MAX, .usb_label = "USB (empty)", .slot = ir_slots, .loaded = -1};
 static volatile float x_type[DSP_NX], xk[DSP_NX][DSP_XK];   /* (v58's copies' values, below) */
 static volatile float amp2_grp, amp2_var, cab2_grp, cab2_var;
-static struct picker pk_nam2 = {.kind = SLOT_KIND_NAM, .sel = &x_type[DSP_AMP2], .gsel = &amp2_grp, .vsel = &amp2_var,
+static struct picker pk_nam2 = {.gof = pk_gof[2], .ghead = pk_ghead[2], .kind = SLOT_KIND_NAM, .sel = &x_type[DSP_AMP2], .gsel = &amp2_grp, .vsel = &amp2_var,
                                 .usb_image = usb_nam_image, .usb_cap = NAM_IMAGE_MAX, .usb_label = "USB (empty)",
                                 .slot = nam_slots, .loaded = -1, .eng = 1, .main = &pk_nam, .inst = DSP_X0 + DSP_AMP2};
-static struct picker pk_ir2 = {.kind = SLOT_KIND_IR, .sel = &x_type[DSP_CAB2], .gsel = &cab2_grp, .vsel = &cab2_var,
+static struct picker pk_ir2 = {.gof = pk_gof[3], .ghead = pk_ghead[3], .kind = SLOT_KIND_IR, .sel = &x_type[DSP_CAB2], .gsel = &cab2_grp, .vsel = &cab2_var,
                                .usb_image = usb_ir_image, .usb_cap = IR_IMAGE_MAX, .usb_label = "USB (empty)",
                                .slot = ir_slots, .loaded = -1, .eng = 1, .main = &pk_ir, .inst = DSP_X0 + DSP_CAB2};
 static struct picker *last_upload = &pk_nam;              /* what "save N" stores */
@@ -338,14 +345,14 @@ static const char *slot_label(const struct picker *pk, int i)
 
 static int pk_available(const struct picker *pk, int i)
 {
-    if (i >= M_SLOT0 && i < M_USB) return pk->slot[i].used;
-    return i == M_USB && pk->usb_len;
+    if (i == M_USB) return pk->usb_len != 0;
+    return i >= M_SLOT0 && i < M_COUNT && pk->slot[M_SLOT(i)].used;
 }
 
 static const char *pk_label(const struct picker *pk, int i)
 {
     if (!pk_available(pk, i)) return "None";              /* nothing saved or uploaded */
-    return i == M_USB ? pk->usb_label : slot_label(pk, i);
+    return i == M_USB ? pk->usb_label : slot_label(pk, M_SLOT(i));
 }
 static const char *model_label(int i) { return pk_label(&pk_nam, i); }
 static const char *ir_label(int i) { return pk_label(&pk_ir, i); }
@@ -427,7 +434,7 @@ static int pk_find(const struct picker *pk, int i, int dir)
 /* ---- Model / Variant (v37) ------------------------------------------------------------------
  * A saved slot named "Model | Variant" (tools/oslink.py import names a pack's files so) is a variant of Model; any
  * other name is a model of its own, as is the USB upload. Models are listed in the order of their first slot. */
-static const char *pk_entry_name(const struct picker *pk, int e) { return e == M_USB ? pk->usb_label : pk->slot[e].name; }
+static const char *pk_entry_name(const struct picker *pk, int e) { return e == M_USB ? pk->usb_label : pk->slot[M_SLOT(e)].name; }
 static int model_len(const char *s)                       /* the "Model" part's length (all of a plain name) */
 {
     int i = 0;
@@ -438,26 +445,32 @@ static const char *variant_part(const char *s) { int n = model_len(s); return s[
 static int same_model(const struct picker *pk, int a, int b)
 {
     if (a == M_USB || b == M_USB) return a == b;
-    const char *x = pk->slot[a].name, *y = pk->slot[b].name;
+    const char *x = pk->slot[M_SLOT(a)].name, *y = pk->slot[M_SLOT(b)].name;
     int n = model_len(x);
     if (n != model_len(y) || !x[n] || !y[n]) return a == b;   /* plain names: a model each */
     for (int i = 0; i < n; i++) if (x[i] != y[i]) return 0;
     return 1;
 }
-__attribute__((noipa)) static void pk_groups(struct picker *pk)   /* (every pass: 101 entries, cheap; tests call it) */
+__attribute__((noipa)) static void pk_groups(struct picker *pk)   /* (every pass; made again when a slot or the upload changed: 201 entries; tests call it) */
 {
     if (pk->main) {                                       /* build 139: the second Amp's / Cab's: the first's list */
         const struct picker *m = pk->main;
         pk->usb_len = m->usb_len; pk->usb_gen = m->usb_gen; pk->usb_loud = m->usb_loud; pk->slot_gen = m->slot_gen;
         for (int i = 0; i < (int)sizeof pk->usb_label; i++) pk->usb_label[i] = m->usb_label[i];
     }
+    uint32_t sig = 2166136261u;
+    for (int i = 0; i < SLOT_COUNT; i++) sig = (sig ^ (pk->slot[i].used ? pk->slot[i].payload_crc + 1u + (uint8_t)pk->slot[i].name[0] : 0u)) * 16777619u;
+    sig = (sig ^ pk->slot_gen) * 16777619u;
+    sig = (sig ^ (pk->usb_len ? pk->usb_gen + 1u : 0u)) * 16777619u | 1u;
+    if (sig == pk->grp_sig) return;
+    pk->grp_sig = sig;
     pk->ng = 0;
     for (int e = 0; e < M_COUNT; e++) {
         pk->gof[e] = -1;
         if (!pk_available(pk, e)) continue;
         for (int g = 0; g < pk->ng && pk->gof[e] < 0; g++)
-            if (same_model(pk, pk->ghead[g], e)) pk->gof[e] = (int8_t)g;
-        if (pk->gof[e] < 0) { pk->ghead[pk->ng] = (int8_t)e; pk->gof[e] = (int8_t)pk->ng++; }
+            if (same_model(pk, pk->ghead[g], e)) pk->gof[e] = (int16_t)g;
+        if (pk->gof[e] < 0) { pk->ghead[pk->ng] = (uint8_t)e; pk->gof[e] = (int16_t)pk->ng++; }
     }
 }
 static int pk_nvar(const struct picker *pk, int g)
@@ -545,7 +558,7 @@ static volatile int chain_len = DSP_BLOCKS;
 static const char *const chain_name[NINST] = {"gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev",
                                               "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2",
                                               "wah", "split", "amp2", "cab2",
-                                              "drive4", "drive5", "drive6", "drive7", "drive8", "drive9", "drive10",
+                                              "drive4", "drive5", "res1", "res2", "res3", "mod4", "mod5",
                                               "ampsim", "ampsim2", "comp", "comp2"};
 /* build 83: the Split (free chains, one): its rows are the blocks with chain_row 1 (A) or 2 (B), right after it in
  * the order (chain_normalize puts them there: A, then B, each in its blocks' order); not the Gate (build 139: the
@@ -1233,6 +1246,9 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
 #define ODK(n, x) XHEAD("drive" #n, x, 9), XK4("drive" #n, x), XKEY("drive" #n, x, 4), XKEY("drive" #n, x, 5), \
     XKEY("drive" #n, x, 6), XKEY("drive" #n, x, 7), {"pos_drive" #n, &chain_pos[DSP_X0 + (x)], -1, 11, 0}, \
     ROWK("drive" #n, DSP_X0 + (x)), MONOK("drive" #n, DSP_X0 + (x))
+#define MODK(n, x) XHEAD("mod" #n, x, 8), XK4("mod" #n, x), XKEY("mod" #n, x, 4), XKEY("mod" #n, x, 5), \
+    XKEY("mod" #n, x, 6), XKEY("mod" #n, x, 7), {"pos_mod" #n, &chain_pos[DSP_X0 + (x)], -1, 11, 0}, \
+    ROWK("mod" #n, DSP_X0 + (x)), MONOK("mod" #n, DSP_X0 + (x))
 #define ROWK(n, b) {"row_" n, &chain_row[b], 0, 2, 200 + (b)}   /* (build 139: 200 + b, was 160) */
 #define MONOK(n, b) {"mono_" n, &st_mono[b], 0, 1, 150 + (b)}   /* (150 + b: 180 + b ran into the rows' 200) */
     ROWK("drive", 1), ROWK("eq", 4), ROWK("mod", 5), ROWK("delay", 6), ROWK("rev", 7), ROWK("drive2", 8),
@@ -1270,14 +1286,14 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     XKEY(p, i, 14), XKEY(p, i, 15)
     XK8("drive2", 0), XK8("drive3", 1), XK8("mod2", 4), XK8("mod3", 5), XK8("delay2", 6), XK8("delay3", 7), XK8("rev2", 8),
     XKEY("wah", 9, 3), XKEY("wah", 9, 4), XKEY("wah", 9, 5), XKEY("wah", 9, 6), XKEY("wah", 9, 7), XK8("wah", 9),
-    XK8("drive4", 13), XK8("drive5", 14), XK8("drive6", 15), XK8("drive7", 16), XK8("drive8", 17), XK8("drive9", 18),
-    XK8("drive10", 19),
+    XK8("drive4", 13), XK8("drive5", 14), XK8("mod4", 18),
+    XK8("mod5", 19),
     /* build 177: the AMPs and the Comps (od 100 + i, as the other copies) */
 #define XK16(p, i) XK4(p, i), XKEY(p, i, 4), XKEY(p, i, 5), XKEY(p, i, 6), XKEY(p, i, 7), XK8(p, i)
 #define NEWK(p, i, th) XHEAD(p, i, th), XK16(p, i), {"pos_" p, &chain_pos[DSP_X0 + (i)], -1, 11, 0}, \
     {"row_" p, &chain_row[DSP_X0 + (i)], 0, 2, 200 + DSP_X0 + (i)}, {"mono_" p, &st_mono[DSP_X0 + (i)], 0, 1, 150 + DSP_X0 + (i)}
     NEWK("ampsim", 20, 0), NEWK("ampsim2", 21, 0), NEWK("comp", 22, DSP_COMP_TYPES - 1), NEWK("comp2", 23, DSP_COMP_TYPES - 1),
-    ODK(4, 13), ODK(5, 14), ODK(6, 15), ODK(7, 16), ODK(8, 17), ODK(9, 18), ODK(10, 19),
+    ODK(4, 13), ODK(5, 14), MODK(4, 18), MODK(5, 19),
     {"p_vol", &p_vol, -24, 12, 0},                         /* build 92 (#19): This preset (older presets: 0 dB) */
     {"map_own", &p_map_own, -1, 1, 0},                     /* build 122 (#64): Follow Global off */
     /* build 139: the second Amp and Cab (od 100 + i: reported while in the chain); the Amps and Cabs in the Split's rows */
@@ -1337,7 +1353,7 @@ static void x_sync(void);                                  /* v58 (chain.h) */
 static struct preset pbuf OCRAM_BUF;
 static SDRAM_KEYS float key_default[NKEYS];
 static char preset_names[PRESET_COUNT][PRESET_NAME] OCRAM_BUF;
-static uint8_t preset_used[PRESET_COUNT];
+static uint8_t preset_used[PRESET_COUNT] OCRAM_BUF;
 static int hw_model;                                       /* the unit config's "BOOT JME=n": 1 full Dual Stomp, 2 Lite,
                                                               3 Tiny Stomp */
 static int tiny;                                           /* v61: model 3, the Tiny Stomp (tiny_setup) */
@@ -1886,7 +1902,7 @@ static const uint8_t low_bat_tab[] = {0, 5, 10, 20};
 static const uint8_t fsx_kind[] = {1, 1, 4, 4, 5, 5, 6, 6, 7, 8}, fsx_n[] = {2, 3, 2, 3, 2, 3, 2, 3, 2, 0};
 #define FS_X0         (FS_LOOP_B + 1)
 #define FS_PP         (FS_X0 + (int)sizeof fsx_n)          /* build 117 (#57): Per Preset (fsmap.h) */
-#define FS_LAST       (FS_PP + 11)                       /* OD/FX 4..10 on/off, then AMP, AMP 2, Comp, Comp 2 (build
+#define FS_LAST       (FS_PP + 11)                       /* OD/FX 4, 5 (then three unused) and Mod 4, 5 on/off, then AMP, AMP 2, Comp, Comp 2 (build
                                                               177): after Per Preset, so saved numbers
                                                               (and the pedals' actions, PA_JOB) keep theirs */
 _Static_assert(FS_PP == 29, "s_fs_r's default is Per Preset");
@@ -1909,7 +1925,8 @@ __attribute__((noipa)) static int fs_target(int a)          /* noipa: tests call
     int kind, n;
     if (a >= 2 && a < 2 + (int)NBLOCKS) kind = a - 2, n = -1;
     else if (a >= FS_X0 && a < FS_PP) kind = fsx_kind[a - FS_X0], n = fsx_n[a - FS_X0];
-    else if (a > FS_PP && a <= FS_PP + 7) kind = 1, n = 3 + a - FS_PP;
+    else if (a > FS_PP && a <= FS_PP + 2) kind = 1, n = 3 + a - FS_PP;   /* (PP+3..+5: were OD/FX 6..8) */
+    else if (a > FS_PP + 5 && a <= FS_PP + 7) kind = 5, n = a - FS_PP - 2;   /* build 186: Mod 4, 5 (were OD/FX 9, 10) */
     else if (a > FS_PP + 7 && a <= FS_LAST) kind = a > FS_PP + 9 ? 11 : 10, n = (a - FS_PP) & 1 ? 2 : -1;
     else return -1;
     if (kind == 8) return WAH_I;
@@ -1935,8 +1952,10 @@ static const char *lab_fs(int i)                           /* 0 / 1 presets, 2 +
         put(put(put(t, kind_name[i > FS_PP + 9 ? 11 : 10]), (i - FS_PP) & 1 ? " 2" : ""), " on/off");
         return t;
     }
+    if (i > FS_PP + 2 && i <= FS_PP + 5) return "Not used";
     if (i > FS_PP && i <= FS_PP + 7) {
-        put(fmt_u(put(t, "OD/FX "), (uint32_t)(3 + i - FS_PP)), " on/off");
+        int md = i > FS_PP + 5;
+        put(fmt_u(put(t, md ? "Mod " : "OD/FX "), (uint32_t)(md ? i - FS_PP - 2 : 3 + i - FS_PP)), " on/off");
         return t;
     }
     if (i >= FS_X0 && i < FS_PP) {                         /* build 115: "OD/FX 2 on/off", "Wah on/off" */
@@ -3312,7 +3331,7 @@ __attribute__((noipa)) static void ctl_feed(void)          /* every main-loop pa
             s_fs_mode = 1;
         }
         if (ctl_src_preset != SRC_MIDI && preset_cur >= 0 && preset_cur + sidx(&s_pc_off) < 128)
-            midi_send(MO_PC, 0xC0, (uint8_t)(preset_cur + sidx(&s_pc_off)), 0);
+            { if (preset_cur + sidx(&s_pc_off) < 128) midi_send(MO_PC, 0xC0, (uint8_t)(preset_cur + sidx(&s_pc_off)), 0); }
     }
     ctl_src_preset = SRC_PEDAL;
     int scene = scene_cur != ctl_last_scene;               /* a scene too: one event, not one per key */
@@ -3592,16 +3611,17 @@ __attribute__((noipa)) static void pk_update(struct picker *pk)   /* (noipa: tes
         return;
     }
     if (want == pk->loaded && !(want == M_USB && pk->usb_gen != pk->usb_gen_loaded) &&
-        !(want < M_USB && pk->slot_gen != pk->slot_gen_loaded))
+        !(want != M_USB && pk->slot_gen != pk->slot_gen_loaded))
         return;
     audio_dsp_pause(1);
     const uint8_t *blob;
     int n;
     const char *name;
     float loud;
-    if (want < M_USB) {
-        n = slot_load(pk->kind, want, rx_buf, sizeof rx_buf);
-        blob = rx_buf; name = pk->slot[want].name; loud = pk->slot[want].loudness;
+    if (want != M_USB) {
+        int s = M_SLOT(want);
+        n = slot_load(pk->kind, s, rx_buf, sizeof rx_buf);
+        blob = rx_buf; name = pk->slot[s].name; loud = pk->slot[s].loudness;
         pk->slot_gen_loaded = pk->slot_gen;
     } else {
         n = (int)pk->usb_len;
@@ -3611,9 +3631,9 @@ __attribute__((noipa)) static void pk_update(struct picker *pk)   /* (noipa: tes
     if (nam) light_unload_at(en);                         /* (v73: its memory is after the model's) */
     pk->err = n <= 0 ? -100 : nam ? nam_load_at(en, blob, (uint32_t)n) : ir_load_at(en, blob, (uint32_t)n);
     if (pk->err) { if (nam) nam_unload_at(en); else ir_unload_at(en); }
-    if (nam) amp_level_loaded(en, pk->err ? 0u : want < M_USB ? pk->slot[want].payload_crc : rd32le(pk->usb_image + 16), loud);   /* (#98: its
+    if (nam) amp_level_loaded(en, pk->err ? 0u : want != M_USB ? pk->slot[M_SLOT(want)].payload_crc : rd32le(pk->usb_image + 16), loud);   /* (#98: its
                                                               checksum, the slot header's: a learned level) */
-    if (nam && !pk->err && want < M_USB) light_try(en, want);   /* (rx_buf is free again: the model is in place) */
+    if (nam && !pk->err && want != M_USB) light_try(en, M_SLOT(want));   /* (rx_buf is free again: the model is in place) */
     if (nam) amp_sync();
     int k = 0;
     for (; k < 47 && name[k]; k++) pk->name[k] = name[k];
@@ -3934,7 +3954,7 @@ UI_COLD static void fx_fail_said(void)                             /* v75: an ef
     fxmods_slot(fxmods_fail_slot, &fi);
     static const char *const ITCM_RO bk[FXH_SLOTS] = {"OD/FX", "OD/FX", "OD/FX", "Mod", "Mod", "Mod", "Delay",
                                                       "Delay", "Delay", "Reverb", "Reverb",
-                                                      "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX",
+                                                      "OD/FX", "OD/FX", "OD/FX", "OD/FX", "OD/FX", "Mod", "Mod",
                                                       UI_AMPSIM, UI_AMPSIM, "Comp", "Comp", "EQ", "EQ", "EQ", "Wah", "Gate"};
     char m[48], *q = put(m, fi.name[0] ? fi.name : fxmods_fail_slot >= 0 && fxmods_fail_slot < FXH_SLOTS ?
                                                   bk[fxmods_fail_slot] : "Effect");

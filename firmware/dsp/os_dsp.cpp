@@ -197,7 +197,7 @@ extern "C" __attribute__((cold)) void dsp_init(float fs)
     fxh_init(fs);
     static const int kinds[FXH_SLOTS] = {fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_MOD, fxe::K_MOD, fxe::K_MOD,
                                          fxe::K_DLY, fxe::K_DLY, fxe::K_DLY, fxe::K_REV, fxe::K_REV,
-                                         fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD,
+                                         fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_MOD, fxe::K_MOD,
                                          fxe::K_AMP, fxe::K_AMP, fxe::K_COMP, fxe::K_COMP, fxe::K_EQ, fxe::K_EQ,
                                          fxe::K_EQ, fxe::K_WAH, fxe::K_GATE};
     for (int i = 0; i < FXH_SLOTS; i++) fxs[i] = {kinds[i], -1, 1.0f, false, 0.0f, false};
@@ -296,7 +296,7 @@ int slot_of(int inst)                                      /* an instance's engi
     case DSP_X0 + 7: return 8;
     case 7: return 9;
     case DSP_X0 + 8: return 10;
-    default: return inst >= DSP_X0 + 13 && inst < DSP_INST ? 11 + inst - (DSP_X0 + 13) : -1;   /* (OD/FX 4..10, AMP, Comp) */
+    default: return inst >= DSP_X0 + 13 && inst < DSP_INST ? 11 + inst - (DSP_X0 + 13) : -1;   /* (OD/FX 4..8, Mod 4 5, AMP, Comp) */
     }
 }
 
