@@ -376,21 +376,10 @@ UI_COLD __attribute__((noipa)) static int chain_add(int kind, int where)   /* th
         x_seen[i] = x_type[i];
         if (b == AMP2_I) xk[i][2] = s_def_amp; else xk[i][3] = s_def_cab;
     }
-    for (int i = 0; i < TV_N; i++) {                       /* #95: its type was deleted (or an AMP that has none
-                                                              yet): the first one there is */
-        if ((tv_x[i] < 0 ? tv_kind[i] : DSP_X0 + tv_x[i]) != b) continue;
-        int k = tv_k(tv_kind[i]);
-        const struct fxreg *g = fxreg_find(tv_kind[i], tv_val(i));
-        if (tv_gen != fxreg_gen()) tv_lists();
-        if ((g ? g->where == FXR_HIDDEN : tv_kind[i] == 10) && tv_n[k]) {       /* (the lowest number left: the factory's first, sorted or not) */
-            int32_t lo = tv_list[k][0];
-            for (int j = 1; j < tv_n[k]; j++) if (tv_list[k][j] < lo) lo = tv_list[k][j];
-            *tv_type[i] = (float)lo;
-        }
-    }
+    int has = tv_place(b, 1);                              /* #95, build 185: the first type installed */
     chain_normalize();
     names_update();
-    ui_message(inst_nm[b], " added");
+    ui_message(inst_nm[b], has ? " added" : ": no effect installed");
     return b;
 }
 __attribute__((noipa)) static void chain_remove(int b)
@@ -478,6 +467,16 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
         if ((q[1] == 'r') != (chain_free > 0.5f)) act_chain(1);
         q = "";
     } else if (word(q, "clear")) { act_chain_clear(1); q = ""; }
+    else if (word(q, "new")) {                         /* build 185: chain new <block>: a block the Manager just added */
+        q += 3;
+        while (*q == ' ') q++;
+        for (int b = 0; b < NINST; b++) {
+            const char *nm = chain_name[b], *t = q;
+            while (*nm && *nm == *t) { nm++; t++; }
+            if (!*nm && !*t && inst_in(b)) tv_place(b, 1);
+        }
+        q = "";
+    }
     else if (word(q, "empty") && chain_free > 0.5f) {  /* (the same, as a list) */
         for (int b = 0; b < NINST; b++) chain_pos[b] = -1.0f;
         chain_normalize(); names_update(); q = "";

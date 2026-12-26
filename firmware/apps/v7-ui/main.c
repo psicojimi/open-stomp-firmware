@@ -1659,6 +1659,7 @@ __attribute__((noipa)) static int preset_step(int dir)       /* noipa: tests cal
  * chain with no blocks, or the fixed chain; named "Preset NN", saved, and in use */
 static void names_update(void);
 static void x_sync(void);
+static int tv_place(int b, int always);                   /* (fxtypes.h) */
 __attribute__((noipa)) static int p_create(int i, int fr)   /* noipa: tests call it */
 {
     if (!flash_ok || i < 0 || i >= PRESET_COUNT || preset_used[i]) return -1;
@@ -1671,6 +1672,7 @@ __attribute__((noipa)) static int p_create(int i, int fr)   /* noipa: tests call
     cc_preset_clear();
     fsm_clear();                                           /* build 117 */
     if (fr) { chain_free = 1.0f; for (int b = 0; b < NINST; b++) chain_pos[b] = -1.0f; }
+    for (int b = 0; b < NINST; b++) tv_place(b, 0);        /* build 185: no type that isn't installed */
     chain_normalize();
     names_update();
     x_sync();

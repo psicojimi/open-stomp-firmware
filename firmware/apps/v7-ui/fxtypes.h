@@ -222,6 +222,24 @@ UI_COLD static int tv_defaults(int i)
     for (int j = 0; j < OSFX_MAX_KNOBS; j++) kv[j] = j < g->nknobs ? g->knob[j].def : 0.0f;
     return 1;
 }
+/* build 185: the first type in block b's list (as shown: what is installed). always: a block just added; else only
+ * when its type isn't there (a new preset). 0: nothing is installed for it */
+UI_COLD __attribute__((noipa)) static int tv_place(int b, int always)
+{
+    for (int i = 0; i < TV_N; i++) {
+        if ((tv_x[i] < 0 ? tv_kind[i] : DSP_X0 + tv_x[i]) != b) continue;
+        int k = tv_k(tv_kind[i]), there = 0;
+        if (tv_gen != fxreg_gen()) tv_lists();
+        if (!tv_n[k]) return 0;
+        for (int j = 0; j < tv_n[k]; j++) there |= tv_list[k][j] == tv_val(i);
+        if (always || !there) {
+            *tv_type[i] = (float)tv_list[k][0];
+            tv_seen[i] = -1;                               /* (the row follows the type, not the other way) */
+            tv_defaults(i);
+        }
+    }
+    return 1;
+}
 static float tv_seen_type[TV_M];
 static void tv_knobs_sync(void) { for (int b = 0; b < TV_M; b++) tv_seen_type[b] = *tv_type[b]; }   /* (a load: as loaded) */
 __attribute__((noipa)) static void tv_knobs_poll(void)    /* a main block's type changed here (not by a load) */
