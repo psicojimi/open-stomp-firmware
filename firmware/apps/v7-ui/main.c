@@ -1746,12 +1746,13 @@ static const uint8_t style_rows[UI_CSTYLE_COUNT] = {UI_CSTYLE_STOCK, UI_CSTYLE_A
                                                     UI_CSTYLE_VINTAGE, UI_CSTYLE_METRO, UI_CSTYLE_BLUEPRINT, UI_CSTYLE_TERMINAL,
                                                     UI_CSTYLE_NEON, UI_CSTYLE_INK, UI_CSTYLE_STAGE,
                                                     UI_CSTYLE_PUNK, UI_CSTYLE_SKATE, UI_CSTYLE_VALVES, UI_CSTYLE_ARCADE,
-                                                    UI_CSTYLE_VU, UI_CSTYLE_BRICKS, UI_CSTYLE_NOIR};
+                                                    UI_CSTYLE_VU, UI_CSTYLE_BRICKS, UI_CSTYLE_NOIR,
+    UI_CSTYLE_TAROT, UI_CSTYLE_POTIONS, UI_CSTYLE_TAPES, UI_CSTYLE_MODULAR};
 static const char *lab_ui_style(int i)
 {
     static const char *const nm[UI_CSTYLE_COUNT] = {"Original", "AEON", "LOFI", "BRUTAL", "SOFT", "GLASS", "BOARD", "RACK", "PADS",
                                                     "VINTAGE", "METRO", "BLUEPRINT", "TERMINAL", "NEON", "INK", "STAGE",
-                                                    "PUNK", "SKATE", "VALVES", "ARCADE", "VU", "BRICKS", "NOIR"};
+                                                    "PUNK", "SKATE", "VALVES", "ARCADE", "VU", "BRICKS", "NOIR", "TAROT", "POTIONS", "TAPES", "MODULAR"};
     return (i >= 0 && i < UI_CSTYLE_COUNT) ? nm[i] : "?";
 }
 #endif

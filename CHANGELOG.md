@@ -15,6 +15,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 192. Four more screen styles**: TAROT, POTIONS, TAPES and MODULAR.
 - **Build 191.** PUNK, SKATE, VALVES, ARCADE, VU, BRICKS and NOIR redrawn.
 - **Build 190. Seven more screen styles**: PUNK, SKATE, VALVES, ARCADE, VU, BRICKS and NOIR. VINTAGE is redrawn: every
   block has its section on the amp's panel, with all its knobs.

@@ -185,7 +185,7 @@ static const ui_custom_theme_t *page_pal UI_CUSTOM_OCRAM;  /* the colours of the
 /* a box's corner radius: what the caller asks for, as the style draws it */
 __attribute__((noinline)) static int style_r(int r, int w, int h)
 {
-    static const uint8_t UI_CUSTOM_RO rs[UI_CSTYLE_COUNT] = {0, 4, 6, 0, 8, 8, 5, 8, 0, 6, 5, 0, 2, 6, 0, 5, 0, 10, 6, 10, 4, 2, 2};
+    static const uint8_t UI_CUSTOM_RO rs[UI_CSTYLE_COUNT] = {0, 4, 6, 0, 8, 8, 5, 8, 0, 6, 5, 0, 2, 6, 0, 5, 0, 10, 6, 10, 4, 2, 2, 4, 5, 4, 2};
     static const uint8_t UI_CUSTOM_RO mw[4] = {0, 12, 16, 0};
     if (style_is(STY_SQUARE)) return 0;
     int k = rs[cur_style], lw = cur_style < UI_CSTYLE_BRUTAL ? mw[cur_style] : cur_style < UI_CSTYLE_BOARD ? 20 : 16;

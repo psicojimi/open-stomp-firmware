@@ -83,7 +83,11 @@ enum ui_custom_style_id {
     UI_CSTYLE_VU     = 20,
     UI_CSTYLE_BRICKS = 21,
     UI_CSTYLE_NOIR   = 22,
-    UI_CSTYLE_COUNT  = 23
+    UI_CSTYLE_TAROT  = 23,
+    UI_CSTYLE_POTIONS = 24,
+    UI_CSTYLE_TAPES  = 25,
+    UI_CSTYLE_MODULAR = 26,
+    UI_CSTYLE_COUNT  = 27
 };
 
 enum ui_custom_icon_id {

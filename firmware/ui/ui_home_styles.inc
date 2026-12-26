@@ -8,7 +8,9 @@
  *   VINTAGE    an amp's panel: every block's knobs                      STAGE      the number and the footswitches, huge
  *   NEON       four large scenes                                        INK        type only: the easiest to read in the sun
  *   PUNK       a plaster per block, a ransom-note name                  SKATE      a creature sticker per block
- *   NOIR       a rainy neon city, a tower per block
+ *   NOIR       a rainy neon city, a sign per block                      TAROT      a card per block
+ *   POTIONS    a bottle per block                                       TAPES      a cassette per block
+ *   MODULAR    a synth rack, patched
  *   VALVES     a glowing tube per block                                 BRICKS     a tower of bricks per block
  *   ARCADE     sprites on a screen, lit buttons                         VU         a studio rack of meters
  */
@@ -1392,12 +1394,347 @@ static void home_noir(uint16_t *fb, const ui_custom_home_state_t *st, const ui_c
     if (st->perf_focus == 6u) draw_focus(fb, 3, top - 3, 314, h + 4, t->accent);
 }
 
+/* ---- TAROT ---- a reading on velvet: the name on a parchment scroll, a card per block with its emblem, the pips its
+ * first setting; off: face down */
+static void draw_emblem(uint16_t *fb, int kind, int cx, int cy, int r, uint16_t c, uint16_t face)
+{
+    if (kind == 0) {                                       /* the sun */
+        for (int d = 0; d < 360; d += 45)
+            for (int k = r / 2 + 3; k <= r + 1; k++) fb_fill_rect(fb, cx + k * isin(d) / 256 - 1, cy - k * isin(d + 90) / 256 - 1, 2, 2, c);
+        draw_disc(fb, cx, cy, r / 2 + 1, c);
+    } else if (kind == 1) {                                /* the moon */
+        draw_disc(fb, cx, cy, r, c);
+        draw_disc(fb, cx + r / 2, cy - r / 3, r * 3 / 4 + 1, face);
+    } else if (kind == 2) {                                /* the star */
+        for (int k = -r; k <= r; k++) {
+            const int a = k < 0 ? -k : k, hw = (r - a) * (r - a) / (r + 2);
+            fb_fill_rect(fb, cx - hw, cy + k, 2 * hw + 1, 1, c);
+            fb_fill_rect(fb, cx + k, cy - hw, 1, 2 * hw + 1, c);
+        }
+    } else if (kind == 3) {                                /* the eye */
+        for (int k = -r; k <= r; k++) {
+            const int hh = (r * r - k * k) * 3 / (5 * r);
+            fb_fill_rect(fb, cx + k, cy - hh, 1, 2 * hh + 1, c);
+            if (hh > 2) fb_fill_rect(fb, cx + k, cy - hh + 2, 1, 2 * hh - 3, face);
+        }
+        draw_disc(fb, cx, cy, r / 3 + 1, c);
+    } else if (kind == 4) {                                /* the crown */
+        for (int k = -1; k <= 1; k++) {
+            draw_tri(fb, cx + k * (r - 3), cy - r + (k ? 3 : 0), 4, r + (k ? -3 : 0), 1, c);
+            draw_disc(fb, cx + k * (r - 3), cy - r + (k ? 3 : 0), 2, c);
+        }
+        fb_fill_rect(fb, cx - r + 1, cy, 2 * r - 1, r / 2 + 1, c);
+    } else {                                               /* the bolt */
+        for (int k = 0; k <= r; k++) {
+            fb_fill_rect(fb, cx + r / 3 - k * r * 2 / (3 * r), cy - r + k, 6, 1, c);
+            fb_fill_rect(fb, cx + r / 3 - k * r * 2 / (3 * r), cy + k, 6, 1, c);
+        }
+        fb_fill_rect(fb, cx - r / 2, cy - 1, r + 4, 3, c);
+    }
+}
+
+static void home_tarot(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    const uint16_t gold = C565(0xD8, 0xB0, 0x40), velvet = t->is_light ? C565(0x88, 0x60, 0xA8) : C565(0x24, 0x0C, 0x38);
+    const uint16_t cream = C565(0xF4, 0xE8, 0xC8);
+    fb_fill_rect(fb, 0, y - 3, UI_CUSTOM_W, end - y + 3, velvet);
+    for (int k = 0; k < 60; k++) {                         /* stars */
+        const int sx = (k * 137 + 11) % 316, sy = y + (k * 61) % (end - y - 3);
+        fb_fill_rect(fb, sx, sy, 1, 1, gold);
+        if (!(k % 6)) { fb_fill_rect(fb, sx - 2, sy, 5, 1, gold); fb_fill_rect(fb, sx, sy - 2, 1, 5, gold); }
+    }
+    ui_custom_theme_t p = *t;                              /* the scroll */
+    p.text = C565(0x30, 0x14, 0x08); p.muted = C565(0x60, 0x40, 0x20); p.accent = C565(0x98, 0x10, 0x20); p.surface = cream;
+    fb_fill_rect(fb, 14, y + 1, 292, 38, cream);
+    fb_fill_rect(fb, 14, y + 3, 292, 1, gold);
+    fb_fill_rect(fb, 14, y + 36, 292, 1, gold);
+    for (int k = 0; k < 2; k++) {                          /* (its rolls) */
+        const int rx = k ? 302 : 6;
+        fb_rbox_aa(fb, rx, y - 2, 12, 44, 6, C565(0xC8, 0xA8, 0x70));
+        fb_fill_rect(fb, rx + 3, y + 2, 3, 36, cream);
+        draw_disc(fb, rx + 6, y - 1, 3, gold);
+        draw_disc(fb, rx + 6, y + 41, 3, gold);
+    }
+    draw_preset(fb, 20, y + 1, 280, 38, st, &p);
+    if (st->perf_focus == 1u) draw_focus(fb, 3, y - 3, 314, 48, t->accent);
+    y += 47;
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    const int pw = chain_cells(st, 8, 304, 48, 7, c, &xs, &xm), w = pw - (pw > 30 ? 5 : 2);
+    ids_fit(st, w - 4);
+    if (st->has_split) draw_fork(fb, xs, xm, my - 1, h / 4 - 1, 2, gold);
+    for (int i = 0; i < st->block_count; i++) {
+        const ui_custom_block_t *b = &st->blocks[i];
+        const bool on = c[i].on;
+        const int hh = c[i].row ? h / 2 - 2 : h - 8;
+        const int top = c[i].row == 1 ? y : c[i].row ? my + 1 : y + (on ? 1 : 6), x = c[i].x - w / 2, cx = c[i].x;
+        fb_rbox_aa(fb, x + 2, top + 3, w, hh, 4, C565(0x10, 0x04, 0x18));
+        fb_rbox_aa(fb, x, top, w, hh, 4, on ? gold : C565(0x80, 0x70, 0x48));
+        const uint16_t face = on ? cream : C565(0x38, 0x1C, 0x50);
+        fb_rbox_aa(fb, x + 2, top + 2, w - 4, hh - 4, 3, face);
+        if (on) {
+            const bool room = hh >= 60;
+            if (room) {
+                int r = w / 2 - 4;
+                if (r > 13) r = 13;
+                fb_draw_rrect(fb, x + 4, top + 4, w - 8, hh - 27, 2, b->color, 1);
+                draw_emblem(fb, i % 6, cx, top + 4 + (hh - 27) / 2 - 3, r, blend565(b->color, 0, 60), face);
+                const int n = w >= 30 ? 4 : 3, lit = 1 + pct_of(b, 0) * (n - 1) / 100;
+                for (int k = 0; k < n; k++) {
+                    const int px = cx - (n - 1) * 7 / 2 + k * 7, py = top + hh - 29;
+                    draw_tri(fb, px, py, 3, 4, 1, k < lit ? blend565(b->color, 0, 60) : C565(0xC8, 0xB8, 0x98));
+                    draw_tri(fb, px, py + 6, 3, 4, -1, k < lit ? blend565(b->color, 0, 60) : C565(0xC8, 0xB8, 0x98));
+                }
+            }
+            const int ly = room ? top + hh - 19 : top + (hh - 15) / 2;
+            fb_fill_rect(fb, x + 2, ly, w - 4, 15, b->color);
+            draw_id(fb, cx, ly, 15, w - 5, b->id, ink_over(b->color));
+        } else {
+            for (int yy = top + 4; yy < top + hh - 4; yy++)          /* the back's lattice */
+                for (int xx = x + 4; xx < x + w - 4; xx++)
+                    if (!((xx + yy) % 7) || !((xx - yy + 700) % 7)) fb_px(fb, xx, yy, C565(0x80, 0x60, 0x90));
+            const int ly = top + (hh - 15) / 2;
+            fb_fill_rect(fb, x + 2, ly, w - 4, 15, face);
+            draw_id(fb, cx, ly, 15, w - 5, b->id, C565(0xB8, 0xA8, 0xC0));
+        }
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 2, 314, h + 2, t->accent);
+}
+
+/* ---- POTIONS ---- an alchemist's shelf: a bottle per block, filled to its first setting; off: empty */
+static int bottle_half(int kind, int k, int h, int hw)     /* its half width, k rows under its mouth */
+{
+    const int nk = hw / 3 + 2, neck = h / 4;
+    if (k < neck) return nk;
+    if (kind == 0) {                                       /* a round flask on its long neck */
+        const int cy = h - hw - 1, d = k - cy;
+        if (d < -hw) return nk;
+        const int v = d > hw ? 0 : isqrt_i(hw * hw - d * d);
+        return d < 0 && v < nk ? nk : v;
+    }
+    const int in = kind == 1 ? 0 : 2, sh = k - neck, low = h - 1 - k;
+    int v = hw - in;
+    if (sh < 8) v = nk + (v - nk) * (sh + 1) / 8;          /* shoulders */
+    if (low < (kind == 1 ? 3 : 8)) v -= (kind == 1 ? 3 : 8) - low - (kind == 2 ? low / 2 : 0);
+    return v;
+}
+
+static void home_potions(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    const uint16_t stone = t->is_light ? C565(0xC8, 0xBC, 0xA8) : C565(0x24, 0x20, 0x2C), mortar = blend565(stone, 0, 90);
+    const uint16_t wood = C565(0x80, 0x4C, 0x24), parch = C565(0xF0, 0xE0, 0xB8);
+    fb_fill_rect(fb, 0, y - 3, UI_CUSTOM_W, end - y + 3, stone);
+    for (int yy = y + 8, row = 0; yy < end; yy += 14, row++) {           /* the wall */
+        fb_fill_rect(fb, 0, yy, UI_CUSTOM_W, 2, mortar);
+        for (int x = row & 1 ? 14 : 34; x < 320; x += 40) fb_fill_rect(fb, x, yy - 12, 2, 12, mortar);
+    }
+    for (int k = 0; k < 2; k++) fb_fill_rect(fb, k ? 282 : 36, y - 4, 2, 8, C565(0xC0, 0xA0, 0x60));      /* the sign's ropes */
+    fb_rbox_aa(fb, 6, y + 1, 308, 40, 5, C565(0x40, 0x22, 0x10));
+    fb_rbox_aa(fb, 8, y + 3, 304, 36, 4, wood);
+    ui_custom_theme_t p = *t;
+    p.text = C565(0x30, 0x18, 0x04); p.muted = C565(0x60, 0x44, 0x20); p.accent = C565(0x90, 0x18, 0x10); p.surface = parch;
+    fb_rbox_aa(fb, 14, y + 5, 292, 32, 3, parch);
+    for (int k = 0; k < 4; k++) screw(fb, k & 1 ? 309 : 11, k & 2 ? y + 33 : y + 8);
+    draw_preset(fb, 18, y + 2, 284, 38, st, &p);
+    if (st->perf_focus == 1u) draw_focus(fb, 3, y - 2, 314, 46, t->accent);
+    y += 45;
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    const int pw = chain_cells(st, 8, 304, 48, 7, c, &xs, &xm), w = pw - (pw > 30 ? 4 : 2);
+    ids_fit(st, w - 4);
+    if (st->has_split) draw_fork(fb, xs, xm, my - 1, h / 4 - 1, 3, C565(0xB8, 0x80, 0x38));     /* copper pipes */
+    for (int i = 0; i < st->block_count; i++) {
+        const ui_custom_block_t *b = &st->blocks[i];
+        const bool on = c[i].on;
+        const int kind = i % 3, cx = c[i].x, hw = w / 2;
+        const int base = c[i].row == 1 ? my - 3 : end - 8, hh = c[i].row ? h / 2 - 10 : h - 14 - (i % 2) * 5, top = base - hh;
+        if (c[i].row == 1) fb_fill_rect(fb, cx - hw - 3, base, w + 6, 4, wood);
+        const uint16_t glass = on ? C565(0xC8, 0xE0, 0xF0) : C565(0x78, 0x7C, 0x88), in = blend565(stone, 0, 120);
+        const int level = hh - 3 - (hh * 3 / 4 - 4) * (25 + pct_of(b, 0) * 3 / 4) / 100;
+        if (on) tint_disc(fb, cx, base - hw, hw + 3, b->color, 60);
+        for (int k = 0; k < hh; k++) {
+            const int v = bottle_half(kind, k, hh, hw);
+            if (v <= 0) continue;
+            fb_fill_rect(fb, cx - v, top + k, 2 * v, 1, glass);
+            if (v > 2 && k < hh - 2) {
+                const uint16_t l = on && k >= level ? (k < level + 3 ? blend565(b->color, 0xFFFF, 110) : blend565(b->color, 0, (k - level) * 120 / hh)) : in;
+                fb_fill_rect(fb, cx - v + 2, top + k, 2 * v - 4, 1, l);
+            }
+            if (k > hh / 4 + 6 && k < hh - 6 && v > 6) fb_tint_rect(fb, cx - v + 3, top + k, 2, 1, 0xFFFF, 150);
+        }
+        for (int k = 0; on && k < 5; k++) {                /* bubbles */
+            const int by = hh - 6 - (k * 11 + i * 7) % (hh - level - 6 > 0 ? hh - level - 6 : 1);
+            fb_fill_rect(fb, cx - 4 + (k * 7 + i) % 9, top + by, 2, 2, 0xFFFF);
+        }
+        const int nk = hw / 3 + 2;
+        fb_fill_rect(fb, cx - nk - 1, top, 2 * nk + 2, 3, glass);
+        fb_rbox_aa(fb, cx - nk + 1, top - 6, 2 * nk - 2, 8, 2, C565(0xB0, 0x78, 0x40));   /* the cork */
+        fb_fill_rect(fb, cx - nk + 2, top - 5, 2 * nk - 4, 2, C565(0xD8, 0xA8, 0x68));
+        const int ly = base - (hh >= 60 ? 24 : 17);        /* its label */
+        fb_fill_rect(fb, cx - hw, ly, w, 14, on ? parch : C565(0x98, 0x90, 0x80));
+        fb_fill_rect(fb, cx - hw, ly, w, 2, on ? b->color : C565(0x58, 0x54, 0x50));
+        draw_id(fb, cx, ly + 1, 13, w - 2, b->id, BLACK);
+    }
+    fb_fill_rect(fb, 0, end - 8, UI_CUSTOM_W, 8, wood);    /* the shelf */
+    fb_fill_rect(fb, 0, end - 8, UI_CUSTOM_W, 2, C565(0xB8, 0x80, 0x48));
+    for (int x = 4; x < 310; x += 26) fb_fill_rect(fb, x, end - 4 + (x % 3) - 1, 16, 1, C565(0x50, 0x2C, 0x10));
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 2, 314, h + 2, t->accent);
+}
+
+/* ---- TAPES ---- a mixtape: the name written on its card, a cassette per block standing up, the tape on its reels the
+ * first two settings; off: blank */
+static void draw_reel(uint16_t *fb, int cx, int cy, int r, int pct, bool on)
+{
+    const int tr = r * (5 + pct / 20) / 10;                /* the tape wound on it */
+    draw_disc(fb, cx, cy, r, C565(0x08, 0x08, 0x0A));
+    draw_disc(fb, cx, cy, tr, on ? C565(0x70, 0x40, 0x28) : C565(0x38, 0x30, 0x2C));
+    const int hr = r / 2 > 3 ? r / 2 : 3;
+    draw_disc(fb, cx, cy, hr, on ? 0xFFFF : C565(0x90, 0x90, 0x90));
+    for (int d = 0; d < 360; d += 60)
+        for (int k = 1; k < hr; k++) fb_fill_rect(fb, cx + k * isin(d + pct * 2) / 256, cy - k * isin(d + 90 + pct * 2) / 256, 1, 1, BLACK);
+    draw_disc(fb, cx, cy, 1, BLACK);
+}
+
+static void home_tapes(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    const uint16_t card = C565(0xF4, 0xEC, 0xD8), deck = t->is_light ? C565(0xB8, 0xB4, 0xAC) : C565(0x20, 0x20, 0x26);
+    fb_fill_rect(fb, 0, y + 43, UI_CUSTOM_W, end - y - 43, deck);
+    for (int yy = y + 46; yy < end - 2; yy += 5)           /* the speaker's holes */
+        for (int x = 3 + (yy % 10 ? 2 : 0); x < 318; x += 5) fb_fill_rect(fb, x, yy, 2, 2, blend565(deck, 0, 120));
+    ui_custom_theme_t p = *t;                              /* the card: ruled, two stripes */
+    p.text = C565(0x10, 0x20, 0x70); p.muted = C565(0x60, 0x58, 0x50); p.accent = C565(0xD0, 0x20, 0x20); p.surface = card;
+    fb_rbox_aa(fb, 6, y - 1, 308, 43, 4, card);
+    fb_fill_rect(fb, 10, y + 34, 300, 1, C565(0x90, 0xB0, 0xD8));
+    fb_fill_rect(fb, 6, y + 36, 308, 3, C565(0xE8, 0x58, 0x20));
+    fb_fill_rect(fb, 6, y + 39, 308, 3, C565(0x18, 0x90, 0x98));
+    draw_preset(fb, 14, y, 292, 35, st, &p);
+    if (st->perf_focus == 1u) draw_focus(fb, 3, y - 3, 314, 48, t->accent);
+    y += 46;
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    const int pw = chain_cells(st, 8, 304, 48, 7, c, &xs, &xm), w = pw - (pw > 30 ? 4 : 2);
+    ids_fit(st, w - 4);
+    if (st->has_split) draw_fork(fb, xs, xm, my - 1, h / 4 - 1, 3, C565(0x70, 0x40, 0x28));     /* the tape */
+    else if (st->block_count) fb_fill_rect(fb, 4, my - 1, 312, 3, C565(0x70, 0x40, 0x28));
+    for (int i = 0; i < st->block_count; i++) {
+        const ui_custom_block_t *b = &st->blocks[i];
+        const bool on = c[i].on;
+        const int hh = c[i].row ? h / 2 - 3 : h - 4, cy = c[i].row == 1 ? y + h / 4 : c[i].row ? y + h * 3 / 4 : my;
+        const int top = cy - hh / 2, x = c[i].x - w / 2, cx = c[i].x;
+        const uint16_t shell = C565(0x30, 0x30, 0x38), label = on ? b->color : C565(0x68, 0x68, 0x70);
+        fb_rbox_aa(fb, x + 2, top + 2, w, hh, 4, BLACK);
+        fb_rbox_aa(fb, x, top, w, hh, 4, on ? C565(0xA8, 0xAC, 0xB8) : C565(0x58, 0x58, 0x60));
+        fb_rbox_aa(fb, x + 1, top + 1, w - 2, hh - 2, 3, shell);
+        fb_fill_rect(fb, x + 3, top + 6, w - 6, hh - 12, label);
+        fb_fill_rect(fb, x + 3, top + 6, 3, hh - 12, on ? blend565(label, 0xFFFF, 100) : label);
+        for (int k = 0; k < 4; k++) fb_fill_rect(fb, k & 1 ? x + w - 5 : x + 3, k & 2 ? top + hh - 5 : top + 3, 2, 2, SILVER);
+        const bool reels = hh >= 70;
+        const int ly = top + (hh - 15) / 2;
+        if (reels) {
+            int r = (w - 8) / 2;
+            if (r > (hh - 15) / 4 - 4) r = (hh - 15) / 4 - 4;
+            if (r > 12) r = 12;
+            const int uy = (top + 6 + ly) / 2, dy = (ly + 15 + top + hh - 6) / 2;
+            fb_rbox_aa(fb, cx - r - 2, uy - r - 2, 2 * r + 4, dy - uy + 2 * r + 4, r + 2, C565(0x18, 0x18, 0x1C));   /* the window */
+            draw_reel(fb, cx, uy, r, pct_of(b, 0), on);
+            draw_reel(fb, cx, dy, r, pct_of(b, 1), on);
+        }
+        fb_fill_rect(fb, x + 2, ly, w - 4, 15, on ? card : C565(0x90, 0x8C, 0x84));
+        draw_id(fb, cx, ly, 15, w - 5, b->id, BLACK);
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 2, 314, h + 2, t->accent);
+}
+
+/* ---- MODULAR ---- a synth rack: an LCD, a module per block with two knobs and its lamp, patch cables from each to the
+ * next */
+static void draw_jack(uint16_t *fb, int x, int y)
+{
+    draw_disc(fb, x, y, 4, C565(0x50, 0x54, 0x60));
+    draw_disc(fb, x, y, 3, SILVER);
+    draw_disc(fb, x, y, 2, BLACK);
+}
+
+static void draw_cable(uint16_t *fb, int x0, int x1, int y, int sag, uint16_t c)
+{
+    const int n = (x1 - x0) * 2;
+    for (int k = 0; k <= n; k++) {
+        const int x = x0 + k / 2, yy = y + 4 * sag * k * (n - k) / (n * n);
+        fb_fill_rect(fb, x, yy + 1, 3, 3, BLACK);
+        fb_fill_rect(fb, x - 1, yy - 1, 3, 3, c);
+    }
+    draw_disc(fb, x0, y, 3, c);
+    draw_disc(fb, x1, y, 3, c);
+}
+
+static void home_modular(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    const uint16_t lcd = C565(0x98, 0xC8, 0x38), ink = C565(0x10, 0x24, 0x08), rail = C565(0x70, 0x74, 0x80);
+    ui_custom_theme_t p = *t;                              /* the LCD */
+    p.text = ink; p.muted = C565(0x34, 0x50, 0x18); p.accent = ink; p.surface = lcd;
+    fb_rbox_aa(fb, 4, y - 2, 312, 45, 6, C565(0x14, 0x14, 0x18));
+    fb_rbox_aa(fb, 10, y + 2, 300, 37, 3, lcd);
+    for (int yy = y + 4; yy < y + 38; yy += 3) fb_tint_rect(fb, 10, yy, 300, 1, 0, 22);
+    draw_preset(fb, 14, y + 2, 292, 37, st, &p);
+    if (st->perf_focus == 1u) draw_focus(fb, 2, y - 4, 316, 49, t->accent);
+    y += 46;
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    fb_fill_rect(fb, 0, y - 1, UI_CUSTOM_W, h + 1, C565(0x0C, 0x0C, 0x10));
+    const int pw = chain_cells(st, 8, 304, 48, 7, c, &xs, &xm), w = pw - 2;
+    ids_fit(st, w - 4);
+    for (int k = 0; k < 2; k++) {                          /* the rails */
+        const int ry = k ? end - 6 : y;
+        fb_fill_rect(fb, 0, ry, UI_CUSTOM_W, 6, rail);
+        fb_fill_rect(fb, 0, ry, UI_CUSTOM_W, 1, SILVER);
+        for (int x = 8; x < 320; x += 16) draw_disc(fb, x, ry + 3, 2, C565(0x20, 0x20, 0x24));
+    }
+    if (st->has_split) draw_fork(fb, xs, xm, my - 1, h / 4 - 1, 3, ACID);
+    int jy[UI_CUSTOM_MAX_BLOCKS], jd[UI_CUSTOM_MAX_BLOCKS];
+    for (int i = 0; i < st->block_count; i++) {
+        const ui_custom_block_t *b = &st->blocks[i];
+        const bool on = c[i].on;
+        const int top = c[i].row == 1 ? y + 4 : c[i].row ? my + 1 : y + 7, hh = c[i].row ? h / 2 - 5 : h - 14;
+        const int x = c[i].x - w / 2, cx = c[i].x;
+        const uint16_t face = on ? C565(0xD8, 0xDC, 0xE0) : C565(0x58, 0x5C, 0x64);
+        fb_fill_rect(fb, x, top, w, hh, face);
+        fb_fill_rect(fb, x + w - 1, top, 1, hh, C565(0x40, 0x44, 0x4C));
+        fb_fill_rect(fb, x, top, w, 15, on ? b->color : C565(0x30, 0x34, 0x3C));      /* its name */
+        draw_id(fb, cx, top, 15, w - 2, b->id, on ? ink_over(b->color) : SILVER);
+        jy[i] = top + hh - 7;
+        jd[i] = w >= 24 ? w / 4 + 1 : 4;
+        if (hh >= 70) {
+            int r = (w - 6) / 2;
+            if (r > 11) r = 11;
+            if (r > (hh - 48) / 4) r = (hh - 48) / 4;
+            for (int k = 0; k < 2; k++)
+                if (b->params[k].valid)
+                    draw_knob(fb, cx, top + 20 + r + k * (2 * r + 6), r, b->params[k].pct, BLACK, on ? C565(0x28, 0x2A, 0x30) : C565(0x40, 0x42, 0x48), 0xFFFF, C565(0x60, 0x60, 0x68));
+        }
+        const int led = hh >= 70 ? top + hh - 19 : top + 19;
+        draw_disc(fb, cx, led, 3, BLACK);
+        draw_disc(fb, cx, led, 2, on ? C565(0xFF, 0x30, 0x20) : C565(0x40, 0x10, 0x10));
+        if (hh >= 34) { draw_jack(fb, cx - jd[i], jy[i]); draw_jack(fb, cx + jd[i], jy[i]); }
+    }
+    for (int i = 0, k = 0; i + 1 < st->block_count; i++) {             /* the cables */
+        if (c[i].row || c[i + 1].row || (st->has_split && st->blocks[i + 1].is_post != st->blocks[i].is_post)) continue;
+        const uint16_t cc = k % 3 == 0 ? C565(0xFF, 0xC8, 0x10) : k % 3 == 1 ? C565(0xE8, 0x20, 0x40) : C565(0x10, 0xC0, 0xE0);
+        k++;
+        draw_cable(fb, c[i].x + jd[i], c[i + 1].x - jd[i + 1], jy[i], 9, cc);
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 2, y - 1, 316, h + 1, t->accent);
+}
+
 __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t)
 {
     typedef void (*home_fn)(uint16_t *, const ui_custom_home_state_t *, const ui_custom_theme_t *, int, int);
     static const home_fn UI_CUSTOM_RO homes[] = {home_board, home_metro, home_terminal, home_vintage, home_neon, home_ink,
                                                  home_rack, home_pads, home_blueprint, home_stage,
-                                                 home_punk, home_skate, home_valves, home_arcade, home_vu, home_bricks, home_noir};
+                                                 home_punk, home_skate, home_valves, home_arcade, home_vu, home_bricks, home_noir,
+                                                 home_tarot, home_potions, home_tapes, home_modular};
     _Static_assert(sizeof(homes) / sizeof(homes[0]) == UI_CSTYLE_COUNT - UI_CSTYLE_BOARD, "a Home for each style");
     ui_style_backdrop(fb, t);
     draw_perf_top(fb, st, t, 8);
