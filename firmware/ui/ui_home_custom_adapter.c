@@ -72,6 +72,9 @@ static struct {
     int8_t last_bat_pct;
 } adp UI_CUSTOM_OCRAM;
 
+static const struct osfx_skin *(*skin_of)(const volatile float *v);
+void ui_custom_set_skin_hook(const struct osfx_skin *(*of)(const volatile float *v)) { skin_of = of; }
+
 /* ---- Tiny freestanding string & math helpers --------------------------------------------------- */
 UI_CUSTOM_FN static char to_up(char c)
 {
@@ -488,6 +491,8 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
     dst->is_post = is_post;
     dst->empty = false;
     dst->model[0] = '\0';
+    dst->skin = 0;
+    dst->skin_key = 0;
 
     for (int k = 0; k < 3; k++) {
         dst->params[k].valid = false;
@@ -502,6 +507,12 @@ UI_CUSTOM_FN static void populate_block(const ui_fw_view_t *fw, int b, uint8_t l
 
     int start_p = 0;
     if (prms[0].fmt == UI_LIST && prms[0].label && prms[0].v) {
+        if (skin_of && (dst->skin = skin_of(prms[0].v))) {
+            const uint8_t *q = (const uint8_t *)dst->skin;
+            uint32_t h = 2166136261u;
+            for (unsigned i = 0; i < sizeof *dst->skin; i++) h = (h ^ q[i]) * 16777619u;
+            dst->skin_key = h;
+        }
         ui_label_p = &prms[0];
         a_put_up_n(dst->model, (int)sizeof(dst->model),
                    strip_slot_num(prms[0].label(a_round(*prms[0].v))));

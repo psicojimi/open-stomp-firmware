@@ -250,6 +250,45 @@ effect not in the chain takes no RAM, no code space and no CPU time.
   instances leaving the chain. The two runs match sample for sample, both sides, with the output Mono and Stereo;
   Mono gives what build 76 gave, bit for bit.
 
+## Skins: how BOARD draws the effect
+
+An effect may carry its own pedal look, shown by the screen style BOARD (firmware build 194 or later). It is data in
+the `.osfx`: it changes neither the sound nor the knobs, older firmware ignores it, and a new one needs no firmware
+update. Declare it at file scope, after `OS_EFFECT`, at most one per file:
+
+```cpp
+static const char *const kArt[16] = {/* 16 rows of 16 characters, '#' lit, '.' not */};
+static const char *const kArtCompact[12] = {/* 12 rows of 12 */};
+
+OS_SKIN(os::Skin(0x2E7D32, 0xF4E7C1)          // body, accent: 0xRRGGBB
+            .normal(os::Shape::Arch, os::Pattern::Stripes, os::Cap::Cream, os::Plate::Dark, kArt)
+            .compact(os::Shape::Round, os::Pattern::Frame, os::Plate::Dark, kArtCompact));
+```
+
+| Field | Values |
+|---|---|
+| `os::Shape` | `Round`, `Square`, `Chamfer` (cut corners), `Arch` (domed top) |
+| `os::Pattern` (in the accent) | `Plain`, `Stripes`, `Pinstripes`, `Diagonal`, `Checks`, `Dots`, `TwoTone` (top 45 %), `Zigzag`, `Frame` |
+| `os::Cap` (the two knobs, normal view) | `Black`, `Cream`, `Chrome`, `Accent` |
+| `os::Plate` (behind the block's short name) | `None`, `Light`, `Dark` |
+| emblem (optional) | drawn in the accent with a thin contrasting line round it |
+
+* **Normal view**: pedals 71 to 84 px high and 44 px wide (up to 6 blocks), 33 (8), 26 (10), 21 (12). From the top:
+  knobs (the effect's first two continuous ones), the 16x16 emblem, the block's name (OD, MOD...; not the effect's),
+  LED and footswitch.
+* **Compact view**: pedals under 60 px (45 to 59: a Split's rows while scenes or footswitches show). Emblem 12x12,
+  name, LED; no knobs.
+* Give one view only and the other uses its shape, pattern, plate and emblem (scaled).
+* Without `OS_SKIN`, an installed effect gets a look made from its id. One installed over a factory effect's id without
+  a skin keeps the factory's look.
+
+```sh
+tools/osfx.py preview my_effect.h     # my_effect-skin.png: the firmware's own drawing code, run on the computer
+tools/osfx.py build my_effect.h       # the .osfx, the skin in it (76 bytes, at the end of its code)
+```
+
+`preview` also needs `make` and a C compiler. File layout: `struct osfx_skin` in `os/osfx_abi.h`.
+
 ## Status
 
 The library covers every effect block: eight of the firmware's effects are rewritten on it in `effects/`, at least

@@ -1805,6 +1805,18 @@ static int ctl_key_of(volatile float *v);
 static const struct ui_param *kind_rows(int kind, int t, uint8_t *n);   /* (chain.h) */
 static int xslot(int kind, const volatile float *v);
 #include "fxtypes.h"                                       /* v77: Type rows from the registry */
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* build 194: BOARD draws an installed effect with its skin (factory ones as before) */
+static const struct osfx_skin *app_skin(const volatile float *v)
+{
+    for (int i = 0; i < TV_N; i++)
+        if (v == &tv_ui[i]) {
+            const struct fxreg *g = fxreg_find(tv_kind[i], tv_val(i));
+            return g && g->where == FXR_INSTALLED && g->skin.magic ? &g->skin : 0;
+        }
+    return 0;
+}
+#endif
 #include "chain.h"                                         /* v58: the free chain */
 
 /* ---- pedal settings (SYS page): not part of presets; saved by name in their own flash sector -------
@@ -4458,6 +4470,9 @@ int main(void)
     if (tiny) ui_set_menu(menu_page);                       /* v62: knob only (prefs_apply: the icon, a hold) */
 #endif
     ui_set_info(info_line);
+#ifdef OPENSTOMP_CUSTOM_HOME
+    ui_custom_set_skin_hook(app_skin);
+#endif
     prefs_apply();
     theme_apply();
     perf_apply();                                           /* (as saved) */

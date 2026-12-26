@@ -86,6 +86,14 @@ static std::vector<float> arena(16u << 20);                    /* 64 MB: what it
 alignas(64) static unsigned char obj[1 << 20];
 
 static void json_str(const char *s) { putchar('"'); for (; *s; s++) { if (*s == '"' || *s == '\\') putchar('\\'); putchar(*s); } putchar('"'); }
+extern const os::Skin os_effect_skin __attribute__((weak));   /* (OS_SKIN, when the effect has one) */
+static void json_face(const char *key, const os::Face &f, int n) {
+    printf(", \"%s\": ", key);
+    if (!f.on) { printf("null"); return; }
+    printf("{\"shape\": %d, \"pattern\": %d, \"cap\": %d, \"plate\": %d, \"art\": [", (int)f.shape, (int)f.pattern, (int)f.cap, (int)f.plate);
+    for (int i = 0; f.art && i < n; i++) { if (i) printf(", "); json_str(f.art[i] ? f.art[i] : ""); }
+    printf("]}");
+}
 int main(int argc, char **argv)
 {
     if (D.size > sizeof obj) { fprintf(stderr, "the effect is over 1 MB\n"); return 2; }
@@ -110,7 +118,14 @@ int main(int argc, char **argv)
             for (int j = 0; k->label(j); j++) { if (j) printf(", "); json_str(k->label(j)); }
             printf("]}");
         }
-        printf("]}\n");
+        printf("], \"skin\": ");
+        if (const os::Skin *sk = &os_effect_skin) {
+            printf("{\"body\": %u, \"accent\": %u", (unsigned)sk->body, (unsigned)sk->accent);
+            json_face("normal", sk->normal_, 16);
+            json_face("compact", sk->compact_, 12);
+            printf("}");
+        } else printf("null");
+        printf("}\n");
         return 0;
     }
     if (argc >= 7 && !strcmp(argv[1], "run")) {                /* run in.f32 out.f32 knobs.f32 on.u8 nk [chans] */
@@ -312,6 +327,9 @@ def cmd_info(a):
     print(f"  about: {inf['about'] or '(none: add .about(\"...\") to its Info)'}")
     if not inf["ok"]:
         print("  refused: it asks for more memory than the arena, or has more than 16 knobs")
+    views = [n for n in ("normal", "compact") if (inf.get("skin") or {}).get(n)]
+    skin_bytes(inf)
+    print(f"  skin: {' + '.join(views) if views else '(none: the pedal makes one up from the id)'}")
     print(f"  object {inf['size']:,} bytes; memory it takes {inf['memory']:,} bytes"
           + (f"; warms up {inf['warm_ms']} ms after a restart" if inf["warm_ms"] else ""))
     for k in inf["knobs"]:
@@ -515,7 +533,7 @@ def cmd_bench(a):
             sh(["arm-none-eabi-gcc", *dspflags.split(), "-c", c, "-o", o], f"compiling {os.path.basename(c)}", cwd=FW)
             objs.append(o)
         r = subprocess.run(["arm-none-eabi-g++", *cxxflags.split(), "-Wno-error", "-I" + SDK, f'-DEFFECT_PATH="{path}"',
-                            f"-DEFFECT_NAME={name}", "-nostdlib", "-Wl,--no-warn-rwx-segments", "-T",
+                            f"-DEFFECT_NAME={name}", "-DOSFX_NO_SKIN", "-nostdlib", "-Wl,--no-warn-rwx-segments", "-T",
                             os.path.join(SDK, "bench/sdk_bench.ld"), src, *objs, daisy_lib(True), "-lm", "-lgcc", "-o", elf],
                            cwd=FW, capture_output=True, text=True)
         if r.returncode:
@@ -597,7 +615,8 @@ CALL_SIZE = 4 * (12 + 8 + 64 + 64 + 8)              # struct osfx_call (sdk/os/o
 HDR = "<IHHIIIIIIIIIIIBBBB24s24s16sHHI"                # struct osfx_header, format 2: 128 bytes
 HDR_SIZE, FORMAT = 128, 2
 ABI, ABI_MIN = 3, 2                                 # a file says 3 only when it needs it (more than 8 knobs)
-FLAG_RING_OUT, FLAG_STEREO = 1, 2
+FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN = 1, 2, 4
+SKIN = "<IBBHHH4B4B16H12H"                            # struct osfx_skin: 76 bytes, at the end of `code`
 ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
 
 
@@ -625,6 +644,32 @@ def about(inf):
     return s.encode()
 
 
+def skin_bytes(inf):
+    """the skin (struct osfx_skin), checked: b"" when the effect has none"""
+    s = inf.get("skin")
+    if not s:
+        return b""
+    faces = [s.get("normal"), s.get("compact")]
+    if not any(faces):
+        die("OS_SKIN: give it .normal(...), .compact(...) or both")
+
+    def rgb565(c):
+        if not 0 <= c <= 0xFFFFFF:
+            die(f"OS_SKIN: a colour is 0xRRGGBB, not 0x{c:x}")
+        return (c >> 19) << 11 | (c >> 10 & 63) << 5 | (c >> 3 & 31)
+
+    head, art = [], []
+    for f, n, what in ((faces[0], 16, "normal"), (faces[1], 12, "compact")):
+        rows = (f or {}).get("art") or []
+        for r, row in enumerate(rows):
+            if len(row) != n or set(row) - {"#", "."}:
+                die(f"OS_SKIN {what}: row {r + 1} of the emblem must be {n} characters, '#' or '.': '{row}'")
+        head += [f["shape"], f["pattern"], f["cap"], f["plate"]] if f else [0, 0, 0, 0]
+        art += [int("".join("1" if c == "#" else "0" for c in row), 2) for row in rows] or [0] * n
+    views = (1 if faces[0] else 0) | (2 if faces[1] else 0)
+    return struct.pack(SKIN, 0x314E4B53, 1, views, rgb565(s["body"]), rgb565(s["accent"]), 0, *head, *art)
+
+
 def number(i):
     """a module's number (osfx_number): what a preset stores"""
     h = 2166136261
@@ -646,13 +691,13 @@ def arm_objs(d, dspflags):
 def link_module(path, name):
     cxxflags, dspflags = make_var("CXXFLAGS"), make_var("DSPFLAGS")
     ld, entry = os.path.join(SDK, "module/module.ld"), os.path.join(SDK, "module/entry.cpp")
-    key = digest(open(path, "rb").read(), path, cxxflags, open(ld, "rb").read(), open(entry, "rb").read(), "module")
+    key = digest(open(path, "rb").read(), path, cxxflags, open(ld, "rb").read(), open(entry, "rb").read(), "module2")
     d = os.path.join(CACHE, key + "-mod")
     elf = os.path.join(d, "module.elf")
     if not os.path.exists(elf):
         os.makedirs(d, exist_ok=True)
         r = subprocess.run(["arm-none-eabi-g++", *cxxflags.split(), "-Wno-error", "-I" + SDK, f'-DEFFECT_PATH="{path}"',
-                            f"-DEFFECT_NAME={name}", "-nostdlib", "-Wl,-q", "-Wl,--gc-sections", "-T", ld, entry,
+                            f"-DEFFECT_NAME={name}", "-DOSFX_NO_SKIN", "-nostdlib", "-Wl,-q", "-Wl,--gc-sections", "-T", ld, entry,
                             *arm_objs(d, dspflags), daisy_lib(True), "-lm", "-lgcc", "-o", elf], cwd=FW,
                            capture_output=True, text=True)
         if r.returncode:
@@ -731,6 +776,10 @@ def pack(elf_path, inf, stack, cost):
         text += bytes(-len(text) % 4)
         note_off = len(text)
         text += note + bytes(-len(note) % 4)
+    skin = skin_bytes(inf)                                     # (the last bytes of `code`)
+    if skin:
+        text += bytes(-len(text) % 4) + skin
+        flags |= FLAG_SKIN
     body = knobs + labels + bytes(text) + bytes(data) + b"".join(struct.pack("<I", r) for r in relocs)
     kind = KINDS.index(inf["kind"])
     if inf["kind"] == "Wah" and not (inf["knobs"] and inf["knobs"][0]["lo"] == 0 and inf["knobs"][0]["hi"] == 1):
@@ -896,6 +945,60 @@ def cmd_build(a):
     print(f"  checked in the emulator: it starts, plays without touching anything outside its own memory")
 
 
+# ------------------------------------------------------------------------------------------------ preview
+def write_png(path, w, h, rgb):
+    import zlib
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    raw = b"".join(b"\0" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h))
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def read_png(p, w, h):
+    """the RGB rows of one of ui_preview's shots (8-bit RGB, rows unfiltered)"""
+    import zlib
+    b, o, idat = open(p, "rb").read(), 8, b""
+    while o < len(b):
+        n = struct.unpack(">I", b[o:o + 4])[0]
+        if b[o + 4:o + 8] == b"IDAT":
+            idat += b[o + 8:o + 8 + n]
+        o += 12 + n
+    raw = zlib.decompress(idat)
+    return b"".join(raw[y * (w * 3 + 1) + 1:(y + 1) * (w * 3 + 1)] for y in range(h))
+
+
+def cmd_preview(a):
+    """the skin as the pedal draws it in BOARD: the firmware's own drawing code, built for this computer"""
+    import glob, tempfile
+    inf = info(os.path.abspath(a.effect))
+    skin = skin_bytes(inf)
+    if not skin:
+        die("the effect has no skin: add OS_SKIN(...) (sdk/README.md, 'Skins')")
+    sh(["make", "-C", os.path.join(FW, "harness"), "CUSTOM_HOME=1", "build/ui_preview"], "building the screen preview")
+    with tempfile.TemporaryDirectory() as d:
+        blob = os.path.join(d, "skin.bin")
+        open(blob, "wb").write(skin)
+        sh([os.path.join(FW, "harness/build/ui_preview"), "--skin", blob, d], "drawing the skin")
+        shots = sorted(glob.glob(os.path.join(d, "skin-*.png")))
+        if len(shots) != 6:
+            die("the screen preview drew nothing")
+        w, h, cols = 320, 240, 2
+        W, H = cols * w + (cols - 1) * 8, (len(shots) + 1) // cols * (h + 8) - 8
+        out = bytearray(b"\x70" * (W * H * 3))
+        for i, p in enumerate(shots):
+            px = read_png(p, w, h)
+            x0, y0 = i % cols * (w + 8), i // cols * (h + 8)
+            for y in range(h):
+                o = ((y0 + y) * W + x0) * 3
+                out[o:o + w * 3] = px[y * w * 3:(y + 1) * w * 3]
+    png = a.output or os.path.splitext(os.path.basename(a.effect))[0] + "-skin.png"
+    write_png(png, W, H, bytes(out))
+    print(f"{png}: left to right, top to bottom: 4 blocks, 8 blocks, 12 blocks, a Split (rows compact), "
+          "4 blocks with the effect off, a Split without scenes or footswitches")
+
+
 # ------------------------------------------------------------------------------------------------ new
 TEMPLATES = {
     "drive": ('os::Kind::Drive', '''    os::Knob gain{"Gain", 0.0f, 1.0f, 0.5f};
@@ -1015,6 +1118,7 @@ def main():
     q = sub.add_parser("new"); q.add_argument("name"); q.add_argument("--kind", choices=list(TEMPLATES), default="drive")
     q.add_argument("--author", default="me", help="your name (the id starts with it)")
     q.add_argument("-o", "--output")
+    q = sub.add_parser("preview"); q.add_argument("effect"); q.add_argument("-o", "--output")
     q = sub.add_parser("info"); q.add_argument("effect")
     q = sub.add_parser("build"); q.add_argument("effect"); q.add_argument("-o", "--output")
     q.add_argument("--stack", type=int, default=0, help="bytes of stack (default: measured, with room to spare)")
@@ -1029,7 +1133,7 @@ def main():
     q = sub.add_parser("bench"); q.add_argument("effect"); q.add_argument("knobs", nargs="*")
     q.add_argument("--input", help="a recording to play (default: plucks)"); q.add_argument("--seconds", type=float, default=3.0)
     a = p.parse_args()
-    {"new": cmd_new, "info": cmd_info, "build": cmd_build, "run": cmd_run, "compare": cmd_compare, "bench": cmd_bench}[a.cmd](a)
+    {"new": cmd_new, "preview": cmd_preview, "info": cmd_info, "build": cmd_build, "run": cmd_run, "compare": cmd_compare, "bench": cmd_bench}[a.cmd](a)
 
 
 if __name__ == "__main__":

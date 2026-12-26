@@ -274,6 +274,8 @@ class Pedal:
         if tiny:
             self.call("ui_set_menu", s["menu_page"])
         self.call("ui_set_info", s["info_line"])
+        if "app_skin" in s:                                  # (build 194: BOARD's skins)
+            self.call("ui_custom_set_skin_hook", s["app_skin"])
         self.call("prefs_apply")
         self.call("theme_apply")
         self.call("ui_input", 0, 0, 0)

@@ -352,9 +352,50 @@ static const struct ui_param krows[] = {{"Settings", 0, 0, 0, 0, UI_ACTION, 0, k
     {"Save preset", 0, 0, 0, 0, UI_ACTION, 0, kr}, {"Preset options", 0, 0, 0, 0, UI_ACTION, 0, kr},
     {"Home view", 0, 0, 0, 0, UI_ACTION, 0, kr}, {"Mixer", 0, 0, 0, 0, UI_ACTION, 0, kr}, {"Global EQ", 0, 0, 0, 0, UI_ACTION, 0, kr}};
 static const struct ui_group kmenu[] = {{"Menu", krows, sizeof krows / sizeof krows[0], 0}};
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* build 194: the shots of one effect's skin: it is the OD block of each chain */
+static void skin_shots(const char *file, const char *dir)
+{
+    static struct osfx_skin sk;
+    FILE *f = fopen(file, "rb");
+    if (!f || fread(&sk, 1, sizeof sk, f) != sizeof sk || sk.magic != OSFX_SKIN_MAGIC) { fprintf(stderr, "not a skin: %s\n", file); exit(1); }
+    fclose(f);
+    static ui_custom_home_state_t st;
+    static const struct { const char *id; uint8_t icon; uint16_t color; } kinds[12] = {
+        {"GATE", UI_CICON_GAT, 0x55C7}, {"OD", UI_CICON_OD, 0xF406}, {"NAM", UI_CICON_NAM, 0x3638}, {"IR", UI_CICON_CAB, 0x3F97},
+        {"EQ", UI_CICON_EQ, 0xAD9F}, {"MOD", UI_CICON_MOD, 0xDBBD}, {"DLY", UI_CICON_DLY, 0x1D3F}, {"REV", UI_CICON_RVB, 0xFCF6},
+        {"OD2", UI_CICON_OD, 0xF406}, {"EQ2", UI_CICON_EQ, 0xAD9F}, {"MO2", UI_CICON_MOD, 0xDBBD}, {"DL2", UI_CICON_DLY, 0x1D3F}};
+    static const char *const names[6] = {"skin-1-four", "skin-2-eight", "skin-3-twelve", "skin-4-split", "skin-5-off", "skin-6-split-tall"};
+    for (int shot_n = 0; shot_n < 6; shot_n++) {
+        const int split = shot_n == 3 || shot_n == 5, n = shot_n == 0 || shot_n == 4 ? 4 : shot_n == 2 ? 12 : 8;
+        memset(&st, 0, sizeof st);
+        st.preset_num = 4; snprintf(st.name, sizeof st.name, "Skin preview"); st.bpm = 120; st.battery_pct = 62;
+        st.block_count = (uint8_t)n; st.has_split = split; st.split_active = split; st.free_chain = n > 8 || split;
+        st.show_scenes = st.show_bar = shot_n != 5;
+        for (int i = 0; i < 4; i++) snprintf(st.scene_name[i], sizeof st.scene_name[i], "Scene %d", i + 1);
+        for (int i = 0; i < 2; i++) { snprintf(st.fs[i].label, sizeof st.fs[i].label, i ? "05 Swell" : "02 Grit"); st.fs[i].led_color = 0x07E0; }
+        for (int i = 0; i < n; i++) {
+            const int k = n == 4 ? (const int[]){0, 1, 2, 3}[i] : i;
+            ui_custom_block_t *b = &st.blocks[i];
+            snprintf(b->id, sizeof b->id, "%s", kinds[k].id);
+            b->icon = kinds[k].icon; b->color = kinds[k].color; b->active = !(shot_n == 4 && k == 1);
+            b->lane = split && (i == 5 || i == 1) ? 1 : split && (i == 6 || i == 4) ? 2 : 0;
+            b->is_post = split && i > 6;
+            b->params[0] = (ui_custom_param_t){"A", "", 30, true};
+            b->params[1] = (ui_custom_param_t){"B", "", 70, true};
+            if (k == 1 || k == 8) b->skin = &sk;
+        }
+        ui_render_performance_home(fb[0], &st, ui_custom_get_theme(UI_CTHEME_TOKYO_NIGHT));
+        shot(dir, names[shot_n]);
+    }
+}
+#endif
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";
+#ifdef OPENSTOMP_CUSTOM_HOME
+    if (argc > 3 && !strcmp(argv[1], "--skin")) { ui_custom_force_style(UI_CSTYLE_BOARD); skin_shots(argv[2], argv[3]); return 0; }
+#endif
     struct ui_power pw = {62, 3905, 1, 1, 1, 0, 1};      /* (v49: Bluetooth connected: its logo) */
     pnames[3] = "Fuzz Lead";
     ui_power(&pw); ui_footer(712);

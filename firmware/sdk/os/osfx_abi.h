@@ -36,7 +36,8 @@
 
 enum { OSFX_OP_START = 1, OSFX_OP_PROCESS = 2 };
 enum { OSFX_FLAG_RING_OUT = 1u,         /* its output rings on after its input stops (a delay, a reverb) */
-       OSFX_FLAG_STEREO = 2u };         /* it plays left and right (x, y); without it, the pedal gives it mono */
+       OSFX_FLAG_STEREO = 2u,           /* it plays left and right (x, y); without it, the pedal gives it mono */
+       OSFX_FLAG_SKIN = 4u };           /* build 194: the last bytes of `code` are a struct osfx_skin */
 #define OSFX_ID_LEN     24              /* the id: [a-z0-9] then [a-z0-9._-], e.g. "jane.fuzz-face": a preset
                                            finds its module by it (by its number, osfx_number) */
 
@@ -89,6 +90,27 @@ struct osfx_knob {
     uint8_t unit, taper, nlabels, reserved;
 };
 
+/* build 194: how the pedal's BOARD style draws the effect. Data only, never run; older firmware loads it as part of the
+ * code and ignores it. All fields little-endian; a value out of range draws as 0. */
+#define OSFX_SKIN_MAGIC 0x314E4B53u     /* "SKN1" */
+#define OSFX_SKIN_NORMAL  1u            /* views: */
+#define OSFX_SKIN_COMPACT 2u
+struct osfx_face {
+    uint8_t shape;                      /* 0 round, 1 square, 2 chamfer, 3 arch */
+    uint8_t pattern;                    /* 0 plain, 1 stripes, 2 pinstripes, 3 diagonal, 4 checks, 5 dots, 6 two-tone,
+                                           7 zigzag, 8 frame */
+    uint8_t cap;                        /* the knobs: 0 black, 1 cream, 2 chrome, 3 accent (normal view only) */
+    uint8_t plate;                      /* behind the name: 0 none, 1 light, 2 dark */
+};
+struct osfx_skin {
+    uint32_t magic;
+    uint8_t version, views;             /* 1; OSFX_SKIN_NORMAL | OSFX_SKIN_COMPACT */
+    uint16_t body, accent, reserved;    /* RGB565 */
+    struct osfx_face face[2];           /* [0] normal, [1] compact */
+    uint16_t art[16];                   /* the normal view's emblem, 16x16, a row each, bit 15 the leftmost */
+    uint16_t art_compact[12];           /* the compact one's, 12x12, bit 11 the leftmost */
+};
+
 /* a file's versions: ones this pedal loads (more than 8 knobs: ABI 3) */
 static inline int osfx_loads(uint32_t format, uint32_t abi, uint32_t nknobs)
 {
@@ -97,7 +119,7 @@ static inline int osfx_loads(uint32_t format, uint32_t abi, uint32_t nknobs)
 }
 
 #ifdef __cplusplus
-static_assert(sizeof(osfx_header) == 128 && sizeof(osfx_knob) == 32, "osfx: file layout");
+static_assert(sizeof(osfx_header) == 128 && sizeof(osfx_knob) == 32 && sizeof(osfx_skin) == 76, "osfx: file layout");
 #endif
 
 /* A module's number: how a preset stores it (a block's type value; exact in a float). The firmware's own types keep

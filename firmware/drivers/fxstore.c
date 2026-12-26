@@ -209,6 +209,42 @@ static void fill(struct fxreg *r, const uint8_t *f, uint32_t size)
     const uint8_t *l = k + 32u * h->nknobs;
     for (int i = 0; i < r->nlabels; i++) { cpy(r->label[i], (const char *)l + 12 * i, 11); }
     r->about[0] = 0;
+    r->skin.magic = 0;
+}
+
+/* build 194: where the skin is in the file (0: none): the last bytes of `code` */
+static uint32_t skin_at(const struct osfx_header *h, uint32_t size)
+{
+    if (h->format < 2 || !(h->flags & OSFX_FLAG_SKIN) || h->code_size < sizeof(struct osfx_skin) || h->code_size > size) return 0;
+    uint32_t at = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels + h->code_size - (uint32_t)sizeof(struct osfx_skin);
+    return at < size && sizeof(struct osfx_skin) <= size - at ? at : 0;
+}
+
+/* a module without a skin of its own: one made up from its number, the same each time */
+static void skin_auto(struct osfx_skin *s, uint32_t num)
+{
+    static const uint16_t pal[12][2] = {{0xC8E4, 0xFF9B}, {0x1B5F, 0xFFE0}, {0x2589, 0xFFFF}, {0x8A3A, 0xFE60},
+                                        {0xFC00, 0x18E3}, {0x0451, 0xF79E}, {0xF81F, 0x07FF}, {0x39E7, 0xFD20},
+                                        {0xF6B2, 0xA000}, {0x5D1C, 0x1082}, {0x9E66, 0x2945}, {0x6008, 0xFC9F}};
+    uint32_t h = num * 2654435761u;
+    h ^= h >> 15;
+    const struct osfx_face f = {(uint8_t)(h % 4u), (uint8_t)(1u + (h >> 4) % 8u), (uint8_t)((h >> 9) % 4u), (uint8_t)(1u + (h >> 12) % 2u)};
+    __builtin_memset(s, 0, sizeof *s);
+    s->magic = OSFX_SKIN_MAGIC; s->version = 1; s->views = OSFX_SKIN_NORMAL | OSFX_SKIN_COMPACT;
+    s->body = pal[(h >> 16) % 12u][0]; s->accent = pal[(h >> 16) % 12u][1];
+    s->face[0] = s->face[1] = f;
+}
+
+/* an installed one's: its own (checked), else (a new effect) one made up; one that replaces a factory effect without
+ * its own keeps the factory's look */
+static void skin_read(struct fxreg *r, const struct osfx_header *h, uint32_t off, uint32_t size)
+{
+    uint32_t at = skin_at(h, size);
+    if (at && !flash_read(off + at, &r->skin, sizeof r->skin) && r->skin.magic == OSFX_SKIN_MAGIC && r->skin.version == 1 &&
+        (r->skin.views & (OSFX_SKIN_NORMAL | OSFX_SKIN_COMPACT)))
+        return;
+    r->skin.magic = 0;
+    if (r->val >= (int32_t)OSFX_NUM_BASE) skin_auto(&r->skin, r->num);
 }
 
 /* where the description is in the file (0: none) */
@@ -293,6 +329,7 @@ COLD int fxreg_build(void)
         r->val = (int32_t)r->num;
         for (int i = 0; i < nf; i++)                       /* a factory module's id: it replaces that one */
             if (same(R[i].id, r->id) && R[i].kind == r->kind) { r->val = R[i].val; R[i].where = FXR_REPLACED; }
+        skin_read(r, h, place_off(p) + 64u, rec.size);
         nreg++;
     }
     gen++;

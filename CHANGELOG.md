@@ -15,6 +15,9 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 194. Effect skins (BOARD).** An effect file can carry its own pedal look (`OS_SKIN`, firmware/sdk/README.md),
+  with a compact view for a Split's rows; installed effects without one get a look made from their id. The NAM block is
+  drawn as an amp head and the IR as a speaker. Factory effects look as before.
 - **Build 193. Preset folders.** Presets can be grouped in folders (up to 15 besides General). The preset list opens
   on the folder of the preset in use; "< Folders", above the first preset, goes to the folders. Next / previous and MIDI
   program changes count places in that folder. Hold a preset to reorder it, or turn up to "Move to folder..."; hold a

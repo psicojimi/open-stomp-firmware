@@ -3,6 +3,7 @@
  * #ifdef OPENSTOMP_CUSTOM_HOME hook in ui.c and CUSTOM_HOME=1 in Makefile. */
 #pragma once
 
+#include "../sdk/os/osfx_abi.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "ui.h"
@@ -144,6 +145,8 @@ typedef struct {
     bool empty;      /* an Amp with no model, a Cab with no IR (active is false then) */
     bool is_post;    /* true when placed after the Split block on the main lane */
     ui_custom_param_t params[3];
+    const struct osfx_skin *skin;  /* build 194: an installed effect's look in BOARD, or 0 */
+    uint32_t skin_key;             /* (its bytes, hashed: a new version of it draws again) */
 } ui_custom_block_t;
 
 typedef struct {
@@ -274,6 +277,8 @@ const char *ui_case(const char *s);
 
 /* Pure RGB565 rendering routines (ui_home_custom.c) */
 const ui_custom_theme_t *ui_custom_get_theme(uint8_t idx);
+/* build 194: the app's: the skin of the block whose Type row holds v, or 0 */
+void ui_custom_set_skin_hook(const struct osfx_skin *(*of)(const volatile float *v));
 void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_render_chain_view(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);

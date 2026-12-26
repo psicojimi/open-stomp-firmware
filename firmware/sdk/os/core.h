@@ -62,6 +62,34 @@ enum class Unit : uint8_t { None, Percent, dB, Hz, ms, Cents, Semitones, Ratio, 
 enum class Taper : uint8_t { Linear, Log };                       /* Log: the knob moves in ratios (Hz, ms) */
 enum class Glide : uint8_t { Smooth, None };
 
+/* ---- Skin: how the pedal draws the effect in the BOARD style (sdk/README.md, "Skins") --------------------- */
+enum class Shape : uint8_t { Round, Square, Chamfer, Arch };
+enum class Pattern : uint8_t { Plain, Stripes, Pinstripes, Diagonal, Checks, Dots, TwoTone, Zigzag, Frame };
+enum class Cap : uint8_t { Black, Cream, Chrome, Accent };
+enum class Plate : uint8_t { None, Light, Dark };
+struct Face {
+    bool on = false;
+    Shape shape = Shape::Round;
+    Pattern pattern = Pattern::Plain;
+    Cap cap = Cap::Black;
+    Plate plate = Plate::None;
+    const char *const *art = nullptr;  /* the emblem's rows, '#' lit and '.' not */
+};
+/* OS_SKIN(os::Skin(0x2E7D32, 0xF4E7C1).normal(...).compact(...));   colours 0xRRGGBB: the body, the accent */
+struct Skin {
+    uint32_t body, accent;
+    Face normal_{}, compact_{};
+    constexpr Skin(uint32_t b, uint32_t a) : body(b), accent(a) {}
+    constexpr Skin normal(Shape s, Pattern p, Cap c, Plate pl) const
+    { Skin k = *this; k.normal_ = Face{true, s, p, c, pl, nullptr}; return k; }
+    constexpr Skin normal(Shape s, Pattern p, Cap c, Plate pl, const char *const (&art)[16]) const
+    { Skin k = *this; k.normal_ = Face{true, s, p, c, pl, art}; return k; }
+    constexpr Skin compact(Shape s, Pattern p, Plate pl) const
+    { Skin k = *this; k.compact_ = Face{true, s, p, Cap::Black, pl, nullptr}; return k; }
+    constexpr Skin compact(Shape s, Pattern p, Plate pl, const char *const (&art)[12]) const
+    { Skin k = *this; k.compact_ = Face{true, s, p, Cap::Black, pl, art}; return k; }
+};
+
 /* static constexpr os::Info info = os::Info{"Name", os::Kind::Delay}.id("jane.name").author("Jane").ring_out();
  * (the options chain) */
 struct Info {
@@ -89,6 +117,15 @@ struct Info {
     constexpr Info about(const char *v) const { Info i = *this; i.about_ = v; return i; }
     constexpr bool is_stereo() const { return io_ != Io::Mono; }
 };
+
+}                                  /* namespace os */
+/* The effect's skin, at most one per file, at file scope (tools/osfx.py reads it; it is not part of the program) */
+#ifdef OSFX_NO_SKIN                       /* (the module's build: the skin is data tools/osfx.py adds, not code) */
+#define OS_SKIN(...) static_assert((__VA_ARGS__).body <= 0xFFFFFFu, "OS_SKIN: a colour is 0xRRGGBB")
+#else
+#define OS_SKIN(...) extern const os::Skin os_effect_skin = (__VA_ARGS__)
+#endif
+namespace os {
 
 constexpr int MAX_KNOBS = 16;             /* (more than 8: only on a pedal whose firmware takes ABI 3) */
 constexpr int MAX_BLOCK = 64;
