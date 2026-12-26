@@ -216,6 +216,12 @@ static void draw_fork(uint16_t *fb, int xs, int xm, int y, int d, int th, uint16
 /* ---- BOARD ---- an installed effect's skin (build 194, sdk/os/osfx_abi.h), and the Amp's and the Cab's own looks */
 static void draw_disc(uint16_t *fb, int cx, int cy, int r, uint16_t c);
 
+/* which face a pedal h px high shows: compact under 60 px, else normal; the other one if that view is missing */
+static int skin_view(const struct osfx_skin *s, int h)
+{
+    return h < 60 && (s->views & OSFX_SKIN_COMPACT) ? 1 : (s->views & OSFX_SKIN_NORMAL) ? 0 : 1;
+}
+
 /* how far in a skinned body starts, k rows under the top of its h */
 static int skin_inset(int shape, int k, int w, int h)
 {
@@ -292,7 +298,7 @@ static void draw_skin_head(uint16_t *fb, int x, int y, int w, int h, const ui_cu
 {
     const struct osfx_skin *s = b->skin;
     const bool low = h < 60;
-    const int v = low && (s->views & OSFX_SKIN_COMPACT) ? 1 : (s->views & OSFX_SKIN_NORMAL) ? 0 : 1;
+    const int v = skin_view(s, h);
     const int src = v ? 12 : 16, n = low ? 12 : 16, cx = x + w / 2;
     const struct osfx_face *f = &s->face[v];
     const int ph = low ? 9 : 13, gh = n + (low ? 6 : 4), bh = gh + ph + 4;
@@ -365,9 +371,9 @@ static void skin_jacks(uint16_t *fb, int x, int y, int w, bool on, const ui_cust
 static void draw_skin_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
 {
     const struct osfx_skin *s = b->skin;
-    if (s->face[0].shape == 4) { draw_skin_head(fb, x - 1, y, w + 2, h, b, on, t); return; }
+    if (s->face[skin_view(s, h)].shape == 4) { draw_skin_head(fb, x - 1, y, w + 2, h, b, on, t); return; }
     const bool low = h < 60;                               /* the compact view: the rows of a Split */
-    const int v = low && (s->views & OSFX_SKIN_COMPACT) ? 1 : (s->views & OSFX_SKIN_NORMAL) ? 0 : 1;
+    const int v = skin_view(s, h);
     const struct osfx_face *f = &s->face[v];
     const uint16_t body = on ? s->body : t->surface, accent = on ? s->accent : blend565(t->surface, s->accent, 70);
     const uint16_t ink = on ? ink_over(body) : t->muted, line = ink == 0xFFFF ? BLACK : 0xFFFF;
@@ -462,7 +468,7 @@ static void draw_rig(uint16_t *fb, int x, int y, int w, int h, const ui_custom_b
 static void draw_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
 {
     uint16_t body = on ? b->color : t->surface, ink = on ? ink_over(body) : t->muted;
-    if (!b->skin || b->skin->face[0].shape != 4) fb_tint_rect(fb, x + 2, y + h, w - 2, 2, 0, 120);
+    if (!b->skin || b->skin->face[skin_view(b->skin, h)].shape != 4) fb_tint_rect(fb, x + 2, y + h, w - 2, 2, 0, 120);
     if (b->skin) { draw_skin_pedal(fb, x, y, w, h, b, on, t); return; }
     if (b->icon == UI_CICON_NAM || b->icon == UI_CICON_CAB) { draw_rig(fb, x, y, w, h, b, on, t); return; }
     if (on) fb_rbox_aa(fb, x, y, w, h, 4, body);
