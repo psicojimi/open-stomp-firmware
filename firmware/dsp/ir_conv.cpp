@@ -21,8 +21,7 @@ const float tw_im[32] = {0.0f, -0.0980171403f, -0.195090322f, -0.290284677f, -0.
     -0.0980171403f};
 
 /* the Cab: P = PMAX, in DTCM; build 139: the second Cab's (engine 1) in OCRAM */
-float Hr[PC_BINS][PMAX], Hi[PC_BINS][PMAX];
-float Xr[PC_BINS][PMAX], Xi[PC_BINS][PMAX];
+float H0[2 * PC_BINS * PMAX], X0[2 * PC_BINS * PMAX];
 float frame[N];
 __attribute__((section(".ocram.cab1"), aligned(8))) float mem1[4 * PC_BINS * PMAX + N];
 struct CabE {
@@ -39,71 +38,119 @@ CabE ce_[IR_ENGINES];                    /* (zero-initialized, not in .data: C()
 CabE &C(int e)
 {
     CabE &c = ce_[e];
-    if (!c.cab.Hr) {
-        float *m = mem1;
-        if (e) c.cab = {m, m + PC_BINS * PMAX, m + 2 * PC_BINS * PMAX, m + 3 * PC_BINS * PMAX, m + 4 * PC_BINS * PMAX, PMAX, 0, 0, 0, 0};
-        else c.cab = {&Hr[0][0], &Hi[0][0], &Xr[0][0], &Xi[0][0], frame, PMAX, 0, 0, 0, 0};
+    if (!c.cab.H) {
+        c.cab.H = e ? mem1 : H0;                          /* (the rest of it: zero) */
+        c.cab.X = e ? mem1 + 2 * PC_BINS * PMAX : X0;
+        c.cab.frame = e ? mem1 + 4 * PC_BINS * PMAX : frame;
+        c.cab.P = PMAX;
         c.faded = -1;
     }
     return c;
 }
 
-inline unsigned rev6(unsigned i)
-{
-    return ((i & 1) << 5) | ((i & 2) << 3) | ((i & 4) << 1) | ((i & 8) >> 1) | ((i & 16) >> 3) | ((i & 32) >> 5);
-}
 uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 float rdf(const uint8_t *p) { uint32_t v = rd32(p); float f; __builtin_memcpy(&f, &v, 4); return f; }
 
 }  // namespace
 
-void os_fft64(float *re, float *im)
+/* ---- the 64-point real FFT, through a 32-point complex one -------------------------------------- */
+namespace {
+
+const uint8_t br5[32] = {0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30,
+                         1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31};
+
+/* z: 32 complex, interleaved, in bit-reversed order; out in order */
+/* (O2, and the two below not inlined: the code stays small, the ITCM is the effects' too) */
+__attribute__((optimize("O2"))) void fft32(float *z)
 {
-    for (unsigned i = 0; i < (unsigned)N; i++) {
-        unsigned j = rev6(i);
-        if (j > i) {
-            float t = re[i]; re[i] = re[j]; re[j] = t;
-            t = im[i]; im[i] = im[j]; im[j] = t;
+    for (int i = 0; i < 64; i += 8) {                  /* the first two stages have no multiplies */
+        float *q = z + i;
+        const float ar = q[0] + q[2], ai = q[1] + q[3], br = q[0] - q[2], bi = q[1] - q[3];
+        const float cr = q[4] + q[6], ci = q[5] + q[7], dr = q[4] - q[6], di = q[5] - q[7];
+        q[0] = ar + cr; q[1] = ai + ci; q[4] = ar - cr; q[5] = ai - ci;
+        q[2] = br + di; q[3] = bi - dr; q[6] = br - di; q[7] = bi + dr;
+    }
+    for (int size = 8; size <= 32; size *= 2) {
+        const int half = size / 2, step = 64 / size;   /* (tw: e^(-2 pi i k / 64)) */
+        for (int k = 0; k < half; k++) {
+            const float wr = tw_re[k * step], wi = tw_im[k * step];
+            for (int a = k; a < 32; a += size) {
+                float *u = z + 2 * a, *v = u + 2 * half;
+                const float tr = v[0] * wr - v[1] * wi, ti = v[0] * wi + v[1] * wr;
+                v[0] = u[0] - tr; v[1] = u[1] - ti;
+                u[0] += tr; u[1] += ti;
+            }
         }
     }
-    for (int size = 2; size <= N; size *= 2) {
-        int half = size / 2, step = N / size;
-        for (int start = 0; start < N; start += size)
-            for (int k = 0; k < half; k++) {
-                float wr = tw_re[k * step], wi = tw_im[k * step];
-                int a = start + k, b = a + half;
-                float tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
-                re[b] = re[a] - tr; im[b] = im[a] - ti;
-                re[a] += tr; im[a] += ti;
-            }
+}
+
+/* Bins 0..32 of the 64 real samples x, to X[2 k stride] (re) and X[2 k stride + 1] (im) */
+__attribute__((noinline)) void rfft64(const float *x, float *X, int stride)
+{
+    float z[64];
+    for (int i = 0; i < 32; i++) { z[2 * br5[i]] = x[2 * i]; z[2 * br5[i] + 1] = x[2 * i + 1]; }
+    fft32(z);
+    X[0] = z[0] + z[1]; X[1] = 0.0f;
+    X[64 * stride] = z[0] - z[1]; X[64 * stride + 1] = 0.0f;
+    for (int k = 1; k < 32; k++) {
+        const float ar = z[2 * k], ai = z[2 * k + 1], br = z[2 * (32 - k)], bi = -z[2 * (32 - k) + 1];
+        const float er = 0.5f * (ar + br), ei = 0.5f * (ai + bi), pr = 0.5f * (ai - bi), pi = -0.5f * (ar - br);
+        const float wr = tw_re[k], wi = tw_im[k];
+        X[2 * k * stride] = er + wr * pr - wi * pi;
+        X[2 * k * stride + 1] = ei + wr * pi + wi * pr;
     }
 }
+
+/* The inverse, unscaled, of bins 0..32 (yr / yi): sample 2 n is z[2 n], sample 2 n + 1 is -z[2 n + 1] */
+__attribute__((noinline)) void irfft64(const float *yr, const float *yi, float *z)
+{
+    for (int k = 0; k < 32; k++) {
+        const float ar = yr[k], ai = yi[k], br = yr[32 - k], bi = -yi[32 - k];
+        const float er = ar + br, ei = ai + bi, dr = ar - br, di = ai - bi;
+        const float wr = tw_re[k], wi = -tw_im[k];
+        const float pr = wr * dr - wi * di, pi = wr * di + wi * dr;
+        z[2 * br5[k]] = er - pi;
+        z[2 * br5[k] + 1] = -(ei + pr);
+    }
+    fft32(z);
+}
+
+/* (a macro: four of these per turn of the loop below, in two independent sums, so the FPU doesn't wait) */
+#define PC_MAC(re, im)                                        \
+    do {                                                      \
+        const float a = h[0], b_ = h[1], c = x[0], d = x[1];  \
+        h += 2; x += 2;                                       \
+        re = __builtin_fmaf(a, c, re);                        \
+        im = __builtin_fmaf(a, d, im);                        \
+        re = __builtin_fmaf(-b_, d, re);                      \
+        im = __builtin_fmaf(b_, c, im);                       \
+    } while (0)
+
+}  // namespace
 
 /* ---- PConv ---------------------------------------------------------------------------------- */
 void PConv::init(float *mem, int P_)
 {
     P = P_;
-    Hr = mem; Hi = Hr + PC_BINS * P; Xr = Hi + PC_BINS * P; Xi = Xr + PC_BINS * P; frame = Xi + PC_BINS * P;
+    H = mem; X = H + 2 * PC_BINS * P; frame = X + 2 * PC_BINS * P;
     parts = lim = 0;
     reset();
 }
 
 __attribute__((cold)) void PConv::set_part(int k, const float *x)
 {
-    float re[N], im[N];
-    for (int i = 0; i < N; i++) { re[i] = i < IR_BLOCK ? x[i] * (1.0f / N) : 0.0f; im[i] = 0.0f; }
-    os_fft64(re, im);
-    for (int j = 0; j < PC_BINS; j++) { Hr[j * P + k] = re[j]; Hi[j * P + k] = im[j]; }
+    float t[N];
+    for (int i = 0; i < N; i++) t[i] = i < IR_BLOCK ? x[i] * (1.0f / N) : 0.0f;
+    rfft64(t, H + 2 * k, P);
 }
 
-/* real(FFT(conj H)) of the Hermitian spectrum, as process's inverse (the 1/64 is in H) */
+/* the unscaled inverse of H (the 1/64 is in it) */
 __attribute__((cold)) void PConv::get_part(int k, float *x) const
 {
-    float re[N], im[N];
-    for (int j = 0; j < PC_BINS; j++) { re[j] = Hr[j * P + k]; im[j] = -Hi[j * P + k]; }
-    for (int j = 1; j < N / 2; j++) { re[N - j] = Hr[j * P + k]; im[N - j] = Hi[j * P + k]; }
-    os_fft64(re, im);
-    for (int i = 0; i < IR_BLOCK; i++) x[i] = re[i];
+    float yr[PC_BINS], yi[PC_BINS], z[N];
+    for (int j = 0; j < PC_BINS; j++) { yr[j] = H[2 * (j * P + k)]; yi[j] = H[2 * (j * P + k) + 1]; }
+    irfft64(yr, yi, z);
+    for (int i = 0; i < IR_BLOCK / 2; i++) { x[2 * i] = z[2 * i]; x[2 * i + 1] = -z[2 * i + 1]; }
 }
 
 void PConv::reset()
@@ -117,42 +164,30 @@ void PConv::process(const float *in, float *out, int n)
 {
     const int mask = P - 1;
     for (int b = 0; b < n; b += IR_BLOCK) {
-        float re[N], im[N];
         for (int i = 0; i < IR_BLOCK; i++) { frame[i] = frame[i + IR_BLOCK]; frame[i + IR_BLOCK] = in[b + i]; }
-        for (int i = 0; i < N; i++) { re[i] = frame[i]; im[i] = 0.0f; }
-        os_fft64(re, im);
-        for (int j = 0; j < PC_BINS; j++) { Xr[j * P + head] = re[j]; Xi[j * P + head] = im[j]; }
+        head = (head - 1) & mask;                        /* backwards: older blocks are further on */
+        rfft64(frame, X + 2 * head, P);
         if (fill < P) fill++;
 
-        /* Y_j = sum over k < used of H_j[k] * X_j[head - k]: X runs backwards from head, then wraps to the
-         * end of the ring */
-        int used = lim < fill ? lim : fill;
-        const int n1 = used < head + 1 ? used : head + 1, n2 = used - n1;
+        /* Y_j = sum over k < used of H_j[k] * X_j[head + k], wrapping to the start of the ring */
+        const int used = lim < fill ? lim : fill;
+        const int n1 = used < P - head ? used : P - head, n2 = used - n1;
         float yr[PC_BINS], yi[PC_BINS];
         for (int j = 0; j < PC_BINS; j++) {
-            const float *hr = Hr + j * P, *hi = Hi + j * P;
-            const float *xr = Xr + j * P + head, *xi = Xi + j * P + head;
-            float ar = 0.0f, ai = 0.0f;
-            for (int k = 0; k < n1; k++) {
-                const float a = hr[k], bb = hi[k], c = xr[-k], d = xi[-k];
-                ar += a * c - bb * d;
-                ai += a * d + bb * c;
+            const float *h = H + 2 * j * P, *x = X + 2 * (j * P + head);
+            float r0 = 0.0f, i0 = 0.0f, r1 = 0.0f, i1 = 0.0f;
+            for (int pass = 0, cnt = n1; pass < 2; pass++, cnt = n2, x = X + 2 * j * P) {
+                for (; cnt >= 4; cnt -= 4) { PC_MAC(r0, i0); PC_MAC(r1, i1); PC_MAC(r0, i0); PC_MAC(r1, i1); }
+                for (; cnt > 0; cnt--) PC_MAC(r0, i0);
             }
-            const float *hr2 = hr + n1, *hi2 = hi + n1;
-            const float *xr2 = Xr + j * P + mask, *xi2 = Xi + j * P + mask;
-            for (int k = 0; k < n2; k++) {
-                const float a = hr2[k], bb = hi2[k], c = xr2[-k], d = xi2[-k];
-                ar += a * c - bb * d;
-                ai += a * d + bb * c;
-            }
-            yr[j] = ar; yi[j] = ai;
+            yr[j] = r0 + r1; yi[j] = i0 + i1;
         }
-        /* inverse: real(FFT(conj(Y))) of the Hermitian spectrum (1/64 is in H) */
-        for (int j = 0; j < PC_BINS; j++) { re[j] = yr[j]; im[j] = -yi[j]; }
-        for (int j = 1; j < N / 2; j++) { re[N - j] = yr[j]; im[N - j] = yi[j]; }
-        os_fft64(re, im);
-        for (int i = 0; i < IR_BLOCK; i++) out[b + i] = re[IR_BLOCK + i];
-        head = (head + 1) & mask;
+        float z[N];
+        irfft64(yr, yi, z);
+        for (int i = 0; i < IR_BLOCK / 2; i++) {          /* the last 32 samples */
+            out[b + 2 * i] = z[IR_BLOCK + 2 * i];
+            out[b + 2 * i + 1] = -z[IR_BLOCK + 2 * i + 1];
+        }
     }
 }
 

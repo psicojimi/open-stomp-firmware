@@ -4,8 +4,9 @@
  * Every 32 samples: FFT the last 64 input samples (previous block + this block) into the frequency-domain delay line
  * X, accumulate Y = sum_k H_k * X_(now-k) over the partitions in use, inverse FFT, output the last 32 samples. H_k is
  * the FFT of the filter's samples [32k, 32k+32) padded with 32 zeros, scaled by 1/64 so the inverse needs no scaling.
- * Real signals: only bins 0..32 are kept. The arrays are bin-major ([bin][partition]) so the inner loop over
- * partitions reads contiguous memory. C++ only. */
+ * Real signals: only bins 0..32 are kept, and both FFTs go through a 32-point complex one. The arrays are bin-major
+ * ([bin][partition][re, im]) and the ring is written backwards, so the inner loop over partitions reads memory
+ * forwards. C++ only. */
 #pragma once
 #include <stdint.h>
 
@@ -13,10 +14,8 @@
 #define PC_N     64
 #define PC_BINS  33
 
-void os_fft64(float *re, float *im);                       /* in place, radix-2 */
-
 struct PConv {
-    float *Hr, *Hi, *Xr, *Xi;     /* [PC_BINS][P] each */
+    float *H, *X;                 /* [PC_BINS][P][2] each: re, im */
     float *frame;                 /* PC_N: previous block | current block */
     int P;                        /* partitions room (a power of two: the ring's index mask) */
     int parts;                    /* partitions of the filter */
