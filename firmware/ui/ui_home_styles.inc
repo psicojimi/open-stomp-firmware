@@ -322,12 +322,17 @@ static void home_terminal(uint16_t *fb, const ui_custom_home_state_t *st, const 
     const int gr = gear_room(st), room = 286 - gr;
     int sc = st->name_size != 2u && fb_measure_text(nm, 3) <= room ? 3 : 2, nw = fb_measure_text(nm, sc);
     int ny = y + 13 + (sc == 2 ? 4 : 0);
-    if (nw > room) nw = room;
-    if (sc == 2 && fb_measure_text(nm, 2) > room + 4) {    /* (very long: a smaller, proportional font) */
-        nw = fb_measure_aa(nm, &font_body) < room - 10 ? fb_measure_aa(nm, &font_body) : room - 10;
-        fb_draw_aa_max(fb, 8, fb_aa_vcenter_y(ny - 4, 22, &font_body), nm, t->text, &font_body, nw);
+    if (sc == 2 && nw > room + 4) {                        /* (build 187: two lines, a broken word with "-") */
+        char a1[32], a2[32];
+        wrap_hyphen(nm, (room - 10) / 12, (room - 10) / 12, a1, a2);
+        ny = y + 8;
+        fb_draw_text_max(fb, 8, ny, a1, t->text, 2, room);
+        ny += 18;
+        fb_draw_text_max(fb, 8, ny, a2, t->text, 2, room);
+        nw = fb_measure_text(a2, 2);
     } else
         fb_draw_text_max(fb, 8, ny, nm, t->text, sc, room + (gr ? 0 : 4));
+    if (nw > room) nw = room;
     fb_fill_rect(fb, 8 + nw + sc * 2, ny, 5 * sc, 7 * sc, t->accent);
     if (gr) draw_perf_gear_btn(fb, 312 - GEAR_BTN, y + 9, GEAR_BTN, st->perf_focus == 4u, t);
     if (st->perf_focus == 1u) draw_focus(fb, 3, y - 2, 314, 41, t->accent);

@@ -2937,12 +2937,34 @@ UI_COLD void ui_page_over(const struct ui_group *g, int n)
 }
 void ui_set_mark(int (*mark)(const volatile float *v), int (*hold)(int b, volatile float *v)) { mark_hook = mark; hold_hook = hold; }
 #ifdef OPENSTOMP_CUSTOM_HOME
-enum { MENU_COMPARE = 4 };                                 /* (its row: main.c g_menu) */
-static void menu_open(void) { pg_open(MG, 2); if (PF.compare) ssel = MENU_COMPARE; }   /* (comparing: again at hand) */
+enum { MENU_COMPARE = 4, MENU_SAVE = 5 };                  /* (their rows: main.c g_menu) */
+static void menu_open(void)                                /* comparing: Compare at hand; changes to save: Save preset */
+{
+    pg_open(MG, 2);
+    if (PF.compare) ssel = MENU_COMPARE;
+    else if (P && P->current() >= 0 && P->edited && P->edited()) ssel = MENU_SAVE;
+}
 #else
 static void menu_open(void) { pg_open(MG, 2); }
 #endif
-static void settings_open(void) { mode = MODE_SETTINGS; page = -1; editing = 0; sgrp = -1; ssel = 0; stop = 0; sedit = 0; sdep = 0; need_full = 1; }
+struct spos { int valid, g, s, t, d; int8_t sg[6], ss[6], st[6]; };
+static struct spos s_last, s_held;                         /* build 187: where Settings was left; before a hold's step */
+UI_COLD static void s_keep(struct spos *o)
+{
+    o->valid = 1; o->g = sgrp; o->s = ssel; o->t = stop; o->d = sdep;
+    for (int i = 0; i < 6; i++) { o->sg[i] = sstk_g[i]; o->ss[i] = sstk_s[i]; o->st[i] = sstk_t[i]; }
+}
+static void settings_open(void)
+{
+    mode = MODE_SETTINGS; page = -1; editing = 0; sgrp = -1; ssel = 0; stop = 0; sedit = 0; sdep = 0; need_full = 1;
+    if (!s_last.valid || s_last.g >= NG) return;
+    sgrp = s_last.g; ssel = s_last.s; stop = s_last.t; sdep = s_last.d;
+    for (int i = 0; i < 6; i++) { sstk_g[i] = s_last.sg[i]; sstk_s[i] = s_last.ss[i]; sstk_t[i] = s_last.st[i]; }
+    if (ssel >= s_rows()) ssel = s_rows() - 1;
+    if (ssel < 0) ssel = 0;
+    if (s_head(ssel)) ssel = s_step(ssel, 1);
+    s_scroll();
+}
 #ifdef OPENSTOMP_CUSTOM_HOME
 static void settings_close(void) { if (ppage) { on_preset = pg_ret; pp_end(); } mode = 0; page = -1; editing = 0; sedit = 0; sgrp = -1; sdep = 0; need_full = 1; }
 #else
@@ -3013,10 +3035,10 @@ static void run_action(const struct ui_param *p)
     const char *m = rlab(p, 1);
     if (m) message(m, "");
 }
+static int8_t pick_g = -1;                                 /* build 186: the info page whose selector is open */
 UI_COLD static void settings_input(int turn, int press, int back)
 {
     if (is_info()) {                                       /* a page of lines: turn scrolls */
-        static int8_t pick_g = -1;                         /* build 186: the page whose selector is open */
         char m[48], w[48]; m[0] = w[0] = 0;
         if (pick_g == sgrp) {
             if (back) { G[sgrp].line(-6, m, w); pick_g = -1; }
@@ -3383,7 +3405,12 @@ void ui_input(int turn, int press, int back)
         redraw();                                          /* (build 123: a control picked, Add Control) */
         return;
     }
-    if (mode == MODE_SETTINGS) { settings_input(turn, press, back); redraw(); return; }
+    if (mode == MODE_SETTINGS) {
+        settings_input(turn, press, back);
+        if (mode == MODE_SETTINGS && !ppage) s_keep(&s_last);
+        redraw();
+        return;
+    }
     if (mode == MODE_PICK) { pick_input(turn, press, back); redraw(); return; }
     if (mode == MODE_MOVE) {
         if (turn) move_turn(turn);
@@ -3681,7 +3708,12 @@ void ui_hold(void)
 #else
         else if (mode == 0 && page < 0 && on_preset != 3 && at_last()) menu_open();
 #endif
-        else { ui_input(0, 0, 1); return; }
+        else {
+            s_held.valid = 0;
+            if (mode == MODE_SETTINGS && !ppage) s_keep(&s_held);
+            ui_input(0, 0, 1);
+            return;
+        }
         draw_all();
         return;
     }
@@ -3738,6 +3770,7 @@ void ui_go_home(void)
 {
     if (suspended || mode == MODE_NAME) return;
     if (mode == MODE_MOVE) move_cancel();
+    if (s_held.valid) { s_last = s_held; s_held.valid = 0; }   /* held on from Settings: that page, not the one above */
     if (mode == MODE_SETTINGS) settings_close();
     else if (ppage) pp_end();
     mode = 0; page = -1; editing = 0; sedit = 0; sgrp = -1; sdep = 0;
@@ -3848,6 +3881,45 @@ int ui_footswitch(int dir)
 }
 
 #ifdef OPENSTOMP_CUSTOM_HOME
+/* build 187: a footswitch (dir -1 / +1) in a long list: 10 up / down; in a Settings page: the previous / next page of
+ * its group. 0: neither (the footswitch does its own job) */
+UI_COLD int ui_footswitch_nav(int dir)
+{
+    if (suspended || qsave_open) return 0;
+    if (mode == MODE_LOAD || mode == MODE_SAVE || (mode == MODE_PICK && pick_n() > 12)) {
+        int n = mode == MODE_PICK ? pick_n() : P->count, t = lsel + dir * 10;
+        t = t >= n ? n - 1 : t < 0 ? 0 : t;
+        if (t != lsel) ui_input(t - lsel, 0, 0);
+        return 1;
+    }
+    if (mode != MODE_SETTINGS || ppage || sdep <= 0) return 0;
+    const struct ui_group *up = &G[sstk_g[sdep - 1]];
+    for (int r = sstk_s[sdep - 1] + dir; up->p && r >= 0 && r < up->n; r += dir) {
+        int g = (int)up->p[r].min;
+        if (up->p[r].fmt != UI_GO || (up->p[r].readonly & UI_RO) || g < 0 || g >= NG || G[g].page) continue;
+        if (pick_g >= 0) { char m[48], w[48]; G[pick_g].line(-6, m, w); pick_g = -1; }
+        sstk_s[sdep - 1] = (int8_t)r;
+        sgrp = g; stop = 0; sedit = 0;
+        ssel = G[g].p ? s_step(-1, 1) : 0;
+        if (ssel < 0) ssel = 0;
+        s_keep(&s_last);
+        need_full = 1; redraw();
+        break;
+    }
+    return 1;
+}
+/* build 187: the knob held on a block of the chain: released, on / off; turned, dragged and dropped on release */
+int ui_tile_hold(void) { return !suspended && !qsave_open && home_hold() && !placeholder(sel) && posof(sel) >= 0; }
+void ui_tile_toggle(void)
+{
+    if (!ui_tile_hold() || !B[sel].on) return;
+    flip(B[sel].on);
+    message(B[sel].name, is_on(sel) ? " on" : " off");
+    ui_refresh();
+}
+int ui_tile_drag(void) { if (ui_tile_hold()) ui_hold(); return mode == MODE_MOVE; }
+void ui_tile_drop(void) { if (!suspended && mode == MODE_MOVE) ui_input(0, 1, 0); }
+
 #include "ui_custom_snapshot.inc"
 UI_COLD void custom_home_draw(int full)
 {

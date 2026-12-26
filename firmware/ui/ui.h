@@ -350,6 +350,11 @@ void ui_preset_page_button(void);
 void ui_home_view_sync(int chain);
 /* Footswitch (dir -1 left, +1 right): 1 if the UI used it (Name page cursor), else 0. */
 int ui_footswitch(int dir);
+int ui_footswitch_nav(int dir);                             /* build 187 */
+int ui_tile_hold(void);
+void ui_tile_toggle(void);
+int ui_tile_drag(void);
+void ui_tile_drop(void);
 /* A short message in the hint line (a then b), e.g. the preset a footswitch just loaded. */
 void ui_message(const char *a, const char *b);
 void ui_note(const char *a, const char *b, int scene);   /* as ui_message, but not over Home (it shows the preset / scene) */

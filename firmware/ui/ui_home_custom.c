@@ -1183,27 +1183,27 @@ __attribute__((noinline)) static void draw_perf_split_strip(uint16_t *fb, const 
     }
 }
 
-UI_CUSTOM_COLD static int draw_hero_line(uint16_t *fb, int nx, int y, int nw, const char *ln,
-                                          uint16_t col, int mx)
+/* Build 187: s (upper case) on two lines of c1 and c2 characters. At a space when the rest then fits; else the word is
+ * broken with "-" (1: broken) */
+UI_CUSTOM_COLD static int wrap_hyphen(const char *s, int c1, int c2, char *a, char *b)
 {
-    int w4 = mx >= 4 ? fb_measure_text(ln, 4) : (nw + 1);
-    int w3 = mx >= 3 ? fb_measure_text(ln, 3) : (nw + 1);
-    int w;
-    if (w4 <= nw) {
-        fb_draw_text_max(fb, nx, y, ln, col, 4, nw);
-        w = w4;
-    } else if (w3 <= nw) {
-        fb_draw_text_max(fb, nx, y, ln, col, 3, nw);
-        w = w3;
-    } else if (mx >= 3 && fb_measure_aa(ln, &font_title) <= nw) {
-        fb_draw_aa_max(fb, nx, y - 3, ln, col, &font_title, nw);
-        w = fb_measure_aa(ln, &font_title);
-    } else {
-        fb_draw_text_max(fb, nx, y + 3, ln, col, 2, nw);
-        w = fb_measure_text(ln, 2);
-        if (w > nw) w = nw;
+    char u[32];
+    int n = 0, cut = 0, broken = 0;
+    for (; s[n] && n < 31; n++) u[n] = s[n] >= 'a' && s[n] <= 'z' ? (char)(s[n] - 32) : s[n];
+    u[n] = '\0';
+    if (n <= c1) { c_put(a, u); b[0] = '\0'; return 0; }
+    for (int k = 1; k <= c1; k++) if (u[k] == ' ' && n - k - 1 <= c2) cut = k;
+    int rest = cut + 1;
+    if (!cut) {
+        cut = c1 - 1;
+        if (u[cut - 1] == ' ') { rest = cut; cut--; }
+        else { rest = cut; broken = u[cut] != ' '; if (!broken) rest++; }
     }
-    return nx + w;
+    for (int k = 0; k < cut; k++) a[k] = u[k];
+    a[cut] = '-';
+    a[cut + broken] = '\0';
+    c_put(b, u + rest);
+    return broken;
 }
 
 __attribute__((noinline)) void fb_rbox_aa(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c)
@@ -1685,6 +1685,12 @@ UI_CUSTOM_COLD static const struct lcd_font *name_fit(const char *s, int size, i
             head[k] = s[k];
         }
         if (*cut) return f;
+        for (int k = 0; s[k] && k < (int)sizeof(head) - 2; k++) head[k] = s[k];
+        for (int k = c_strlen(s) - 2; k >= 2; k--) {       /* build 187: the word broken with "-" */
+            if (k >= (int)sizeof(head) - 2 || s[k - 1] == ' ') continue;
+            head[k] = '-'; head[k + 1] = '\0';
+            if (fb_measure_aa(head, f) <= w && fb_measure_aa(s + k, f) <= w) { *cut = k; return f; }
+        }
     }
     return &font_body;
 }
@@ -1699,12 +1705,17 @@ UI_CUSTOM_COLD static void draw_name_fit(uint16_t *fb, int x, int y, int w, int 
     const struct lcd_font *f = name_fit(s, size, w, h, &cut);
     int pitch = f->height * 27 / 32, ty = fb_aa_vcenter_y(y, cut ? h - pitch : h, f);
     *e = '\0';
+    const char *l = s;
     if (cut) {
-        s[cut] = '\0';
-        fb_draw_aa_max(fb, x, ty, s, t->text, f, w);
+        char head[34];
+        int brk = s[cut] != ' ';                           /* (not a space: a broken word) */
+        for (int k = 0; k < cut; k++) head[k] = s[k];
+        head[cut] = '-';
+        head[cut + brk] = '\0';
+        fb_draw_aa_max(fb, x, ty, head, t->text, f, w);
         ty += pitch;
+        l = s + cut + !brk;
     }
-    const char *l = cut ? s + cut + 1 : s;
     int lw = fb_measure_aa(l, f), sw = star ? fb_measure_aa("*", f) : 0;
     if (lw > w - sw) lw = w - sw;
     fb_draw_aa_max(fb, x, ty, l, t->text, f, w - sw);
@@ -1963,22 +1974,35 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         const int gr = gear_room(st), pad = gho ? 10 : 7;
         const int nx = box_x + pad, nw = box_w - 2 * pad - gr + (gr ? 4 : 0);
         const char *l1 = st->name_line1, *l2 = st->name_line2;
+        const char *full = st->name[0] ? st->name : "No preset";
         const int mx = st->name_size == 2 ? 2 : st->name_size == 1 ? 4 : 3;
+        const int in2 = hfoc && gho && !gr ? 42 : 0;       /* (LOFI's ">" beside the second line) */
         if (!gho && st->name[0] && fb_measure_text(st->name, mx) <= nw) l1 = st->name, l2 = "";   /* (one line) */
-        int l1_end = nx, star_y = 39 + d1;
 
+        /* one typeface and size for both lines; a word that does not fit is broken with "-", in one colour */
+        int m2 = mx, broken = 0;
+        if (l2[0]) m2 = mx >= 4 && fb_measure_text(l1, 4) <= nw && fb_measure_text(l2, 4) <= nw - in2 ? 4 : mx > 3 ? 3 : mx;
+        else if (fb_measure_text(l1, m2) > nw && m2 > 3) m2 = 3;
+        bool spaced = false;
+        for (int k = 0; full[k]; k++) spaced |= full[k] == ' ';
+        char a1[32], a2[32];
+        if (fb_measure_text(l1, m2) > nw || (l2[0] && (!spaced || fb_measure_text(l2, m2) > nw - in2))) {
+            m2 = mx > 3 ? 3 : mx;
+            broken = wrap_hyphen(full, (nw + m2) / (6 * m2), (nw - in2 + m2) / (6 * m2), a1, a2);
+            l1 = a1, l2 = a2;
+        }
+        int l1_end, star_y;
         if (!l2[0]) {
-            const char *ln = l1[0] ? l1 : "NO PRESET";
-            bool s4 = mx >= 4 && fb_measure_text(ln, 4) <= nw;
-            star_y = d1 + (s4 ? 51 : (fb_measure_text(ln, 3) <= nw ? 55 : 58));
-            l1_end = draw_hero_line(fb, nx, star_y, nw, ln, t->text, mx);
+            star_y = d1 + (m2 >= 4 ? 51 : m2 == 3 ? 55 : 61);
+            fb_draw_text_max(fb, nx, star_y, l1, t->text, m2, nw);
+            l1_end = nx + fb_measure_text(l1, m2);
         } else {
-            int l2_lim = hfoc && gho && !gr ? (nw - 42) : nw;
-            bool both4 = mx >= 4 && fb_measure_text(l1, 4) <= nw && fb_measure_text(l2, 4) <= l2_lim;
-            int m2 = both4 ? 4 : mx > 3 ? 3 : mx;
-            l1_end = draw_hero_line(fb, nx, d1 + (both4 ? 34 : 38), nw, l1, t->text, m2);
-            int l2_end = draw_hero_line(fb, nx, d1 + (both4 ? 66 : 65), both4 ? l2_lim : nw, l2, gho ? t->accent : t->text, m2);
-            if (gho) { l1_end = l2_end; star_y = d1 + 66; }
+            const int y1 = d1 + (m2 >= 4 ? 34 : 38), y2 = d1 + (m2 >= 4 ? 66 : 65);
+            fb_draw_text_max(fb, nx, y1, l1, t->text, m2, nw);
+            fb_draw_text_max(fb, nx, y2, l2, gho && !broken ? t->accent : t->text, m2, nw - in2);
+            l1_end = nx + fb_measure_text(l1, m2);
+            star_y = 39 + d1;
+            if (gho) { l1_end = nx + fb_measure_text(l2, m2); star_y = d1 + 66; }
         }
 
         if (st->preset_edited && st->edited_word)

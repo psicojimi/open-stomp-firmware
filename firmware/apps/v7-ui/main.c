@@ -2324,7 +2324,7 @@ static const struct ui_param g_kb_tiny[] = {   /* the Tiny Stomp: no buttons; it
 #endif
 };
 static const char *const h_kb_tiny[] = {
-    0, "Which way turning goes.", "Fast turns while editing go further.", "Hold the knob on a block to move it.",
+    0, "Which way turning goes.", "Fast turns while editing go further.", "Hold a block: on / off. Hold and turn: move.",
     "The preset you stop on, or each one you pass.", "Press a dial or slider twice: its default.",
     0, "Turning the preset list loads at once, or not.", "A press opens the list, or edits in place.",
 #ifdef OPENSTOMP_CUSTOM_HOME
@@ -3763,8 +3763,13 @@ __attribute__((noipa)) static void menu_do(int a)         /* v62: the menu's row
 __attribute__((noipa)) static int fs_menus(int side)       /* v62: Settings > Menu > Footswitches in menus (away from Home) */
 {
     int m = sidx(&s_ko_fs);
-    if (!tiny || !m || ui_at_home()) return 0;
+    if (!tiny || ui_at_home()) return 0;
     if (fsm_step && side == fsm_side) return 0;            /* (build 117: mapping a Per Preset footswitch: its taps) */
+#ifdef OPENSTOMP_CUSTOM_HOME
+    if (!m) return ui_footswitch_nav(side ? 1 : -1);       /* build 187: "As on Home": long lists, Settings pages */
+#else
+    if (!m) return 0;
+#endif
     if (!side) ui_input(0, 0, 1);
     else if (m == 1) ui_home_button();
     else ui_input(0, 1, 0);
@@ -3945,8 +3950,9 @@ static struct {                                             /* the inputs' state
     uint32_t dbl_t0;                                        /* build 111: a press on Home waiting for a second */
     int dbl_pending;
     int back_held;                                          /* the Tiny Stomp's knob: held on after a step back */
+    int tile, tile_turn;                                    /* build 187: held on a block: 1 still, 2 turned, 3 dragging */
     int vol_kv;                                             /* the volume knob's reading (0..255; status "knob=") */
-} IN = {-1000u, -1000u, 0, 0, 0, 0, 0, 0, -100};                     /* (lights on from the start) */
+} IN = {-1000u, -1000u, 0, 0, 0, 0, 0, 0, 0, 0, -100};                   /* (lights on from the start) */
 UI_COLD static void fx_fail_said(void)                             /* v75: an effect module failed: say which */
 {
     fx_fails_seen = fxmods_fails;
@@ -4089,7 +4095,7 @@ static void footswitch_poll(uint32_t ms)                    /* the footswitches,
     /* the Tiny Stomp has no SAVE button: with the knob held, the right footswitch saves (in that order only) */
     if (tiny && fr && (bt_down >> BT_EDIT & 1u) && !tun_on && ui_quick_save()) {
         (void)bt_take(BT_EDIT);
-        IN.edit_pending = IN.back_held = 0;
+        IN.edit_pending = IN.back_held = IN.tile = 0;
         hold_hide();
         fr = 0;
     }
@@ -4110,6 +4116,33 @@ static void module_lights(void)                             /* module lights: li
         if (!tiny) led(mod_btn[i].lport, mod_btn[i].lbit, mod_btn[i].lhigh ? lit : !lit);
     }
 }
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* build 187: the knob down on a block of the chain. Let go early: a press. Held and let go: on / off. Turned 2 steps
+ * while down: the block is dragged (the first step only counts as that), dropped on release. One stray step: nothing.
+ * Returns 1 for a press. */
+static int tile_input(uint32_t ms, int turn)
+{
+    uint32_t t = ms - IN.edit_t0, need = hold_ms_tab[sidx(&s_hold) % 5] ? hold_ms_tab[sidx(&s_hold) % 5] : 500u;
+    if (turn) {
+        if (IN.tile == 1) { IN.tile = 2; hold_hide(); }
+        IN.tile_turn += turn;
+        if (IN.tile == 3) ui_input(turn, 0, 0);
+        else if ((IN.tile_turn > 1 || IN.tile_turn < -1) && ui_tile_drag()) {
+            IN.tile = 3;
+            ui_input(IN.tile_turn - (IN.tile_turn > 0 ? 1 : -1), 0, 0);
+        }
+    }
+    if (!(bt_down >> BT_EDIT & 1u)) {
+        int was = IN.tile;
+        IN.tile = IN.edit_pending = 0;
+        hold_hide();
+        if (was == 3) ui_tile_drop();
+        else if (t < need) return 1;
+        else if (was == 1) ui_tile_toggle();
+    } else if (IN.tile == 1) hold_show(t, HOLD_SHOW_MS, need, "ON / OFF");
+    return 0;
+}
+#endif
 __attribute__((noipa)) static void knob_input(uint32_t ms)  /* the edit knob (and USB "ui" turns / presses; noipa: tests) */
 {
     irq_off();
@@ -4122,7 +4155,17 @@ __attribute__((noipa)) static void knob_input(uint32_t ms)  /* the edit knob (an
         if (tun_on ? tiny : ui_wants_hold()) { IN.edit_pending = 1; IN.edit_t0 = bt_ms(BT_EDIT, ms); }   /* (v62: the
                                                       tuner: a hold leaves it on the Tiny) */
         else press = 1;
+#ifdef OPENSTOMP_CUSTOM_HOME
+        IN.tile = IN.edit_pending && tiny && !tun_on && ui_tile_hold();
+        IN.tile_turn = 0;
+#endif
     }
+#ifdef OPENSTOMP_CUSTOM_HOME
+    if (IN.tile) {
+        press = tile_input(ms, turn + rem_turn);
+        turn = rem_turn = 0;
+    } else
+#endif
     if (IN.edit_pending) {
         if (!(bt_down >> BT_EDIT & 1u)) { IN.edit_pending = 0; press = 1; }   /* released early: a press */
         else if (ms - IN.edit_t0 >= (hold_ms_tab[sidx(&s_hold) % 5] ? hold_ms_tab[sidx(&s_hold) % 5] : 500u)) {
