@@ -63,7 +63,7 @@ enum class Taper : uint8_t { Linear, Log };                       /* Log: the kn
 enum class Glide : uint8_t { Smooth, None };
 
 /* ---- Skin: how the pedal draws the effect in the BOARD style (sdk/README.md, "Skins") --------------------- */
-enum class Shape : uint8_t { Round, Square, Chamfer, Arch };
+enum class Shape : uint8_t { Round, Square, Chamfer, Arch, Head };
 enum class Pattern : uint8_t { Plain, Stripes, Pinstripes, Diagonal, Checks, Dots, TwoTone, Zigzag, Frame };
 enum class Cap : uint8_t { Black, Cream, Chrome, Accent };
 enum class Plate : uint8_t { None, Light, Dark };

@@ -96,7 +96,7 @@ struct osfx_knob {
 #define OSFX_SKIN_NORMAL  1u            /* views: */
 #define OSFX_SKIN_COMPACT 2u
 struct osfx_face {
-    uint8_t shape;                      /* 0 round, 1 square, 2 chamfer, 3 arch */
+    uint8_t shape;                      /* 0 round, 1 square, 2 chamfer, 3 arch, 4 amp head (build 195) */
     uint8_t pattern;                    /* 0 plain, 1 stripes, 2 pinstripes, 3 diagonal, 4 checks, 5 dots, 6 two-tone,
                                            7 zigzag, 8 frame */
     uint8_t cap;                        /* the knobs: 0 black, 1 cream, 2 chrome, 3 accent (normal view only) */

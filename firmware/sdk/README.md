@@ -267,7 +267,7 @@ OS_SKIN(os::Skin(0x2E7D32, 0xF4E7C1)          // body, accent: 0xRRGGBB
 
 | Field | Values |
 |---|---|
-| `os::Shape` | `Round`, `Square`, `Chamfer` (cut corners), `Arch` (domed top) |
+| `os::Shape` | `Round`, `Square`, `Chamfer` (cut corners), `Arch` (domed top), `Head` (an amp's head: handle, grille in the body colour, panel in the accent; `TwoTone` puts the panel on top, `Diagonal` makes a diamond grille; no name; build 195) |
 | `os::Pattern` (in the accent) | `Plain`, `Stripes`, `Pinstripes`, `Diagonal`, `Checks`, `Dots`, `TwoTone` (top 45 %), `Zigzag`, `Frame` |
 | `os::Cap` (the two knobs, normal view) | `Black`, `Cream`, `Chrome`, `Accent` |
 | `os::Plate` (behind the block's short name) | `None`, `Light`, `Dark` |

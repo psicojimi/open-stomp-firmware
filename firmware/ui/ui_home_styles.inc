@@ -220,7 +220,7 @@ static void draw_disc(uint16_t *fb, int cx, int cy, int r, uint16_t c);
 static int skin_inset(int shape, int k, int w, int h)
 {
     const int e = h - 1 - k;
-    if (shape == 1) return 0;                              /* square */
+    if (shape == 1) { const int d1 = k < e ? k : e; return d1 == 0 ? 3 : d1 == 1 ? 1 : d1 == 2 ? 1 : 0; }   /* square, corners eased */
     if (shape == 2) { const int c = w > 26 ? 7 : 4; return k < c ? c - k : e < c ? c - e : 0; }
     const int r = shape == 3 && k < e ? w / 2 : 5, d = r - (k < e ? k : e);
     if (d <= 0) return 0;
@@ -273,8 +273,10 @@ static void skin_foot(uint16_t *fb, int cx, int y, bool on, const ui_custom_them
 {
     fb_rbox_aa(fb, cx - 3, y - 20, 6, 6, 3, on ? UI_RGB565(0xFF, 0xF0, 0xE8) : UI_RGB565(0x30, 0x10, 0x10));
     if (on) fb_rbox_aa(fb, cx - 2, y - 19, 4, 4, 2, UI_RGB565(0xFF, 0x30, 0x28));
-    draw_disc(fb, cx, y - 8, 6, on ? UI_RGB565(0x50, 0x50, 0x58) : t->dim);
-    draw_disc(fb, cx, y - 8, 5, UI_RGB565(0xC8, 0xCC, 0xD4));
+    draw_disc(fb, cx, y - 8, 7, on ? UI_RGB565(0x30, 0x30, 0x38) : t->dim);
+    draw_disc(fb, cx, y - 8, 6, on ? UI_RGB565(0xE8, 0xEA, 0xF0) : t->muted);
+    draw_disc(fb, cx, y - 8, 4, on ? UI_RGB565(0x80, 0x84, 0x90) : t->dim);
+    draw_disc(fb, cx, y - 9, 3, on ? UI_RGB565(0xD8, 0xDC, 0xE4) : t->muted);
 }
 
 static void skin_knobs(uint16_t *fb, int x, int y, int w, const ui_custom_block_t *b, uint16_t body, uint16_t mark)
@@ -284,9 +286,85 @@ static void skin_knobs(uint16_t *fb, int x, int y, int w, const ui_custom_block_
         if (b->params[k].valid) draw_knob(fb, cx + (k ? dx : -dx), y + 5 + r, r, b->params[k].pct, BLACK, body, mark, 0);
 }
 
+static void sk_screw(uint16_t *fb, int x, int y, bool on, const ui_custom_theme_t *t);
+/* build 195: shape 4, an amp's head: black tolex, a grille in body (the pattern in it), a panel in accent */
+static void draw_skin_head(uint16_t *fb, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
+{
+    const struct osfx_skin *s = b->skin;
+    const bool low = h < 60;
+    const int v = low && (s->views & OSFX_SKIN_COMPACT) ? 1 : (s->views & OSFX_SKIN_NORMAL) ? 0 : 1;
+    const int src = v ? 12 : 16, n = low ? 12 : 16, cx = x + w / 2;
+    const struct osfx_face *f = &s->face[v];
+    const int ph = low ? 9 : 13, gh = n + (low ? 6 : 4), bh = gh + ph + 4;
+    const int y0 = y + (h - bh - 5) / 2 + 3;
+    const bool top = f->pattern == 6;                      /* TwoTone: the panel over the grille */
+    const uint16_t tolex = on ? UI_RGB565(0x12, 0x12, 0x14) : t->surface, grille = on ? s->body : t->surface;
+    const uint16_t accent = on ? s->accent : blend565(t->surface, s->accent, 70), edge = on ? UI_RGB565(0x70, 0x70, 0x78) : t->dim;
+    fb_rbox_aa(fb, cx - w / 4, y0 - 3, w / 2, 5, 2, edge);              /* the handle */
+    fb_rbox_aa(fb, cx - w / 4 + 3, y0 - 1, w / 2 - 6, 3, 1, t->surface2);
+    fb_rbox_aa(fb, x - 1, y0, w + 2, bh, 4, edge);
+    fb_rbox_aa(fb, x, y0 + 1, w, bh - 2, 3, tolex);
+    fb_fill_rect(fb, x + 3, y0 + bh, 5, 2, edge); fb_fill_rect(fb, x + w - 8, y0 + bh, 5, 2, edge);   /* feet */
+    const int gy = y0 + 2 + (top ? ph : 0), py = top ? y0 + 2 : y0 + 2 + gh;
+    for (int k = 0; k < gh; k++)
+        for (int i = 0; i < w - 4; i++) {
+            bool lit = f->pattern == 3 ? (i + k) % 8 == 0 || (i - k + 64) % 8 == 0 : (i % 3 == 0 && k % 3 == 0);
+            fb_px(fb, x + 2 + i, gy + k, lit ? blend565(grille, accent, f->pattern == 3 ? 150 : 80) : grille);
+        }
+    fb_fill_rect(fb, x + 2, top ? gy : gy + gh - 1, w - 4, 1, accent);  /* piping */
+    fb_fill_rect(fb, x + 2, py, w - 4, ph, accent);
+    const uint16_t knob = on ? UI_RGB565(0x14, 0x14, 0x16) : t->surface2;
+    if (low) {
+        for (int k = 0; k < 4; k++) draw_disc(fb, x + 7 + k * (w - 18) / 3, py + ph / 2, 2, knob);
+    } else
+        for (int k = 0; k < 2; k++)
+            if (b->params[k].valid) draw_knob(fb, x + 10 + k * 14, py + ph / 2, 5, b->params[k].pct, BLACK, knob, on ? 0xFFFF : t->muted, 0);
+    fb_rbox_aa(fb, x + w - 9, py + ph / 2 - 3, 6, 6, 3, on ? UI_RGB565(0xFF, 0x30, 0x28) : UI_RGB565(0x30, 0x10, 0x10));   /* pilot */
+    fb_tint_rect(fb, x + 2, gy + gh / 2, w - 4, gh - gh / 2 - 1, 0, on ? 60 : 20);
+    fb_tint_rect(fb, x + 3, y0 + 1, w - 6, 1, 0xFFFF, on ? 120 : 30);
+    for (int k = 0; k < 4; k++) sk_screw(fb, k & 1 ? x + w - 3 : x + 2, k & 2 ? y0 + bh - 3 : y0 + 2, on, t);
+    const uint16_t ec = on ? s->accent : t->dim, el = on ? BLACK : t->surface;
+    skin_art(fb, cx - n / 2, gy + 2, n, v ? s->art_compact : s->art, src, ec, el, on);
+    /* (no name on it: the head says what it is) */
+}
+
+/* build 195: relief over a skinned body: the lower shade, an outline, a light on top, screws, jacks */
+static void skin_relief(uint16_t *fb, int x, int y, int w, int h, int shape, bool on)
+{
+    const int py = h - h * 2 / 5;
+    for (int k = 0; k < h; k++) {
+        const int in = skin_inset(shape, k, w, h);
+        if (k >= py) fb_tint_rect(fb, x + in, y + k, w - 2 * in, 1, 0, on ? (k == py ? 140 : 75) : 30);
+        else if (k == py - 1) fb_tint_rect(fb, x + in, y + k, w - 2 * in, 1, 0xFFFF, on ? 70 : 15);
+        fb_tint_rect(fb, x + in, y + k, 1, 1, 0, on ? 130 : 0);
+        fb_tint_rect(fb, x + w - 1 - in, y + k, 1, 1, 0, on ? 150 : 0);
+        fb_tint_rect(fb, x + in + 1, y + k, 1, 1, 0xFFFF, on ? 55 : 0);          /* the bevel */
+        fb_tint_rect(fb, x + w - 2 - in, y + k, 1, 1, 0, on ? 60 : 0);
+    }
+    const int a = skin_inset(shape, 1, w, h), z = skin_inset(shape, h - 1, w, h);
+    fb_tint_rect(fb, x + a + 1, y + 1, w - 2 * a - 2, 1, 0xFFFF, on ? 140 : 30);
+    fb_tint_rect(fb, x + z, y + h - 2, w - 2 * z, 2, 0, on ? 120 : 40);
+}
+
+static void sk_screw(uint16_t *fb, int x, int y, bool on, const ui_custom_theme_t *t)
+{
+    draw_disc(fb, x, y, 2, on ? UI_RGB565(0x40, 0x40, 0x48) : t->dim);
+    fb_px(fb, x - 1, y - 1, on ? 0xFFFF : t->muted); fb_px(fb, x, y, on ? UI_RGB565(0xC8, 0xCC, 0xD4) : t->surface);
+}
+
+static void skin_jacks(uint16_t *fb, int x, int y, int w, bool on, const ui_custom_theme_t *t)
+{
+    for (int s = 0; s < 2; s++) {
+        const int jx = s ? x + w : x - 2;
+        fb_fill_rect(fb, jx, y - 3, 2, 7, on ? UI_RGB565(0xA8, 0xAC, 0xB8) : t->dim);
+        fb_fill_rect(fb, jx, y - 1, 2, 1, on ? 0xFFFF : t->muted);
+    }
+}
+
 static void draw_skin_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
 {
     const struct osfx_skin *s = b->skin;
+    if (s->face[0].shape == 4) { draw_skin_head(fb, x - 1, y, w + 2, h, b, on, t); return; }
     const bool low = h < 60;                               /* the compact view: the rows of a Split */
     const int v = low && (s->views & OSFX_SKIN_COMPACT) ? 1 : (s->views & OSFX_SKIN_NORMAL) ? 0 : 1;
     const struct osfx_face *f = &s->face[v];
@@ -301,6 +379,12 @@ static void draw_skin_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_c
         const int a = skin_inset(f->shape, 0, w, h), z = skin_inset(f->shape, h - 1, w, h);
         fb_fill_rect(fb, x + a, y, w - 2 * a, 1, t->dim);
         fb_fill_rect(fb, x + z, y + h - 1, w - 2 * z, 1, t->dim);
+    }
+    skin_relief(fb, x, y, w, h, f->shape, on);
+    if (!low && w >= 33) {
+        skin_jacks(fb, x, y + h / 2 - 8, w, on, t);
+        const int top_in = f->shape == 3 ? 0 : 5;
+        if (top_in) { sk_screw(fb, x + 4, y + h - 5, on, t); sk_screw(fb, x + w - 5, y + h - 5, on, t); }
     }
     const uint16_t *art = v ? s->art_compact : s->art;
     const int src = v ? 12 : 16, cx = x + w / 2;
@@ -377,7 +461,7 @@ static void draw_rig(uint16_t *fb, int x, int y, int w, int h, const ui_custom_b
 static void draw_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
 {
     uint16_t body = on ? b->color : t->surface, ink = on ? ink_over(body) : t->muted;
-    fb_tint_rect(fb, x + 2, y + h, w - 2, 2, 0, 120);
+    if (!b->skin || b->skin->face[0].shape != 4) fb_tint_rect(fb, x + 2, y + h, w - 2, 2, 0, 120);
     if (b->skin) { draw_skin_pedal(fb, x, y, w, h, b, on, t); return; }
     if (b->icon == UI_CICON_NAM || b->icon == UI_CICON_CAB) { draw_rig(fb, x, y, w, h, b, on, t); return; }
     if (on) fb_rbox_aa(fb, x, y, w, h, 4, body);

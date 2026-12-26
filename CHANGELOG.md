@@ -15,6 +15,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 195. Skins with relief and amp heads (BOARD).** Skinned pedals get a shaded lower half, a bevelled edge,
+  screws, jacks and a nutted footswitch; a new skin shape, `os::Shape::Head`, draws an amp's head.
 - **Build 194. Effect skins (BOARD).** An effect file can carry its own pedal look (`OS_SKIN`, firmware/sdk/README.md),
   with a compact view for a Split's rows; installed effects without one get a look made from their id. The NAM block is
   drawn as an amp head and the IR as a speaker. Factory effects look as before.
