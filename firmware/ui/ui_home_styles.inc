@@ -7,7 +7,8 @@
  *   TERMINAL   each block's model, as text                              BLUEPRINT  a circuit: values, and what is bypassed
  *   VINTAGE    an amp's panel: every block's knobs                      STAGE      the number and the footswitches, huge
  *   NEON       four large scenes                                        INK        type only: the easiest to read in the sun
- *   PUNK       patches on a photocopied flyer                           SKATE      a deck per block, its wheels the knobs
+ *   PUNK       patches on a photocopied flyer                           SKATE      a monster sticker per block
+ *   NOIR       a rainy neon city, a tower per block
  *   VALVES     a glowing tube per block                                 BRICKS     a tower of bricks per block
  *   ARCADE     lit dome buttons                                         VU         a meter per block
  */
@@ -748,12 +749,90 @@ static void home_punk(uint16_t *fb, const ui_custom_home_state_t *st, const ui_c
     chain_things(fb, st, t, y + 46, end);
 }
 
+/* ---- SKATE ---- skate graphics: die-cut stickers of little monsters, comic lines, flat colours that clash, drips and a
+ * checkerboard. A monster per block: the pupils of its eyes are its first two settings; off: crossed eyes. */
+#define PINK UI_RGB565(0xFF, 0x2E, 0x88)
+#define ACID UI_RGB565(0xE8, 0xF4, 0x20)
+
+/* a sticker: the white die cut, the black line, the colour */
+static void sticker(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c)
+{
+    fb_rbox_aa(fb, x, y, w, h, r, 0xFFFF);
+    fb_rbox_aa(fb, x + 2, y + 2, w - 4, h - 4, r - 2, BLACK);
+    fb_rbox_aa(fb, x + 4, y + 4, w - 8, h - 8, r - 4, c);
+}
+
+static void eye(uint16_t *fb, int x, int y, int r, const ui_custom_param_t *q, bool on)
+{
+    draw_disc(fb, x, y, r, BLACK);
+    draw_disc(fb, x, y, r - 1, on ? 0xFFFF : 0x630C);
+    if (!on) {
+        for (int k = 2 - r; k <= r - 2; k++) {
+            fb_fill_rect(fb, x + k, y + k, 2, 2, BLACK);
+            fb_fill_rect(fb, x + k, y - k, 2, 2, BLACK);
+        }
+        return;
+    }
+    const int a = -135 + (q->valid ? q->pct : 50) * 27 / 10, d = r / 2;
+    draw_disc(fb, x + d * isin(a) / 256, y - d * isin(a + 90) / 256, r / 2 > 2 ? r / 2 : 2, BLACK);
+}
+
+static void draw_monster(uint16_t *fb, int i, int x, int y, int w, int h, const ui_custom_block_t *b, bool on)
+{
+    const int cx = x + w / 2, kind = i % 3;
+    const uint16_t col = on ? b->color : UI_RGB565(0x30, 0x30, 0x36);
+    const int top = y + 9, bh = h - 17;                    /* (above: its hair; below: its drips) */
+    for (int k = 0; k < 3; k++) {                          /* spikes, horns or a mohawk */
+        if (kind == 1 && k == 1) continue;
+        const int sx = kind == 2 ? cx - 6 + k * 4 : x + 4 + k * (w - 12) / 2;
+        const int sh = kind == 2 ? 10 - (k & 1) * -1 : 9;
+        for (int n = 0; n < sh; n++) fb_fill_rect(fb, sx + 2 - n / 3, top - sh + n + 3, 1 + 2 * (n / 3), 1, kind == 1 ? 0xFFFF : col);
+    }
+    for (int k = 0; on && k < 3; k++) {                    /* the drips */
+        const int dx = x + 4 + k * (w - 13) / 2, dl = 4 + (i * 5 + k * 7) % 7;
+        fb_rbox_aa(fb, dx, top + bh - 5, 5, dl + 4, 2, col);
+    }
+    sticker(fb, x, top, w, bh, w / 2 > 14 ? 14 : w / 2, col);
+    const bool two = w >= 30;
+    const int r = two ? (w - 10) / 4 : (w - 9) / 2, ey = top + 7 + (r > 8 ? 8 : r);
+    for (int k = 0; k <= (int)two; k++) eye(fb, two ? cx + (2 * k - 1) * (r + 1) : cx, ey, r > 8 ? 8 : r, &b->params[k], on);
+    const int ly = top + bh - 19;
+    if (h >= 66) {                                         /* the grin and its teeth */
+        const int my = (ey + 10 + ly) / 2 - 7, mw = w - 12;
+        fb_rbox_aa(fb, cx - mw / 2, my, mw, on ? 14 : 4, on ? 6 : 1, BLACK);
+        for (int k = 1; on && k + 4 < mw; k += 6) {
+            fb_fill_rect(fb, cx - mw / 2 + k + 1, my + 1, 4, 3, 0xFFFF);
+            fb_fill_rect(fb, cx - mw / 2 + k + 2, my + 4, 2, 2, 0xFFFF);
+        }
+        if (on && kind == 0) fb_rbox_aa(fb, cx - 3, my + 9, 8, 9, 3, PINK);     /* (its tongue) */
+    }
+    fb_fill_rect(fb, x + 1, ly, w - 2, 14, BLACK);         /* its name */
+    draw_id(fb, cx, ly, 14, w - 4, b->id, on ? ACID : 0x8410);
+}
+
 static void home_skate(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
 {
-    top_name(fb, st, t, y, 16);
-    fb_fill_rect(fb, 30, y + 36, 260, 2, t->accent);       /* racing stripes */
-    fb_fill_rect(fb, 46, y + 39, 228, 1, t->amber);
-    chain_things(fb, st, t, y + 46, end);
+    ui_custom_theme_t p = *t;                              /* black type, pink number, on a white sticker */
+    p.text = BLACK; p.muted = UI_RGB565(0x50, 0x4C, 0x58); p.accent = UI_RGB565(0xE0, 0x10, 0x70); p.surface = 0xFFFF;
+    for (int k = 0; k < 40; k++)                           /* paint spatter */
+        draw_disc(fb, 4 + (k * 97) % 312, y + 46 + (k * 53) % (end - y - 46), 1 + (k % 7 == 0) * 2, k & 1 ? t->surface2 : t->border);
+    sticker(fb, 4, y - 2, 312, 45, 12, ACID);
+    fb_rbox_aa(fb, 10, y + 3, 300, 35, 7, 0xFFFF);
+    draw_preset(fb, 14, y + 2, 290, 37, st, &p);
+    if (st->perf_focus == 1u) draw_focus(fb, 2, y - 4, 316, 49, t->accent);
+    for (int k = 0; k < 39; k++) fb_fill_rect(fb, 4 + k * 8, y + 44 + (k & 1) * 3, 8, 3, k & 1 ? PINK : 0xFFFF);  /* checks */
+    y += 52;
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    const int pw = chain_cells(st, 6, 308, 50, 5, c, &xs, &xm), w = pw - (pw > 30 ? 4 : 2);
+    ids_fit(st, w - 4);
+    if (st->has_split) draw_fork(fb, xs, xm, my - 2, h / 4 - 1, 4, PINK);
+    for (int i = 0; i < st->block_count; i++) {
+        const int hh = c[i].row ? h / 2 - 1 : h, cy = c[i].row == 1 ? y + h / 4 : c[i].row ? y + h * 3 / 4 : my;
+        draw_monster(fb, i, c[i].x - w / 2, cy - hh / 2, w, hh, &st->blocks[i], c[i].on);
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 2, y - 2, 316, h + 4, t->accent);
 }
 
 static void home_valves(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
@@ -796,30 +875,6 @@ static void draw_thing(uint16_t *fb, int i, int x, int y, int w, int h, const ui
         const int ly = h >= 60 ? y + h / 2 - 16 : y + h / 2 - 7;
         fb_fill_rect(fb, x + 1, ly, w - 2, 15, BLACK);     /* its label-maker strip */
         draw_id(fb, cx, ly, 15, w - 4, b->id, on ? PAPER : 0x8410);
-        break;
-    }
-    case UI_CSTYLE_SKATE: {                                /* a deck: trucks, wheels (its knobs), a sticker */
-        const int dw = w > 34 ? 34 : w, dx = cx - dw / 2, wr = dw / 2 - 3 > 9 ? 9 : dw / 2 - 3;
-        if (on) {
-            fb_rbox_aa(fb, dx, y, dw, h, dw / 2, col);
-            for (int k = 6; k < h - 6; k++) {              /* the graphic: one of three */
-                int a = i % 3 == 0 ? ((k + 40) / 7 & 1) : i % 3 == 1 ? (k / 3 % 5 == 0) : 0;
-                if (a) fb_tint_rect(fb, dx + 2, y + k, dw - 4, 1, 0xFFFF, 90);
-                if (i % 3 == 2) fb_tint_rect(fb, dx + 3 + (k * (dw - 10) / h), y + k, 4, 1, 0, 110);
-            }
-        } else
-            fb_rframe_aa(fb, dx, y, dw, h, dw / 2, 1, t->dim, t->surface);
-        const bool big = h >= 56;
-        for (int k = 0; k < 2; k++) {
-            const int wy = k ? y + h - wr - 5 : y + wr + 5;
-            if (big) {
-                fb_fill_rect(fb, cx - w / 2 + 1, wy - 1, w - 2, 3, t->muted);   /* the truck */
-                draw_knob(fb, cx, wy, wr, b->params[k].valid ? b->params[k].pct : 50, on ? BLACK : t->dim,
-                          on ? PAPER : t->surface2, on ? BLACK : t->muted, 0);
-            }
-        }
-        fb_fill_rect(fb, cx - w / 2 + 1, y + h / 2 - 8, w - 2, 16, on ? PAPER : t->surface);
-        draw_id(fb, cx, y + h / 2 - 8, 16, w - 4, b->id, on ? BLACK : t->muted);
         break;
     }
     case UI_CSTYLE_VALVES: {                               /* a tube: it glows, higher with its first setting */
@@ -928,12 +983,65 @@ static void home_grid(uint16_t *fb, const ui_custom_home_state_t *st, const ui_c
     if (st->perf_focus == 6u) draw_focus(fb, 3, y - 2, 314, end - y + 4, t->accent);
 }
 
+/* ---- NOIR ---- a city at night in the rain: an amber monitor, and a tower per block with its neon sign; the floors
+ * lit are its first setting. Off: a dark tower. */
+static void home_noir(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    const uint16_t amber = UI_RGB565(0xFF, 0xA8, 0x20), cyan = UI_RGB565(0x20, 0xE0, 0xE8), magenta = UI_RGB565(0xF0, 0x20, 0x90);
+    for (int yy = y + 44; yy < end; yy++)                  /* the haze over the streets */
+        fb_tint_rect(fb, 0, yy, UI_CUSTOM_W, 1, blend565(magenta, amber, (yy - y - 44) * 255 / (end - y - 44)),
+                     (yy - y - 44) * (t->is_light ? 60 : 90) / (end - y - 44));
+    ui_custom_theme_t p = *t;                              /* the monitor: amber on black */
+    p.text = UI_RGB565(0xFF, 0xD0, 0x70); p.accent = cyan; p.muted = amber; p.surface = UI_RGB565(0x14, 0x0C, 0x04);
+    p.border = UI_RGB565(0x60, 0x3C, 0x08);
+    fb_rframe_aa(fb, 6, y, 308, 42, 6, 1, st->perf_focus == 1u ? t->accent : p.border, p.surface);
+    draw_preset(fb, 14, y + 2, 292, 38, st, &p);
+    for (int yy = y + 3; yy < y + 40; yy += 3) fb_tint_rect(fb, 8, yy, 304, 1, 0, 70);     /* (its scan lines) */
+    for (int k = 0; k < 4; k++) {                          /* corner marks */
+        const int bx = k & 1 ? 304 : 4, by = k & 2 ? y + 40 : y - 2;
+        fb_fill_rect(fb, bx, by + (k & 2 ? 3 : 0), 12, 2, magenta);
+        fb_fill_rect(fb, bx + (k & 1 ? 10 : 0), by, 2, 5, magenta);
+    }
+    if (st->perf_focus == 1u) draw_focus(fb, 3, y - 3, 314, 48, t->accent);
+    y += 47;
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    const int pw = chain_cells(st, 8, 304, 48, 7, c, &xs, &xm), w = pw - (pw > 30 ? 6 : 3);
+    ids_fit(st, w - 4);
+    if (st->has_split) draw_fork(fb, xs, xm, my - 1, h / 4 - 1, 1, cyan);
+    for (int i = 0; i < st->block_count; i++) {
+        const ui_custom_block_t *b = &st->blocks[i];
+        const bool on = c[i].on;
+        const int th = c[i].row ? h / 2 - 2 : h, x = c[i].x - w / 2, ty = c[i].row == 2 ? my + 2 : y;
+        const int roof = ty + (c[i].row ? 0 : (i * 11) % 13), base = ty + th;
+        fb_fill_rect(fb, x, roof + 4, w, base - roof - 4, UI_RGB565(0x08, 0x0A, 0x14));
+        fb_fill_rect(fb, x + 4, roof, w - 8, 4, UI_RGB565(0x08, 0x0A, 0x14));
+        fb_fill_rect(fb, c[i].x + (i & 1 ? 4 : -5), roof - 5, 1, 5, on ? magenta : t->dim);  /* the mast */
+        const int floors = (base - roof - 9) / 6, lit = on ? 1 + (b->params[0].valid ? b->params[0].pct : 50) * (floors - 1) / 100 : 0;
+        for (int f = 0; f < floors; f++)
+            for (int wx = x + 3; wx + 3 <= x + w - 2; wx += 6)
+                fb_fill_rect(fb, wx, base - 6 - f * 6, 3, 3, f < lit && (wx + f * 5 + i) % 7 ? amber : UI_RGB565(0x1C, 0x22, 0x34));
+        fb_vline(fb, x, roof + 4, base - roof - 4, on ? blend565(0, b->color, 150) : t->dim);
+        const int ny = roof + (base - roof) / 2 - 9;       /* its sign */
+        fb_fill_rect(fb, x - 1, ny, w + 2, 17, UI_RGB565(0x06, 0x06, 0x10));
+        fb_draw_rrect(fb, x - 1, ny, w + 2, 17, 2, on ? b->color : t->dim, 1);
+        if (on) draw_glow(fb, x - 1, ny, w + 2, 17, b->color, 150);
+        draw_id(fb, c[i].x, ny, 17, w - 3, b->id, on ? 0xFFFF : 0x8410);
+    }
+    for (int k = 0; k < 70; k++) {                         /* the rain */
+        const int rx = (k * 131 + 17) % 316, ry = y - 4 + (k * 59) % (end - y - 4);
+        for (int n = 0; n < 9; n += 3) fb_tint_rect(fb, rx - n / 3 + 3, ry + n, 1, 3, cyan, 60 + n * 8);
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 3, 314, h + 5, t->accent);
+}
+
 __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t)
 {
     typedef void (*home_fn)(uint16_t *, const ui_custom_home_state_t *, const ui_custom_theme_t *, int, int);
     static const home_fn UI_CUSTOM_RO homes[] = {home_board, home_metro, home_terminal, home_vintage, home_neon, home_ink,
                                                  home_rack, home_pads, home_blueprint, home_stage,
-                                                 home_punk, home_skate, home_valves, home_grid, home_grid, home_bricks};
+                                                 home_punk, home_skate, home_valves, home_grid, home_grid, home_bricks, home_noir};
     _Static_assert(sizeof(homes) / sizeof(homes[0]) == UI_CSTYLE_COUNT - UI_CSTYLE_BOARD, "a Home for each style");
     ui_style_backdrop(fb, t);
     draw_perf_top(fb, st, t, 8);

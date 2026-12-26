@@ -741,7 +741,8 @@ int main(int argc, char **argv)
             {"blueprint", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}, {"stage", UI_CTHEME_CYBER_LIME, UI_CTHEME_STUDIO_MINT},
             {"punk", UI_CTHEME_CYBER_LIME, UI_CTHEME_DAYLIGHT_PURE}, {"skate", UI_CTHEME_TOKYO_NEON, UI_CTHEME_LAVENDER_MIST},
             {"valves", UI_CTHEME_STUDIO_AMBER, UI_CTHEME_TWEED_PAPER}, {"arcade", UI_CTHEME_MIDNIGHT_VIOLET, UI_CTHEME_ROSE_QUARTZ},
-            {"vu", UI_CTHEME_ABYSSAL_GOLD, UI_CTHEME_BRAUN_LAB}, {"bricks", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}};
+            {"vu", UI_CTHEME_ABYSSAL_GOLD, UI_CTHEME_BRAUN_LAB}, {"bricks", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN},
+            {"noir", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}};
         static const int8_t c12[] = {0, 1, 8, 9, 2, 3, 4, 10, 13, 6, 14, 7}, c4[] = {1, 2, 3, 7};
         static const int8_t sp[] = {0, 1, 2, 3, 18, 5, 14, 6, 7}, spr[] = {0, 0, 0, 0, 0, 1, 2, 2, 0};
         static const int8_t sq[] = {2, 3, 18, 1, 8, 4, 5, 6, 14, 15, 7}, sqr[] = {0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 0};
