@@ -15,6 +15,14 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 185. Settings > Memory**, on the pedal and in the Managers: used and free space, by type of memory.
+- **Reorder presets**: hold a preset in the Load list, turn to its place and press; drag it in the Managers. Preset
+  numbers change, so MIDI program changes and footswitch positions follow the new order.
+- **The Managers read settings and lists from the pedal**, so new ones show without updating the Manager.
+- **A new block takes the first effect installed** in its list.
+- **Cab and Amp Light use less DSP**, with the same sound.
+- **On-screen messages are centred again**, with the background darkened.
+- **Removed: Auto Colours** (and the Colours choice "Auto"); a saved Auto becomes the matching palette.
 - **Assign MIDI, by moving the controller**: a block's page lists its controls; press one, turn your knob, done. The
   pedal shows what arrives, ignores a knob barely touched, says when a CC is in use already, and can undo. For all
   presets or only this one. A preset holds 16 (it was 8).

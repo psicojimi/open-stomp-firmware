@@ -17,6 +17,7 @@ static uint8_t chg[LCD_H][LCD_W];          /* value changes per pixel since flic
 static void px_set(int X, int Y, uint16_t c) { if (fb[Y][X] != c) { fb[Y][X] = c; if (chg[Y][X] < 255) chg[Y][X]++; } }
 
 void lcd_init(void) {}
+void lcd_flush(void) {}
 void lcd_fill(int x, int y, int w, int h, uint16_t c)
 {
     for (int j = y; j < y + h; j++)
