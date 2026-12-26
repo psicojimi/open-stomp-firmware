@@ -29,14 +29,14 @@ for name, val in (("modfx_start", 0), ("modfx_process", 1)):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
     at = sym[name] & ~1
     mu.hook_add(UC_HOOK_CODE, answer, begin=at, end=at)
-# build 182: the pool is large enough for these chains now: here it ends 56 KB on (as in build 175), so that some have no
+# build 182: the pool is large enough for these chains now: here it ends 30 KB on, so that some of the five have no
 # room. (Its end is a word in the code of each function of fxmods.c that asks for its size.)
 lo, hi, ends = sym["fxmods_code_size"] - 0x800, sym["fxmods_code_size"] + 0x800, 0
 for a in range(lo & ~3, hi, 4):
     if p.rd(a) == sym["__modcode_end"]:
-        mu.mem_write(a, struct.pack("<I", sym["__modcode_start"] + 0xE000)); ends += 1
+        mu.mem_write(a, struct.pack("<I", sym["__modcode_start"] + 0x7800)); ends += 1
 size = p.call("fxmods_code_size")
-if ends < 3 or size != 0xE000:
+if ends < 3 or size != 0x7800:
     sys.exit(f"FAIL  the pool made smaller for this test: {ends} places, {size} bytes")
 mu.reg_write(UC_ARM_REG_S0, struct.unpack("<I", struct.pack("<f", 48000.0))[0])
 p.call("dsp_init")
@@ -45,7 +45,7 @@ PROC = next(s["st_value"] for s in ELFFile(open(sys.argv[1], "rb")).get_section_
             if s.name == "proc" and s["st_info"]["type"] == "STT_FUNC")   # (audio.c has a variable of that name)
 IN, OL, OR = 0x80140000, 0x80140400, 0x80140800
 fails = 0
-NAMES = ["drive"] + [f"drive{i}" for i in range(2, 11)]
+NAMES = ["drive"] + [f"drive{i}" for i in range(2, 6)]
 KEYS = {bytes(mu.mem_read(p.rd(sym["keys"] + 20 * k), 16)).split(b"\0")[0].decode(): p.rd(sym["keys"] + 20 * k + 4)
         for k in range(p.size["keys"] // 20)}
 
@@ -95,7 +95,7 @@ def settle(n=70, dsp=True):
     return seen
 
 
-# presets: 31: ten heavy OD/FX, all on; 32: three, one of them (OD/FX 9) a block that finds no room in 31
+# presets: 31: five (all there are) heavy OD/FX, all on; 32: three, one of them (OD/FX 5) a block that finds no room in 31
 def make(slot, chain, types):
     assert p.call("p_create", slot - 1, 1) == 0
     p.cmd("chain " + ",".join(chain))
@@ -105,30 +105,30 @@ def make(slot, chain, types):
     p.cmd(f"preset_save {slot} Room")
 
 
-make(31, NAMES, [9] * 10)
-make(32, ["drive", "drive2", "drive9"], [9] * 3)
+make(31, NAMES, [9] * 5)
+make(32, ["drive", "drive2", "drive5"], [9] * 3)
 p.cmd("preset 31")
 n0 = note()[0]
 s = settle(3, dsp=False)
 check("nothing goes off before the DSP has asked", s == [NAMES], str(len(s[-1])))
 s = settle()
 kept, off = on(), [n for n in NAMES if n not in on()]
-check("ten OD/FX: those without room go off, all at once", len(s) == 2 and kept == NAMES[:len(kept)] and len(kept) >= 5 and s[0] == NAMES, f"on {len(kept)}")
-check("... and the screen says which, once", note()[0] == n0 + 1 and note()[1].endswith("OD/FX_" + ",_".join(str(i) for i in range(len(kept) + 1, 11))), str(note()))
+check("five OD/FX: those without room go off, all at once", len(s) == 2 and kept == NAMES[:len(kept)] and len(kept) == 3 and s[0] == NAMES, f"on {len(kept)}")
+check("... and the screen says which, once", note()[0] == n0 + 1 and note()[1].endswith("OD/FX_" + ",_".join(str(i) for i in range(len(kept) + 1, 6))), str(note()))
 settle(60)
 check("... and not again by itself", note()[0] == n0 + 1 and on() == kept)
-p.cmd("drive8 1")
+p.cmd("drive5 1")
 s = settle()
-check("one switched on again, still no room: off again, said again", s == [kept + ["drive8"], kept] and
-      note()[0] == n0 + 2 and note()[1].endswith("OD/FX_8"), f"{[len(x) for x in s]} {note()}")
-p.cmd("drive8 1")
+check("one switched on again, still no room: off again, said again", s == [kept + ["drive5"], kept] and
+      note()[0] == n0 + 2 and note()[1].endswith("OD/FX_5"), f"{[len(x) for x in s]} {note()}")
+p.cmd("drive5 1")
 s = settle(60, dsp=False)
-check("while the DSP rests (the tuner) nothing goes off", s == [kept + ["drive8"]])
+check("while the DSP rests (the tuner) nothing goes off", s == [kept + ["drive5"]])
 settle()
 p.cmd("preset 32")
 n1 = note()[0]
 s = settle()
-check("another preset with a block that had no room before: it stays on", s == [["drive", "drive2", "drive9"]] and note()[0] == n1,
+check("another preset with a block that had no room before: it stays on", s == [["drive", "drive2", "drive5"]] and note()[0] == n1,
       str([len(x) for x in s]))
 p.cmd("preset 31")
 settle()
@@ -142,8 +142,8 @@ p.cmd("preset 31")
 n3 = note()[0]
 s = settle()
 check("saved off: off after a load, nothing to say", s == [kept] and note()[0] == n3)
-make(34, NAMES, [9] * 10)                                  # what fits, on, comes back so whatever was loaded before
-for n in NAMES[5:]:
+make(34, NAMES, [9] * 5)                                  # what fits, on, comes back so whatever was loaded before
+for n in NAMES[3:]:
     p.cmd(f"{n} 0")
 p.cmd("preset_save 34 Room")
 for before in (32, 31):
@@ -151,14 +151,14 @@ for before in (32, 31):
     p.cmd("preset 34")
     n3 = note()[0]
     s = settle()
-    check(f"five on, five off, after preset {before}: all five play, nothing to say", s == [NAMES[:5]] and note()[0] == n3 and
-          all(p.call("fxh_state", x) == 2 for x in (0, 1, 2, 11, 12)), str([p.call("fxh_state", x) for x in (0, 1, 2, 11, 12)]))
+    check(f"three on, two off, after preset {before}: all three play, nothing to say", s == [NAMES[:3]] and note()[0] == n3 and
+          all(p.call("fxh_state", x) == 2 for x in (0, 1, 2)), str([p.call("fxh_state", x) for x in (0, 1, 2)]))
 p.cmd("drive_on 0"); p.cmd("drive2 0"); settle(5)
-p.cmd("drive10 1"); p.cmd("drive9 1")
+p.cmd("drive5 1"); p.cmd("drive4 1")
 s = settle()
-check("two off, two others on: they take the room", {"drive9", "drive10"} <= set(on()) and len(s) == 1 and
-      p.call("fxh_state", 16) == 2 and p.call("fxh_state", 17) == 2,
-      f"{s} {[p.call('fxh_state', x) for x in (0, 1, 2, *range(11, 18))]} {note()}")
+check("two off, two others on: they take the room", {"drive4", "drive5"} <= set(on()) and len(s) == 1 and
+      p.call("fxh_state", 11) == 2 and p.call("fxh_state", 12) == 2,
+      f"{s} {[p.call('fxh_state', x) for x in (0, 1, 2, *range(11, 13))]} {note()}")
 p.cmd("preset 31"); settle()
 p.cmd("chain " + ",".join(NAMES[1:]))                      # OD/FX 1 leaves: room for one more
 settle()

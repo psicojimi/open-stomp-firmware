@@ -37,7 +37,7 @@ FX = 0x402A8000                  # FlexSPI
 FBA = 0x80000000                 # the framebuffer the UI draws into (RGB565)
 STOP = 0x3FF00
 XIP = 0x600C0000                 # the resource area, read in place
-BUF, SCR = 0x20230000, 0x20238000
+BUF, SCR = 0x20250000, 0x20258000
 # The slots ("Model | Variant" makes a pack, as Open Stomp Manager names them): made-up names, not real gear's.
 NAM_NAMES = ("Brit Crunch | Edge", "Brit Crunch | Drive", "US Clean", "Bass Stack | Clean", "Bass Stack | Grit",
              "High Gain")

@@ -355,7 +355,7 @@ static void pool_check(void)
 }
 #endif
 #ifdef OD_CHECK
-/* OD/FX 4 and 10 (extra instances 13 and 19, slots 11 and 17) play installed modules, in the chain and through the DSP
+/* OD/FX 4 and 5 (extra instances 13 and 14, slots 11 and 12) play installed modules, in the chain and through the DSP
  * interrupt, exactly as OD/FX 2 does; then more OD/FX than the code pool holds: the last find no room, and one loads
  * by itself when another leaves. The two .osfx files: put at OD_FILES by QEMU's loader, 32 KB apart. */
 #define OD_FILES 0x60900000u
@@ -404,9 +404,9 @@ static void od_check(void)
         if (e || !g) { out_s("FAIL od install: "); out_s(e ? e : "?"); out_s("\n"); return; }
         ty[i] = (float)g->val;
     }
-    static const int8_t at[2] = {13, 19}, slot[2] = {11, 17}, first[1] = {0};
+    static const int8_t at[2] = {13, 14}, slot[2] = {11, 12}, first[1] = {0};
     static const char *const nm[2][3] = {{"OD/FX 4 ready", "OD/FX 4 changes the sound (samples)", "OD/FX 4 = OD/FX 2 (samples that differ)"},
-                                         {"OD/FX 10 ready", "OD/FX 10 changes the sound (samples)", "OD/FX 10 = OD/FX 2 (samples that differ)"}};
+                                         {"OD/FX 5 ready", "OD/FX 5 changes the sound (samples)", "OD/FX 5 = OD/FX 2 (samples that differ)"}};
     for (int i = 0; i < 2; i++) {
         od_play(first, 0, ty); od_keep();
         od_play(&at[i], 1, &ty[i]);
@@ -423,20 +423,20 @@ static void od_check(void)
     struct fxmods_info f2;
     fxmods_slot(slot[0], &fi); fxmods_slot(slot[1], &f2);
     od_say(fi.state == FXH_READY && f2.state == FXH_READY && !fxmods_fails, "both at once (failures)", fxmods_fails);
-    /* nine OD/FX, more code than the pool holds */
-    static const int8_t all[9] = {0, 1, 13, 14, 15, 16, 17, 18, 19};
-    static const float heavy[9] = {9, 9, 9, 9, 9, 9, 9, 9, 9};
-    od_play(all, 9, heavy);
+    /* four OD/FX, four Mods, two Delays: since the limits of 5 the pool holds them all (no room: tests/emu_room.py) */
+    static const int8_t all[10] = {0, 1, 13, 14, 4, 5, 18, 19, 6, 7};
+    static const float heavy[10] = {9, 9, 9, 9, 6, 6, 6, 6, 2, 2};
+    od_play(all, 10, heavy);
     uint32_t r = 0, room = 0;
     for (int s = 0; s < FXH_SLOTS; s++) {
         fxmods_slot(s, &fi);
         r += fi.state == FXH_READY; room += fi.state == FXH_FAILED && fi.why == FXH_WHY_ROOM;
     }
-    od_say(r + room == 9 && room > 0 && fxmods_fails >= room, "nine heavy ones: no room for", room);
-    od_chain(all + 1, 8, heavy); od_run(200);              /* the first leaves */
+    od_say(r == 10 && !room && !fxmods_fails, "ten heavy ones at once: ready", r);
+    od_chain(all + 1, 9, heavy + 1); od_run(200);              /* the first leaves */
     uint32_t r2 = 0;
     for (int s = 0; s < FXH_SLOTS; s++) { fxmods_slot(s, &fi); r2 += fi.state == FXH_READY; }
-    od_say(r2 == r, "one leaves, another loads: ready", r2);
+    od_say(r2 == r - 1u, "one leaves: ready", r2);
     out_s("od checked\n");
 }
 #endif

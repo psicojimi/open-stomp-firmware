@@ -345,7 +345,7 @@ def check(name, cond, detail=""):
     print(f"{'PASS' if cond else 'FAIL'}  {name} {detail}")
 
 
-BUF, BUF2 = 0x20230000, 0x20238000
+BUF, BUF2 = 0x20250000, 0x20258000     # (past the real OCRAM: the app's .ocram reaches 0x2023C000)
 LO, HI = 0x00EE0000, 0x01000000
 LO2, HI2 = 0x00200000, 0x00690000                       # v33: slots 11-50, presets 21-100; v38: slots 51-100 (flash.h)
 LO3, HI3 = 0x00700000, 0x00E78000                       # v77: installed effect modules (flash.h, fxstore.h)
@@ -416,25 +416,28 @@ st["ops"].clear()
 check("slot_save refuses a corrupted image before erasing", call("slot_save", 1, 4, BUF, len(img)) < 0 and not st["ops"])
 mu.mem_write(BUF, img)
 check("slot_save refuses an oversize image", call("slot_save", 1, 4, BUF, 0x4001) < 0)
-check("slot_save refuses slot 101 (index out of range)", call("slot_save", 1, 100, BUF, len(img)) < 0)
+check("slot_save refuses slot 201 (index out of range)", call("slot_save", 1, 200, BUF, len(img)) < 0)
 st["ops"].clear()
 r = call("slot_save", 1, 10, BUF, len(img)); call("slot_info", 1, 10, BUF2); u11 = rd(BUF2)
 ops11 = list(st["ops"]); call("slot_delete", 1, 10); call("slot_info", 1, 10, BUF2)
 check("slot 11 (index 10) lives at 0x200000 (v33): saved, read back, deleted",
       r == 0 and u11 == 1 and ops11 and all(LO2 <= a and a + n <= LO2 + 0x4000 for _, a, n, _w in ops11) and rd(BUF2) == 0,
       f"{r} {u11} {[(o[0], hex(o[1])) for o in ops11[:2]]}")
-check("IR slot 50 is at 0x2A0000 + 39 * 32 KB; slots 51-100 at 0x430000 (NAM) / 0x4F8000 (IR) (v38); 101 is none",
+check("IR slot 50 is at 0x2A0000 + 39 * 32 KB; slots 51-100 at 0x430000 (NAM) / 0x4F8000 (IR) (v38); 101-200 at 0x900000 / 0xA90000 (build 186); 201 is none",
       call("slot_offset", 2, 49) == 0x2A0000 + 39 * 0x8000 and call("slot_offset", 1, 49) == 0x200000 + 39 * 0x4000
       and call("slot_offset", 1, 50) == 0x430000 and call("slot_offset", 1, 99) == 0x430000 + 49 * 0x4000
       and call("slot_offset", 2, 50) == 0x4F8000 and call("slot_offset", 2, 99) == 0x4F8000 + 49 * 0x8000
-      and call("slot_offset", 1, 100) == 0 and call("slot_offset", 2, 100) == 0)
+      and call("slot_offset", 1, 100) == 0x900000 and call("slot_offset", 1, 199) == 0x900000 + 99 * 0x4000
+      and call("slot_offset", 2, 100) == 0xA90000 and call("slot_offset", 2, 199) == 0xA90000 + 99 * 0x8000
+      and call("slot_offset", 1, 200) == 0 and call("slot_offset", 2, 200) == 0)
 st["ops"].clear()
 r = call("slot_save", 1, 99, BUF, len(img)); call("slot_info", 1, 99, BUF2); u100 = rd(BUF2)
 check("NAM slot 100 (the last) is saved in its own 16 KB at 0x4F4000, read back", r == 0 and u100 == 1 and st["ops"] and
       all(0x4F4000 <= a and a + n <= 0x4F8000 for _, a, n, _w in st["ops"]), f"{r} {[(o[0], hex(o[1])) for o in st['ops'][:2]]}")
 call("slot_delete", 1, 99)
-check("presets 21 and 100 are at 0x3E0000 and 0x42F000; 101 is none", call("preset_offset", 20) == 0x3E0000
-      and call("preset_offset", 99) == 0x42F000 and call("preset_offset", 100) == 0 and call("preset_offset", 19) == 0xF73000)
+check("presets 21 and 100 are at 0x3E0000 and 0x42F000, 101-300 at 0xDB0000 (build 186); 301 is none", call("preset_offset", 20) == 0x3E0000
+      and call("preset_offset", 99) == 0x42F000 and call("preset_offset", 100) == 0xDB0000 and call("preset_offset", 299) == 0xE77000
+      and call("preset_offset", 300) == 0 and call("preset_offset", 19) == 0xF73000)
 check("the guard refuses the update loader, its staged copy, the app and the gap", all(
       call("flash_writable", a, 0x1000) == 0 for a in (0x20000, 0x40000, 0x7F000, 0x180000, 0x1FF000, 0x690000, 0xEDF000))
       and call("flash_writable", 0x200000, 0x1000) == 1 and call("flash_writable", 0x42F000, 0x1000) == 1
@@ -497,7 +500,7 @@ if "command" in sym and "accept_upload" in sym:
     lab = label(pk_nam, 2)
     check("app: slot list shows it", lab == "3 App Path Test", repr(lab))
     st["ops"].clear()
-    cmd("save 101"); cmd("save 0"); cmd("delete 101"); cmd("flash 0")
+    cmd("save 201"); cmd("save 0"); cmd("delete 201"); cmd("flash 0")
     check("app: bad slot numbers and 'flash' touch nothing", not st["ops"])
     cmd("delete 3")
     lab = label(pk_nam, 2)
@@ -606,8 +609,8 @@ if "command" in sym and "accept_upload" in sym:
     check("app: keys[] found (v33's 96 + Mod type and 29 knobs, Delay type, note and 13, Reverb type and 15; v39 cab cuts; "
           "v58: the free chain and the copies' 84; v60e: the Wah's 6; v73: amp_mode, cab_len; build 83: the Split's 6, rows 15, "
           "Stereo / Mono 11; build 86: delay_sync; build 92: p_vol; build 122: map_own; build 139: the second Amp and Cab's "
-          "13, the Amps' and Cabs' rows 4; OD/FX 4..10: 13 each; build 176: knobs 9 to 16 of 18 blocks; build 177: 2 AMPs and 2 Comps, 21 each; build 178: installed EQs, Wahs and Gates: 51)",
-          len(keyaddr) == 258 + 54 + 35 + 17 + 7 * 13 + 18 * 8 + 4 * 21 + 51 and "amp2_model" in keyaddr and "cab2_len" in keyaddr and "row_cab2" in keyaddr
+          "13, the Amps' and Cabs' rows 4; OD/FX 4..5 and Mod 4..5 (build 186); build 176: knobs 9 to 16 of 18 blocks; build 177: 2 AMPs and 2 Comps, 21 each; build 178: installed EQs, Wahs and Gates: 51)",
+          len(keyaddr) == 671 and "drive5_type" in keyaddr and "mod5_type" in keyaddr and "drive6_type" not in keyaddr and "amp2_model" in keyaddr and "cab2_len" in keyaddr and "row_cab2" in keyaddr
           and "pos_amp2" in keyaddr and "p_vol" in keyaddr and "map_own" in keyaddr and "delay_sync" in keyaddr and "split_pan_b" in keyaddr and "row_wah" in keyaddr and "mono_rev2" in keyaddr and "od_m7" in keyaddr and "rev2_k7" in keyaddr and "amp_mode" in keyaddr and "cab_len" in keyaddr and "pos_wah" in keyaddr and "wah_level" in keyaddr and "chain_free" in keyaddr and "rev2_k3" in keyaddr and "eq3_k15" in keyaddr and "pos_delay3" in keyaddr
           and "cab_lcut" in keyaddr and "cab_hcut" in keyaddr and "shim_mix" in keyaddr and "env_mode" in keyaddr and "tape_age" in keyaddr and "rev_mix" in keyaddr and "stdrive_filter" in keyaddr and "eq10_level" in keyaddr
           and "eq_bass" in keyaddr and "eq_mid_hz" in keyaddr, f"({len(keyaddr)})")
@@ -699,7 +702,7 @@ if "command" in sym and "accept_upload" in sym:
     check("app: 'preset_name 3' renames, values kept",
           bytes(flash[lo3 + 16:lo3 + 40]).split(b"\0")[0] == b"Renamed" and bytes(flash[lo3 + 40:lo3 + 40 + 20 * n]) == img[40:40 + 20 * n])
     st["ops"].clear()
-    cmd("preset 0"); cmd("preset 101"); cmd("preset_save 101"); cmd("preset_delete 0"); cmd("preset 4")
+    cmd("preset 0"); cmd("preset 301"); cmd("preset_save 301"); cmd("preset_delete 0"); cmd("preset 4")
     check("app: bad numbers and empty presets write nothing", not st["ops"], str(st["ops"][:2]))
     cmd("preset 3")
     cmd("preset_delete 3")
@@ -1183,7 +1186,7 @@ if "command" in sym and "accept_upload" in sym:
         seen["params"] = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R3), 2584))   # (sizeof (struct dsp_params), 24 extra instances)
         return rf(uc.reg_read(UC_ARM_REG_R0))
     hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play")]
-    IN, OL, OR = 0x2023C000, 0x2023C100, 0x2023C200
+    IN, OL, OR = 0x2025C000, 0x2025C100, 0x2025C200
     sym["proc_fn"] = next(x["st_value"] for x in elf.get_section_by_name(".symtab").iter_symbols()
                           if x.name == "proc" and x["st_info"]["type"] == "STT_FUNC")   # (audio.c has a variable "proc")
     fill = lambda a, v: mu.mem_write(a, struct.pack("<32f", *([v] * 32)))
@@ -1268,7 +1271,7 @@ if "command" in sym and "accept_upload" in sym:
           "after its trim)",
           pv_off == struct.pack("<fI", -4.5, 0) and pv_on == struct.pack("<fI", -4.5, sym["mtr_pk"]) and pk_off == 0.0
           and abs(pk_on - 0.5) < 1e-6, f"{pv_off.hex()} {pv_on.hex()} {pk_off} {pk_on}")
-    SB = 0x2023C400
+    SB = 0x2025C400
     sstr = lambda: (call("meters_status", SB), bytes(mu.mem_read(SB, 600)).split(b"\0")[0].decode())[1]
     call("meters_poll", 1000); so0 = sstr()
     wf(sym["s_meters"], 1.0); call("meters_poll", 2000); run(0, 1.0, 1.0, 1.0); call("meters_poll", 2100); so1 = sstr()
@@ -2375,7 +2378,7 @@ if "command" in sym and "accept_upload" in sym:
           b120 == 120.0 and abs(d120 - 120.0) < 1e-3 and tb90 == 667 and abs(own - 100.0) < 1e-3 and tb_own == 667,
           f"{b120} {d120} {tb90} {own} {tb_own}")
     wf_("s_dr_tap", 1.0); call("prefs_apply")
-    DB = 0x2023C400
+    DB = 0x2025C400
     call("drums_init", DR); wf(DR + 8, 1.0); call("drums_cmd", DR, 1)
     call("drums_process", DR, DB, 32); call("drums_process", DR, DB, 32)
     pk = max(abs(x) for x in struct.unpack("<32f", bytes(mu.mem_read(DB, 128))))

@@ -15,6 +15,14 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 186. More presets and slots**: 300 presets, 200 NAM models and 200 IRs. Stored data stays where it was.
+  Presets above 100 and slots above 100 are lost if you flash the original firmware. MIDI Program Change reaches
+  presets 1-128.
+- **Build 186. A short description for each effect**, under the type list and in the Managers. Your own effects set
+  it with `.about("...")`.
+- **Build 186. Up to 5 OD/FX and 5 Mod in a chain** (OD/FX was 10, Mod 3). A saved preset loses its OD/FX 6 to 10.
+- **Build 186. Settings > Info and Memory**: the knob reaches the back button, and Memory has a selector for each
+  memory's detail.
 - **Build 186. The same Home order in every screen style**: preset name, chain, scenes, footswitches. The preset
   options gear is at the right of the name, shown while you turn the knob, and the knob goes as the screen reads:
   menu, name, gear, chain, scenes. AEON writes the name on one line when it fits, with a smaller number beside it.

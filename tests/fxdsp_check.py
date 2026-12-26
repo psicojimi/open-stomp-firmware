@@ -8,7 +8,7 @@ output (both sides: modules = built in), and Mono as it was before stereo, bit f
 the left.
 Build 169: the module RAM as a pool (the harness's pool_check, with a small one): no room, room again, a preset change
 with it nearly full, room only in pieces.
-Build 174: OD/FX 4 and 10 with installed modules (the harness's od_check), and the build's own fxmods.o: as many slots
+Build 174: OD/FX 4 and 5 with installed modules (the harness's od_check), and the build's own fxmods.o: as many slots
 as the DSP (it was once left over from before fx_host.h grew, and OD/FX 4 to 10 stayed silent).
 Build 80: then one module hidden and shown again: only the slots playing it load again (the harness's reload_check).
 
@@ -75,7 +75,7 @@ run(["arm-none-eabi-gcc", *cflags, "-Idsp", *RAM, "-DMODULES", "-DPOOL_CHECK", "
 elves[("od", "")] = f"{OUT}/fxdsp_od.elf"
 run(["arm-none-eabi-gcc", *cflags, "-Idsp", *RAM, "-DMODULES", "-DOD_CHECK", "-Wno-unused-function",
      os.path.join(q, "main.c"), "drivers/fxmods.c", "drivers/fxstore.c", "drivers/modfx.c", *link,
-     "-o", elves[("od", "")]], "the OD/FX 4 to 10 test firmware")
+     "-o", elves[("od", "")]], "the OD/FX 4 and 5 test firmware")
 OD = [f"{OUT}/fxdsp_od{i}.osfx" for i in range(2)]
 for src, f in zip(("auto_wah", "red_drive"), OD):
     run([sys.executable, "-I", os.path.join(TOP, "tools/osfx.py"), "build", f"sdk/effects/{src}.h", "-o", f], f"{src}.osfx", env=env)
@@ -135,7 +135,7 @@ def same(a, b, what):
 pool = logs[("pool", "")]
 check("pool checked" in pool and "FAIL" not in pool and "CRASH" not in pool, f"the module RAM pool ({pool.count('pool ok')} cases)")
 od = logs[("od", "")]
-check("od checked" in od and "FAIL" not in od and "CRASH" not in od, f"OD/FX 4 and 10 with installed modules ({od.count('od ok')} cases)")
+check("od checked" in od and "FAIL" not in od and "CRASH" not in od, f"OD/FX 4 and 5 with installed modules ({od.count('od ok')} cases)")
 
 
 def slots_size(f):

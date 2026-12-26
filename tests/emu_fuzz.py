@@ -28,8 +28,8 @@ elf = sys.argv[1]
 first, seeds, steps = [int(a) for a in sys.argv[2:5]] + [1, 1, 100][len(sys.argv) - 2:]
 nam = os.environ.get("OS_TEST_NAM") or subprocess.run([str(ROOT / "tests/test_nam.sh")], capture_output=True, text=True,
                                                       check=True).stdout.strip()
-BLOCKS = ("gate wah comp comp2 drive drive2 drive3 drive4 drive10 ampsim ampsim2 amp amp2 cab cab2 eq eq2 eq3 mod mod2 "
-          "mod3 delay delay2 delay3 rev rev2 split").split()
+BLOCKS = ("gate wah comp comp2 drive drive2 drive3 drive4 drive5 ampsim ampsim2 amp amp2 cab cab2 eq eq2 eq3 mod mod2 "
+          "mod3 mod4 mod5 delay delay2 delay3 rev rev2 split").split()
 CMDS = ["scene 2", "scene 1", "preset 1", "preset 2", "preset 41", "preset_save 41 Fuzz", "preset_save 7", "preset_delete 7",
         "preset_new 8 free", "preset_new 9 fixed", "chain free", "chain fixed", "chain clear", "tuner on", "tuner off",
         "settings", "presets", "slots", "slots ir", "themes", "fxlist", "fxinfo 0", "fxinfo 40", "perf", "help", "crashlog",

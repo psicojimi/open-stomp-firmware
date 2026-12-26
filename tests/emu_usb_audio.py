@@ -34,7 +34,7 @@ R = {"USBCMD": 0x140, "USBSTS": 0x144, "USBINTR": 0x148, "DEVICEADDR": 0x154, "E
      "COMPLETE": 0x1BC}
 CAPS = {0x000: 0xE4A1FA05, 0x004: 0x35, 0x008: 0x10020001, 0x00C: 0x11, 0x100: 0x01000040,
         0x104: 0x00010011, 0x120: 0x1, 0x124: 0x188}       # read-only values from the stock snapshot
-SCRATCH = 0x20230000                                       # OCRAM, past the app's: float buffers for the DSP calls
+SCRATCH = 0x20250000                                       # OCRAM, past the app's: float buffers for the DSP calls
 
 elf = ELFFile(open(sys.argv[1], "rb"))
 sym = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}

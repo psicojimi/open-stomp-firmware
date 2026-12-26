@@ -107,17 +107,17 @@ assert p.call("p_create", 40, 1) == 0
 b = p.call("chain_add", K_AMP, 0)
 p.tick()
 check("an AMP with no amp installed: added, its Type says None, no controls", b == AMP and val("ampsim_type") == 0 and
-      types(20) == [] and text("tv_label", 20, 0) == "None", f"{b} {types(20)}")
+      types(17) == [] and text("tv_label", 17, 0) == "None", f"{b} {types(17)}")
 p.call("ui_select", AMP); shot("0-amp-home"); p.ui(press=1); shot("1-amp-none"); p.ui(back=1)
 check("the comps are out of OD/FX, in a block of their own", types(13) == types(0) and len(types(0)) == 8 and
-      not [n for n in types(0) if "Comp" in n] and sorted(types(22)) == ["RS Comp", "Red Comp"], f"{types(0)} {types(22)}")
+      not [n for n in types(0) if "Comp" in n] and sorted(types(19)) == ["RS Comp", "Red Comp"], f"{types(0)} {types(19)}")
 
 r = fxput(as_od)
-check("an amp's file for OD/FX is listed there", r.startswith("ok") and "Sixteen" in types(0) and types(20) == [], r)
+check("an amp's file for OD/FX is listed there", r.startswith("ok") and "Sixteen" in types(0) and types(17) == [], r)
 r = fxput(as_amp)
-check("the same id installed for AMP: it moves there", r.startswith("ok") and "Sixteen" not in types(0) and types(20) == ["Amp One"], r)
+check("the same id installed for AMP: it moves there", r.startswith("ok") and "Sixteen" not in types(0) and types(17) == ["Amp One"], r)
 r = fxput(small)
-check("a file for Comp is listed after the factory's", r.startswith("ok") and len(types(22)) == 3, f"{r} {types(22)}")
+check("a file for Comp is listed after the factory's", r.startswith("ok") and len(types(19)) == 3, f"{r} {types(19)}")
 i = next(i for i in range(p.call("fxreg_count")) if f" num={number('test.amp-one')} " in reply(f"fxinfo {i}"))
 check("fxinfo: kind=10", " kind=10 " in reply(f"fxinfo {i}"))
 
@@ -158,10 +158,10 @@ p.call("ui_select", AMP); p.tick(); shot("4-home-amp")
 p.ui(press=1); shot("5-amp-page"); p.ui(back=1)
 r = reply(f"fxdel {number('test.amp-one')}")
 p.tick()
-check("an amp deleted: its block says Missing", text("tv_label", 21, p.rd(sym["tv_n"] + 16)) == "Missing", r)
+check("an amp deleted: its block says Missing", text("tv_label", 18, p.rd(sym["tv_n"] + 16)) == "Missing", r)
 
 # build 178: the Gate, the EQs and the Wah take files; the factory EQs and Wahs are modules
-f0 = [text("tv_label", 5, 0), types(4), types(26)]
+f0 = [text("tv_label", 5, 0), types(4), types(23)]
 check("factory types: Noise Gate; the three EQs; the five Wahs", f0[0] == "Noise Gate" and
       sorted(f0[1]) == ["Graphic 10", "Graphic 6", "Parametric"] and sorted(f0[2]) == ["Bass", "Classic", "Vintage", "Vocal", "Wide"], str(f0))
 NP = g.BUF + 0x700
@@ -178,7 +178,7 @@ bs = [p.call("chain_add", k, 0) for k in (0, 8, 4, 4, 4)]; p.tick()
 check("Gate, Wah and three EQs in a chain", bs == [0, 17, 4, 10, 11], str(bs))
 p.call("ui_select", 4); p.tick(); p.ui(press=1); shot("6-eq"); p.ui(back=1)
 r = [fxput(x) for x in (eq16, gate16, wah3)]
-check("files for them install", all(x.startswith("ok") for x in r) and "My Eq" in types(24) and "My Gate" in types(5) and len(types(26)) == 6, str(r))
+check("files for them install", all(x.startswith("ok") for x in r) and "My Eq" in types(21) and "My Gate" in types(5) and len(types(23)) == 6, str(r))
 check("... and the Gate has a Type row now", rows("gate_variant") == ["Type", "Threshold"], str(rows("gate_variant")))
 p.cmd("wah_pos 0.7"); p.cmd("wah_mix 0.4")
 p.cmd("wah_type 3"); p.call("x_poll")
@@ -195,7 +195,7 @@ p.cmd("gate_m9 0.42"); p.cmd("eq_m15 0.24"); p.cmd("wah_level 0.9")
 p.cmd("preset_save 42 Files"); p.cmd("preset 1"); p.cmd("preset 42")
 check("a preset keeps them", val("gate_type") == number("test.my-gate") and abs(val("gate_m9") - 0.42) < 1e-6 and
       abs(val("eq_m15") - 0.24) < 1e-6 and val("wah_type") == wn and abs(val("wah_level") - 0.9) < 1e-6 and
-      val("eq2_type") == 0, str([val("gate_type"), val("gate_m9"), val("eq_m15"), val("wah_level")]))
+      val("eq2_type") == (2 if custom else 0), str([val("gate_type"), val("gate_m9"), val("eq_m15"), val("wah_level")]))
 p.call("ui_select", 0); p.tick(); p.ui(press=1); shot("7-gate-file"); p.ui(back=1)
 p.call("ui_select", 4); p.tick(); p.ui(press=1); shot("8-eq-file"); p.ui(back=1)
 p.call("ui_select", 17); p.tick(); p.ui(press=1); shot("9-wah-file"); p.ui(back=1)
