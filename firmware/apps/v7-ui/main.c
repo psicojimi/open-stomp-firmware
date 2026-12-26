@@ -2629,7 +2629,7 @@ static int mon_line(int i, char *l, char *v);
 static const char *const h_pins[] = {"Press: changing pins only. SAVE: report."};
 static const char *const h_find[] = {"Press: next step. SAVE: save a report."};
 static int mem_line(int i, char *l, char *v);
-static const char *const h_mem[] = {"Press: the next memory."};
+static const char *const h_mem[] = {"Press: choose, turn, press."};
 static const char *const h_mon[] = {"Press: pause. SAVE: clear."};
 #define GRH(name, p, h) {name, p, sizeof p / sizeof p[0], 0, h, 0, 0, 0, 0}
 #define CARD(name, p, h, ic, col, desc) {name, p, sizeof p / sizeof p[0], 0, h, 0, ic, col, desc}

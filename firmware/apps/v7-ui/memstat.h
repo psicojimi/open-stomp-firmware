@@ -81,21 +81,28 @@ static char *mem_fmt(char *o, const struct mem_info *m, uint32_t v)
     return put(fmt_u(o, (v + 512u) >> 10), " KB");
 }
 
-static uint8_t mem_type_shown;
+static uint8_t mem_type_shown, mem_picking;               /* (build 186: the selector: the knob turns the type) */
 static int mem_line(int i, char *l, char *v)
 {
     static struct mem_info m;
     *l = 0; *v = 0;
-    if (i == -1) { mem_type_shown = (uint8_t)((mem_type_shown + 1u) % MEM_TYPES); return 0; }   /* press: the next */
+    if (i == -1) { mem_picking = !mem_picking; return UI_INFO_PICK; }   /* press: choose, and again: done */
+    if (i == -4 || i == -5) { mem_type_shown = (uint8_t)((mem_type_shown + (i == -5 ? 1u : MEM_TYPES - 1u)) % MEM_TYPES); return 0; }
+    if (i == -6) { mem_picking = 0; return 0; }
     if (i == 0 || i == -2) mem_read_type(mem_type_shown, &m);
     if (i < 0) return UI_INFO_END;
-    if (i == 0) {
-        put(l, m.name);
+    if (i == 0) {                                          /* the selector's row */
+        put(l, "View");
+        put(put(put(v, mem_picking ? "< " : ""), m.name), mem_picking ? " >" : "");
+        return UI_INFO_TEXT;
+    }
+    if (i == 1) {
+        put(l, "Used");
         char *o = mem_fmt(v, &m, m.total - m.v[m.n - 1]);
         mem_fmt(put(o, " of "), &m, m.total);
         return UI_INFO_TEXT;
     }
-    if (i == 1) {
+    if (i == 2) {
         char *o = v;
         for (int k = 0; k < m.n - 1; k++) {
             if (k) *o++ = ',';
@@ -103,7 +110,7 @@ static int mem_line(int i, char *l, char *v)
         }
         return UI_INFO_BAR;
     }
-    int k = i - 2;
+    int k = i - 3;
     if (k >= m.n) return UI_INFO_END;
     put(l, m.seg[k]);
     mem_fmt(v, &m, m.v[k]);

@@ -2996,8 +2996,23 @@ static void run_action(const struct ui_param *p)
 UI_COLD static void settings_input(int turn, int press, int back)
 {
     if (is_info()) {                                       /* a page of lines: turn scrolls */
+        static int8_t pick_g = -1;                         /* build 186: the page whose selector is open */
+        char m[48], w[48]; m[0] = w[0] = 0;
+        if (pick_g == sgrp) {
+            if (back) { G[sgrp].line(-6, m, w); pick_g = -1; }
+            else if (press) { G[sgrp].line(-1, m, w); pick_g = -1; }
+            for (; turn && pick_g == sgrp; turn -= turn > 0 ? 1 : -1) { G[sgrp].line(turn > 0 ? -5 : -4, m, w); stop = 0; }
+            need_full = 1;
+            return;
+        }
+        if (ssel < 0) {                                    /* (build 186: on the way back) */
+            if (back || press) settings_up();
+            else if (turn > 0) { ssel = 0; stop = 0; need_full = 1; }
+            return;
+        }
         if (back || (press && !G[sgrp].line)) { settings_up(); return; }
-        if (press) { char m[48], w[48]; m[0] = w[0] = 0; G[sgrp].line(-1, m, w); if (m[0]) message(m, ""); need_full = 1; }
+        if (turn < 0 && stop == 0 && LO() < 0) { ssel = -1; need_full = 1; return; }
+        if (press) { if (G[sgrp].line(-1, m, w) == UI_INFO_PICK) { pick_g = (int8_t)sgrp; stop = 0; } if (m[0]) message(m, ""); need_full = 1; }
                                                           /* (build 109: a value buffer too: build 108's Crash Log wrote
                                                              through the null one when pressed) */
         int n = s_rows(), mx = n > INFO_ROWS ? n - INFO_ROWS : 0;

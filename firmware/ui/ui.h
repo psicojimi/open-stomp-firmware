@@ -220,7 +220,8 @@ int ui_add_where(void);
 /* Info page: line i's label and value (each < 32 characters); returns its colour, or UI_INFO_END after the last. */
 enum { UI_INFO_END, UI_INFO_TEXT, UI_INFO_DIM, UI_INFO_GOOD, UI_INFO_WARN, UI_INFO_USB,
        UI_INFO_BAR,             /* a stacked bar: value = each segment's share in thousandths, "600,150" (rest: free) */
-       UI_INFO_SEG };           /* + k (0..5): a legend row, a square of segment k's colour before its label; k 6: free */
+       UI_INFO_SEG,             /* + k (0..5): a legend row, a square of segment k\'s colour; k 6: free */
+       UI_INFO_PICK = 100 };    /* line(-1) answers it: a selector, opened or closed (line -4 / -5 turns it, -6 closes) */
 void ui_set_info(int (*line)(int i, char *label, char *value));
 /* Display and control preferences (Settings), copied; the screen redraws when they change. */
 struct ui_prefs {
