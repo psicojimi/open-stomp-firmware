@@ -208,6 +208,21 @@ static void fill(struct fxreg *r, const uint8_t *f, uint32_t size)
     }
     const uint8_t *l = k + 32u * h->nknobs;
     for (int i = 0; i < r->nlabels; i++) { cpy(r->label[i], (const char *)l + 12 * i, 11); }
+    r->about[0] = 0;
+}
+
+/* where the description is in the file (0: none) */
+static uint32_t about_at(const struct osfx_header *h, uint32_t size)
+{
+    if (h->format < 2 || !h->about_len || h->about_len > OSFX_ABOUT_MAX || h->about_off > h->code_size ||
+        h->about_len > h->code_size - h->about_off) return 0;
+    uint32_t at = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels + h->about_off;
+    return at < size && h->about_len <= size - at ? at : 0;
+}
+static void about_clean(char *s, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) if (s[i] < 32 || s[i] > 126) s[i] = ' ';
+    s[n] = 0;
 }
 
 static int hidden(const char *id)
@@ -243,7 +258,14 @@ COLD int fxreg_build(void)
         for (uint32_t i = 0; i < n && i < 64u && nreg < FXREG_MAX; i++) {
             const uint8_t *e = fxpack + 8 + 12u * i;
             struct fxreg *r = &R[nreg];
-            fill(r, fxpack + rd32le(e + 4), rd32le(e + 8));
+            const uint8_t *m = fxpack + rd32le(e + 4);
+            fill(r, m, rd32le(e + 8));
+            uint32_t at = about_at((const struct osfx_header *)m, rd32le(e + 8));
+            if (at) {
+                uint32_t len = ((const struct osfx_header *)m)->about_len;
+                __builtin_memcpy(r->about, m + at, len);
+                about_clean(r->about, len);
+            }
             r->kind = e[0];                                /* (the pack's own: the engine's kind) */
             r->val = e[1];
             r->at = (uint8_t)i;
@@ -263,6 +285,10 @@ COLD int fxreg_build(void)
         fill(r, head, rec.size);
         if (r->kind == NO_KIND || !r->id[0]) continue;
         r->where = FXR_INSTALLED;
+        const struct osfx_header *h = (const struct osfx_header *)head;
+        uint32_t at = about_at(h, rec.size);
+        if (at && !flash_read(place_off(p) + 64u + at, r->about, h->about_len)) about_clean(r->about, h->about_len);
+        else r->about[0] = 0;
         r->at = (uint8_t)p;
         r->val = (int32_t)r->num;
         for (int i = 0; i < nf; i++)                       /* a factory module's id: it replaces that one */

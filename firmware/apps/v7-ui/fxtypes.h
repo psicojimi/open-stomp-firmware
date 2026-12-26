@@ -174,6 +174,16 @@ static struct ui_param tv_knob_row(int i, const struct fxreg *g, int j)
     return (struct ui_param){kn->name, &tv_knob(i)[j], lo, hi, st, f, 0, f == UI_LIST ? tv_klabel : 0};
 }
 
+static const char *tv_about(const struct ui_param *p, int pos)   /* (ui_set_about_hook) */
+{
+    for (int i = 0; i < TV_N; i++) {
+        if (p->v != &tv_ui[i]) continue;
+        int k = tv_k(tv_kind[i]);
+        const struct fxreg *g = pos >= 0 && pos < tv_n[k] ? fxreg_find(tv_kind[i], tv_list[k][pos]) : 0;
+        return g ? g->about : "";
+    }
+    return 0;
+}
 static SDRAM_KEYS struct ui_param tv_rows[TV_N][24];
 /* block i's rows: Type, then its type's */
 static const struct ui_param *tv_page(int i, uint8_t *n)

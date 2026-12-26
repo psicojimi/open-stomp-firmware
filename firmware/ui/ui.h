@@ -196,6 +196,9 @@ void ui_settings_go_rows(const struct ui_param *p);   /* build 122: open the gro
 const struct ui_param *ui_settings_rows(void);   /* build 122: the open group's rows (0: none, or not in Settings) */
 void ui_settings_at(const struct ui_param *p, int pre, int row);   /* build 123: open those rows (pre: the Preset page) at row */
 void ui_set_default_hook(int (*h)(const volatile float *v, float *def));   /* build 156: a control's default (1: has one) */
+/* build 186: the line under a block's type list: f(p, i) the entry i's description, "" none, NULL: p isn't a list
+ * of types */
+void ui_set_about_hook(const char *(*f)(const struct ui_param *p, int i));
 void ui_set_press_hook(int (*h)(void));   /* build 123: a press on a page's or Settings' row goes here first (1: taken) */
 /* build 179: a group of rows over a block's page (its Assign MIDI; g[1..]: pages its rows open): HOME back to the page */
 void ui_page_over(const struct ui_group *g, int n);

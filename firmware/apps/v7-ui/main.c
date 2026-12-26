@@ -4297,6 +4297,7 @@ int main(void)
     ui_set_defaults(set_isdef);                             /* build 104: the dot by a changed setting */
     pp_init();                                             /* build 122: the Preset page's groups */
     ui_set_preset_page(preset_page, 5);                     /* v59 (build 124: + Add a Pedal; 125: Calibrate, ..) */
+    ui_set_about_hook(tv_about);
     ui_set_press_hook(xk_press);                            /* build 123 (#66): Add Control: the control pressed */
     ui_set_mark(ml_mark, mb_hold);                          /* build 179: a control with a CC; the knob held on one */
     ui_set_default_hook(ctl_default);                       /* build 156: a double press: the control's default */

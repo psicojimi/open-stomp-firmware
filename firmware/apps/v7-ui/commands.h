@@ -397,6 +397,10 @@ UI_COLD static void command(const char *c)
         o = put(o, " size="); o = fmt_u(o, g->size); o = put(o, " cost="); o = fmt_u(o, g->cost);
         o = put(o, " id="); o = put_pct(o, g->id); o = put(o, " name="); o = put_pct(o, g->name);
         o = put(o, " author="); o = put_pct(o, g->author);
+        if (g->about[0]) {
+            if (o > buf + CMD_BUF - 220) { out_write(buf); o = buf; }   /* (60 characters, each up to %XX) */
+            o = put(o, " about="); o = put_pct(o, g->about);
+        }
         o = put(o, " knobs="); o = fmt_u(o, g->nknobs);
         for (int k = 0; k < g->nknobs; k++) {
             const struct osfx_knob *kn = &g->knob[k];

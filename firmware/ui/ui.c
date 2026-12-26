@@ -66,6 +66,7 @@ static struct ui_theme T = {"Midnight", C565(12, 14, 18), C565(26, 30, 37), C565
 #define LROW_Y    54
 #define LROW_H    30
 #define LIST_ROWS 6
+#define HELP_H    38            /* the help bar at the bottom */
 
 #define F_HUGE    (&font_huge)
 #define F_BIG     (&font_big)
@@ -2126,7 +2127,19 @@ static const struct ui_param *pick_param;                  /* the setting; lsel 
 static int pick_ret;                                       /* the mode to go back to: 0 (block page) or Settings */
 static const struct ui_param *pick_p(void) { return pick_param; }
 static int pick_set(void) { return pick_ret == MODE_SETTINGS; }   /* build 104: a Settings list: rows as Settings' */
-static int lrows(void) { return mode == MODE_PICK && pick_set() ? (s_bottom() - SR_Y) / SR_H : LIST_ROWS; }
+static const char *(*about_hook)(const struct ui_param *, int);
+void ui_set_about_hook(const char *(*f)(const struct ui_param *, int)) { about_hook = f; }
+/* a block page's type list: the description of the entry under the cursor (NULL: another list) */
+static const char *pick_about(void)
+{
+    if (mode != MODE_PICK || pick_set() || !about_hook) return 0;
+    return about_hook(pick_p(), (lsel < 0 ? iround(*pick_p()->v) : lsel + iround(pick_p()->min)));
+}
+static int lrows(void)
+{
+    if (mode == MODE_PICK && pick_set()) return (s_bottom() - SR_Y) / SR_H;
+    return pick_about() ? (LCD_H - HELP_H - LROW_Y) / LROW_H : LIST_ROWS;
+}
 static int pick_n(void) { return iround(pick_p()->max - pick_p()->min) + 1; }
 static int pick_empty(int i) { ui_label_p = pick_p(); const char *l = pick_p()->label ? pick_p()->label(i) : "?"; return l[0] == 'N' && l[1] == 'o' && l[2] == 'n' && l[3] == 'e' && !l[4]; }
 /* build 104: a Settings list's row i at y: its label (a tick: the value now; "Default") */
@@ -2174,7 +2187,15 @@ static void draw_pick(void)
         if (lsel >= 0 && s_helpbar()) { ui_label_p = pick_p(); const char *l = pick_p()->label(lsel + iround(pick_p()->min)); char b[36]; lab_cut(b, l); help_bar(b, lab_help(l)); }
         return;
     }
-    scrollbar(pick_n(), LIST_ROWS, ltop, LROW_Y, LROW_H);
+    scrollbar(pick_n(), lrows(), ltop, LROW_Y, LROW_H);
+    const char *a = pick_about();
+    if (a) {
+        ui_label_p = pick_p();
+        const char *l = pick_p()->label(lsel < 0 ? iround(*pick_p()->v) : lsel + iround(pick_p()->min));
+        char t[36];
+        lab_cut(t, l);
+        help_bar(t, *a ? a : 0);
+    }
 }
 static uint32_t pick_hash(void)
 {
@@ -2246,7 +2267,6 @@ static const struct ui_param *pick_row_held(void)
 #define INFO_ROWS 7
 #define INFO_H    24
 #define SH_H      21            /* a section heading (build 104: room above it) */
-#define HELP_H    38            /* the help bar at the bottom */
 #define SV_N      12            /* rows drawn at most (their hashes) */
 #define LIGHT     mix(DIM, TEXT, 9)   /* values, rows that belong to the one above */
 #define SCARD_X   9             /* the home's cards: 3 a row, 3 rows on screen (more: it scrolls by a row; stop = the top row) */

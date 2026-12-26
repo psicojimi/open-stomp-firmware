@@ -428,6 +428,8 @@ UI_COLD static void cs_fill_list_or_pick(ui_scr_t *s)
     if (is_pick && lsel >= 0) {
         ui_label_p = pick_p();
         const char *l = ui_label_p->label ? lab_help(ui_label_p->label(lsel + iround(ui_label_p->min))) : 0;
+        const char *about = pick_about();                  /* build 186: the effect type's description */
+        if (!l && about && *about) l = about;
         if (l) cs_help(s, l);
         else if (n == 1 && pick_empty(0))
             cs_help(s, "Nothing here yet. Add models and IRs from a computer with Open Stomp Manager (USB).");

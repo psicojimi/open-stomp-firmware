@@ -42,6 +42,45 @@ IDS = {                                                   # (osfx_abi.h: a prese
     K_WAH: ["os.wah-classic", "os.wah-vintage", "os.wah-vocal", "os.wah-wide", "os.wah-bass"],
 }
 AUTHOR, VERSION = "Open Stomp", 1
+ABOUT = {                                                  # the short description, by id (at most 60 ASCII)
+    "os.drive": "Plain overdrive with drive, tone and blend",
+    "os.yellow-dist": "Classic yellow-box distortion, tight and bright",
+    "os.boost-rc": "Clean boost, flat and transparent, with tone shaping",
+    "os.boost-ac": "Treble-friendly boost in the style of a chimey British amp",
+    "os.red-drive": "Smooth, amp-like overdrive with a mid hump",
+    "os.cruncher": "Crunchy amp-in-a-box drive for rhythm",
+    "os.face-fuzz": "Vintage round fuzz, thick and woolly",
+    "os.st-drive": "Transparent drive that keeps the bass solid",
+    "os.chorus": "Doubled, shimmering movement",
+    "os.vibrato": "Pitch wobble, no dry signal",
+    "os.flanger": "Jet-like sweeping comb filter",
+    "os.phaser": "Swirling notches moving through the tone",
+    "os.uni-vibe": "Pulsing, watery sixties swirl",
+    "os.tremolo": "Volume pulsing in time",
+    "os.rotary": "Rotating speaker cabinet",
+    "os.env-filter": "Auto-wah that follows how hard you play",
+    "os.detune": "Slight pitch offset for a wider sound",
+    "os.digital-delay": "Clean, exact repeats",
+    "os.analog-delay": "Warm repeats that darken as they fade",
+    "os.tape-delay": "Tape echo with wow and soft saturation",
+    "os.mod-delay": "Repeats with chorus-like movement",
+    "os.reverse-delay": "Repeats played backwards",
+    "os.room": "Small natural room",
+    "os.hall": "Large, long concert hall",
+    "os.plate": "Dense, bright studio plate",
+    "os.spring": "Splashy amp spring tank",
+    "os.shimmer": "Reverb with an octave-up halo",
+    "os.red-comp": "Squashy, classic pedal compressor",
+    "os.rs-comp": "Studio-style compressor with a more open feel",
+    "os.parametric": "Parametric EQ: pick frequency, gain and width",
+    "os.graphic-6": "Six fixed bands for quick shaping",
+    "os.graphic-10": "Ten fixed bands for fine shaping",
+    "os.wah-classic": "The standard wah voice",
+    "os.wah-vintage": "Darker, older-style wah",
+    "os.wah-vocal": "Strongly vowel-like wah",
+    "os.wah-wide": "Wah with a longer sweep",
+    "os.wah-bass": "Wah that keeps the low end, for bass",
+}
 KIND = {K_OD: ("Drive", "od"), K_MOD: ("Mod", "mod"), K_DLY: ("Delay", "dly"), K_REV: ("Reverb", "rev"),
         K_COMP: ("Comp", "comp"), K_EQ: ("Eq", "eq"), K_WAH: ("Wah", "wah")}
 # the knobs as the block gets them (os_dsp.h), with values the check plays them at
@@ -117,7 +156,8 @@ def build_one(kind, t, arena_floats, stereo, cache):
     knobs = [dict(name=n, lo=float(lo), hi=float(hi), **{"def": float(df)}, unit="", log=False, labels=[])
              for n, lo, hi, df in (EQ_KNOBS[t] if kind == K_EQ else KNOBS[kind])]
     inf = dict(name=name, kind=KIND[kind][0], knobs=knobs, memory=4 * arena_floats, ring_out=kind in (K_DLY, K_REV),
-               id=IDS[kind][t], author=AUTHOR, version=VERSION, stereo=stereo)
+               id=IDS[kind][t], author=AUTHOR, version=VERSION, stereo=stereo,
+               about=ABOUT[IDS[kind][t]])
     defaults = [k["def"] for k in knobs]
     f = osfx.pack(elf, inf, 16 * 1024, 0)
     cost2 = 0

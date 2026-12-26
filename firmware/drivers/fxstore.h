@@ -32,6 +32,7 @@ struct fxreg {
     uint16_t version;
     uint32_t flags, size, cost;
     char id[OSFX_ID_LEN + 1], name[25], author[17];
+    char about[OSFX_ABOUT_MAX + 1];                        /* build 186: a short description, "" none */
     struct osfx_knob knob[OSFX_MAX_KNOBS];
     char label[FXREG_LABELS][12];
 };
