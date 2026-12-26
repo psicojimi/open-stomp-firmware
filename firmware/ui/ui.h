@@ -218,7 +218,9 @@ int ui_at_home(void);            /* v62: Home shows (not a page, list, Settings 
  * the Split view's "+" of row A (2) or B (3) */
 int ui_add_where(void);
 /* Info page: line i's label and value (each < 32 characters); returns its colour, or UI_INFO_END after the last. */
-enum { UI_INFO_END, UI_INFO_TEXT, UI_INFO_DIM, UI_INFO_GOOD, UI_INFO_WARN, UI_INFO_USB };
+enum { UI_INFO_END, UI_INFO_TEXT, UI_INFO_DIM, UI_INFO_GOOD, UI_INFO_WARN, UI_INFO_USB,
+       UI_INFO_BAR,             /* a stacked bar: value = each segment's share in thousandths, "600,150" (rest: free) */
+       UI_INFO_SEG };           /* + k (0..5): a legend row, a square of segment k's colour before its label; k 6: free */
 void ui_set_info(int (*line)(int i, char *label, char *value));
 /* Display and control preferences (Settings), copied; the screen redraws when they change. */
 struct ui_prefs {
@@ -323,6 +325,7 @@ struct ui_presets {
     int (*save)(int i, const char *name);   /* 0 = ok; name never empty */
     int (*create)(int i, int free);         /* v59c: a new preset in the empty slot i (free: an empty free chain, else
                                                the fixed chain), every value at its default; 0 = ok. NULL: none */
+    int (*move)(int from, int to);          /* reorder; 0 = ok. NULL (or the field left out): none */
     volatile float *vol;                    /* build 92: the preset's volume (dB): Home shows it by the name when it
                                                isn't 0 dB. NULL: never */
 };

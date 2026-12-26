@@ -3,6 +3,7 @@
  *   0x00F59000           pedal settings: one image like a preset's (name unused)
  *   0x00F5B000           build 109: the settings that don't fit it (the same format; erased when none)
  *   0x00F5C000           build 163 (#98): each NAM model's Normalize (apps/v7-ui/levels.h)
+ *   0x00F5E000, 0x00F5F000   a reorder in progress: its log, the preset held aside (preset_move)
  *   0x00F60000 + i*4 KB  preset i < 20 (as before v33)
  *   0x003E0000 + (i-20)*4 KB  preset i >= 20 (0x003E0000 .. 0x00430000; free since v32, flash.h)
  * A preset stores its parameters by name, so presets keep working when the firmware adds or drops a
@@ -25,7 +26,9 @@ struct preset {
     struct preset_entry e[PRESET_MAX];
 };
 
-uint32_t preset_offset(int i);                       /* 0: no such preset */
+uint32_t preset_offset(int i);
+int preset_move(int from, int to);                   /* reorder (power-safe); 0, or < 0 */
+int preset_move_resume(void);                        /* at start: finish an interrupted one; 1 if there was one */                       /* 0: no such preset */
 /* 1: used (name filled in), 0: empty, < 0: flash error. Checks the whole image. */
 int preset_info(int i, char name[PRESET_NAME]);
 int preset_read(int i, struct preset *p);            /* 0, -2 empty or damaged, other < 0: flash error */

@@ -1684,7 +1684,8 @@ __attribute__((noipa)) static int p_create(int i, int fr)   /* noipa: tests call
     preset_cur = -1;
     return p_save_named(i, nm);
 }
-static const struct ui_presets ui_p = {PRESET_COUNT, p_name, p_current, p_edited, p_gen, p_load, p_save, p_create, &p_vol};
+static int p_move(int from, int to);
+static const struct ui_presets ui_p = {PRESET_COUNT, p_name, p_current, p_edited, p_gen, p_load, p_save, p_create, p_move, &p_vol};
 static int ctl_key_of(volatile float *v);
 static const struct ui_param *kind_rows(int kind, int t, uint8_t *n);   /* (chain.h) */
 static int xslot(int kind, const volatile float *v);
@@ -2208,7 +2209,7 @@ static const struct ui_group menu_page[] = {{"Menu", g_menu, sizeof g_menu / siz
 #include "icons.h"
 enum { GR_FS, GR_KB, GR_SOUND, GR_MIXER, GR_DSP, GR_LOOK, GR_MIDI, GR_USBBT, GR_POWER, GR_EXP, GR_INFO, GR_DEV,   /* cards */
        GR_FSL, GR_CYCLE, GR_BTN, GR_BTNP, GR_BTNO, GR_GEQ, GR_IN, GR_CCED, GR_OUT, GR_MON, GR_INFOP, GR_PINS, GR_FIND,
-       GR_CTRL, GR_AUDIO, GR_BATT, GR_CRASH, GR_ADV, GR_PEDAL, GR_PSET, GR_PCAL, GR_PFS, GR_MACT, GR_MLRN,
+       GR_CTRL, GR_AUDIO, GR_BATT, GR_CRASH, GR_ADV, GR_PEDAL, GR_PSET, GR_PCAL, GR_PFS, GR_MACT, GR_MLRN, GR_MEM,
 #ifdef OPENSTOMP_CUSTOM_HOME
        GR_TPLAY, GR_TSOUND, GR_TLOOK, GR_TCONN, GR_TDEV,   /* the home: groups of the cards above */
 #endif
@@ -2376,8 +2377,7 @@ static const char *const h_dsp[] = {
 static const struct ui_param g_look[] = {
 #ifdef OPENSTOMP_CUSTOM_HOME
     HEAD("Look"), LST("Style", &s_style_row, UI_CSTYLE_COUNT - 1, lab_ui_style),
-    LST("Colours", &s_palette, UI_CTHEME_COUNT, lab_palette),
-    {"Auto Colours", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
+    {"Colours", &s_palette, 1, UI_CTHEME_COUNT, 1, UI_LIST, 0, lab_palette},
 #else
     HEAD("Look"), {"Theme", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
 #endif
@@ -2397,8 +2397,7 @@ static const struct ui_param g_look[] = {
 };
 static const char *const h_look[] = {
 #ifdef OPENSTOMP_CUSTOM_HOME
-    0, "How the screens are drawn.", "Previews as you turn. Auto: the row below.",
-    "The colours when Colours is Auto.",
+    0, "How the screens are drawn.", "Previews as you turn.",
 #else
     0, "Colour theme. Previews as you turn.",
 #endif
@@ -2561,14 +2560,14 @@ static const char *const h_power[] = {
 };
 static const struct ui_param g_info[] = {
 #ifdef OPENSTOMP_CUSTOM_HOME
-    HEAD("About"), GO("Info", GR_INFOP, 0), GO("Developer", GR_DEV, 0),
+    HEAD("About"), GO("Info", GR_INFOP, 0), GO("Memory", GR_MEM, 0), GO("Developer", GR_DEV, 0),
     HEAD("Reset"), {"Reset All Settings", 0, 0, 0, 0, UI_ACTION, UI_DANGER, act_reset},
 #else
-    HEAD("About"), GO("Info", GR_INFOP, 0), HEAD("Reset"), ACT("Reset All Settings", act_reset),
+    HEAD("About"), GO("Info", GR_INFOP, 0), GO("Memory", GR_MEM, 0), HEAD("Reset"), ACT("Reset All Settings", act_reset),
 #endif
 };
 static const char *const h_info[] = {
-    0, "Firmware, hardware, battery and storage.",
+    0, "Firmware, hardware, battery and storage.", "How full each memory is.",
 #ifdef OPENSTOMP_CUSTOM_HOME
     "Pins, monitors, crash log.",
 #endif
@@ -2608,6 +2607,8 @@ static int crash_line(int i, char *l, char *v);
 static int mon_line(int i, char *l, char *v);
 static const char *const h_pins[] = {"Press: changing pins only. SAVE: report."};
 static const char *const h_find[] = {"Press: next step. SAVE: save a report."};
+static int mem_line(int i, char *l, char *v);
+static const char *const h_mem[] = {"Press: the next memory."};
 static const char *const h_mon[] = {"Press: pause. SAVE: clear."};
 #define GRH(name, p, h) {name, p, sizeof p / sizeof p[0], 0, h, 0, 0, 0, 0}
 #define CARD(name, p, h, ic, col, desc) {name, p, sizeof p / sizeof p[0], 0, h, 0, ic, col, desc}
@@ -2671,6 +2672,7 @@ static const struct ui_group groups_def[NGROUPS] = {
     [GR_OUT] = GRH("Outgoing", g_out, h_out),
     [GR_MON] = LINES("MIDI Monitor", mon_line, h_mon),
     [GR_INFOP] = LINES("Info", 0, 0),
+    [GR_MEM] = LINES("Memory", mem_line, h_mem),
     [GR_PINS] = LINES("Pin Monitor", pins_line, h_pins),
     [GR_FIND] = LINES("Find a Port", find_line, h_find),
     [GR_CTRL] = LINES("Controls Test", ctrl_line, 0),
@@ -2780,7 +2782,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"dbl_default", &s_dbl_def, 0, 1},                                   /* build 156 */
     {"in_flat", &s_in_flat, 0, 1},                                       /* build 157 */
 #ifdef OPENSTOMP_CUSTOM_HOME
-    {"scheme", &s_palette, 0, UI_CTHEME_COUNT},
+    {"scheme", &s_palette, 1, UI_CTHEME_COUNT},
     {"ui_style", &s_ui_style, 0, UI_CSTYLE_COUNT - 1},
 #endif
     {"nz_level", &s_nz_level, -12, 12},                    /* build 163 (#98): Normalize Level (levels.h) */
@@ -2806,6 +2808,13 @@ __attribute__((noipa)) static void theme_apply(void)       /* noipa: tests call 
     int changed = set_theme != last;
     for (int i = 0; i < TC_N; i++) changed |= tc[i] != last_c[i];
 #ifdef OPENSTOMP_CUSTOM_HOME
+    if (s_palette < 0.5f) {                                /* (saved with Colours "Auto", gone: the palette it showed) */
+        static const uint8_t of_theme[UI_THEMES + 1] = {
+            UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_OLED_MONO, UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_EMERALD_STAGE,
+            UI_CTHEME_STUDIO_AMBER, UI_CTHEME_MIDNIGHT_VIOLET, UI_CTHEME_STUDIO_AMBER, UI_CTHEME_OBSIDIAN_CYAN};
+        int th = (int)(set_theme + 0.5f);
+        s_palette = 1.0f + (float)of_theme[th < 0 || th > UI_THEMES ? 0 : th];
+    }
     static float last_pal = -1.0f;
     static float last_style = -1.0f;
     if (s_palette != last_pal) {
@@ -3480,6 +3489,8 @@ static char *report_usb(char *buf, char *o);              /* build 104: settings
 static char *restest_usb(char *o, const char *a);         /* build 105: settings.h */
 static char *crashlog_usb(char *o, const char *q);         /* crash.h */
 static char *ma_usb(char *buf, char *o, const char *q);    /* build 179: midiassign.h */
+#include "memstat.h"                                       /* Settings > Memory, "mem" */
+#include "desc.h"                                          /* "desc": the menus, for the Managers */
 #include "commands.h"                                      /* the USB / Bluetooth commands */
 
 
@@ -3860,6 +3871,31 @@ __attribute__((noipa)) static void tiny_setup(void)   /* (noipa: tests) */
 }
 
 
+/* place i after preset `from` went to `to` (alone: to an empty place) */
+static int moved_to(int i, int from, int to, int alone)
+{
+    if (i == from) return to;
+    if (!alone && from < to && i > from && i <= to) return i - 1;
+    if (!alone && to < from && i >= to && i < from) return i + 1;
+    return i;
+}
+__attribute__((noipa)) static int p_move(int from, int to)   /* the list's hold-and-turn, "preset_move" */
+{
+    if (!flash_ok || from < 0 || from >= PRESET_COUNT || to < 0 || to >= PRESET_COUNT || !preset_used[from]) return -1;
+    if (from == to) return 0;
+    int alone = !preset_used[to];
+    int e = preset_move(from, to);
+    if (e) e = preset_move_resume() == 1 ? 0 : e;          /* (one retry from where it stopped) */
+    presets_scan();
+    if (e) return e;
+    if (ml_undo.ok) ml_undo.preset = moved_to(ml_undo.preset, from, to, alone);
+    if (preset_cur >= 0) {
+        preset_cur = moved_to(preset_cur, from, to, alone);
+        preset_set_last(preset_cur);
+    }
+    return 0;
+}
+
 __attribute__((noipa)) static void pp_delete(void)       /* v60e: the preset in use, deleted (Preset page) */
 {
     int i = preset_cur;
@@ -4217,6 +4253,7 @@ int main(void)
     bind_init();                                            /* v56: the buttons' defaults (SDRAM: not zeroed) */
     if (!tiny) lights_init();                               /* v57: the footswitch lights (lights.h; the Tiny has none) */
     settings_defaults();
+    if (flash_ok) preset_move_resume();                     /* (a reorder the power cut) */
     presets_scan();
     settings_load();
     midi_masks();

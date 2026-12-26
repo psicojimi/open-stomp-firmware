@@ -4346,4 +4346,64 @@ if "command" in sym and "accept_upload" in sym:
     check("app (#104): Screen Brightness 50 %: half of each colour is sent, the framebuffer unchanged; 100 %: sent as drawn",
           list(g50) == [half(c_) for c_ in px_] and struct.unpack("<8H", bytes(mu.mem_read(0x80000000, 16))) == tuple(px_)
           and d50 == 0x80040000 and d100 == 0x80000000, f"{[hex(x) for x in g50]} {d50:#x} {d100:#x}")
+    # reorder: preset_move <from> <to> (presets 1-100 here), and a power cut after every write of one
+    out = []
+    hk = [stub("usb_write", grab_write)]
+    def names(n_=6):
+        out.clear(); cmd("presets")
+        return [l.split(" ", 1)[1] for l in out if l[:1].isdigit()][:n_]
+    for k_ in range(1, 7):
+        cmd(f"preset_delete {k_}")
+    for k_, nm_ in enumerate(["A", "B", "C", "D"], 1):
+        cmd(f"preset_save {k_} {nm_}")
+    E_ = "(empty)"
+    cmd("preset 1"); cmd("preset_move 1 3")
+    check("app: preset_move down: the ones between move one along, the one in use follows",
+          names() == ["B", "C", "A", "D", E_, E_] and rd(sym["preset_cur"]) == 2, f"{names()} {rd(sym['preset_cur'])}")
+    cmd("preset_move 3 1")
+    check("app: preset_move up: back", names() == ["A", "B", "C", "D", E_, E_] and rd(sym["preset_cur"]) == 0, f"{names()}")
+    cmd("preset_move 2 6")
+    check("app: preset_move to an empty place: it alone goes", names() == ["A", E_, "C", "D", E_, "B"], f"{names()}")
+    out.clear(); cmd("preset_move 2 3"); r_ = "".join(out)
+    check("app: preset_move of an empty place: refused", r_.startswith("err") and names() == ["A", E_, "C", "D", E_, "B"], r_)
+    cmd("preset_move 6 2")
+    for h_ in hk:
+        mu.hook_del(h_)
+    left = [0]
+    def cut(uc, a_, size_, d_):
+        left[0] -= 1
+        if left[0] < 0:                                    # the power is gone: nothing more is written
+            uc.reg_write(UC_ARM_REG_R0, 0xFFFFFFFB)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+    bad, ends = [], set()
+    for f_, t_, a_, b_ in ((0, 3, ["A", "B", "C", "D"], ["B", "C", "D", "A"]),
+                           (3, 0, ["A", "B", "C", "D"], ["D", "A", "B", "C"]),
+                           (1, 5, ["A", "B", "C", "D", E_, E_], ["A", E_, "C", "D", E_, "B"])):
+        for n_ in range(64):
+            hc = []
+            for fn_ in ("flash_program", "flash_erase_4k"):
+                ad_ = sym[fn_] & ~1
+                hc.append(mu.hook_add(UC_HOOK_CODE, cut, begin=ad_, end=ad_))
+                mu.ctl_remove_cache(ad_, ad_ + 4)
+            left[0] = n_
+            r_ = call("preset_move", f_, t_)
+            for h_ in hc:
+                mu.hook_del(h_)
+            call("preset_move_resume")                     # the next start
+            hk = [stub("usb_write", grab_write)]
+            got = names(len(a_))
+            ok_ = got == b_ or (r_ != 0 and got == a_)     # (cut before the log: as it was)
+            if not ok_: bad.append((f_, t_, n_, r_, got))
+            ends.add(tuple(got))
+            if got == b_:
+                cmd(f"preset_move {t_ + 1} {f_ + 1}")      # back
+                if names(len(a_)) != a_: bad.append(("back", f_, t_, n_, names(len(a_))))
+            for h_ in hk:
+                mu.hook_del(h_)
+            if r_ == 0:
+                break
+        else:
+            bad.append(("never finished", f_, t_))
+    check("app: a reorder cut after any write is finished at the next start (or hadn't begun): no preset lost",
+          not bad, str(bad[:3]))
     sys.exit(0 if ok else 1)

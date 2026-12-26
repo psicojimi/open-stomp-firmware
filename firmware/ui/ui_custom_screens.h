@@ -51,7 +51,9 @@ typedef struct {
     bool dimmed;
     bool head;          /* a heading */
     bool danger;        /* it deletes something: in red */
+    uint8_t seg;        /* the Memory page: 1 + the legend's colour (0..6; 6: free); UI_SCR_BAR: the bar (value) */
 } ui_scr_row_t;
+#define UI_SCR_BAR 255
 
 typedef struct {
     uint8_t kind;               /* enum ui_scr_kind */

@@ -353,7 +353,9 @@ UI_COLD static void cs_fill_settings(ui_scr_t *s)
                 cs_copy_up(dst->value, (int)sizeof(dst->value), "Open");
         } else if (is_info()) {
             char l[48], v[48];
-            if (s_line() && s_line()(r, l, v) != UI_INFO_END) {
+            int c = s_line() ? s_line()(r, l, v) : UI_INFO_END;
+            if (c != UI_INFO_END) {
+                dst->seg = c == UI_INFO_BAR ? UI_SCR_BAR : c >= UI_INFO_SEG ? (uint8_t)(c - UI_INFO_SEG + 1) : 0;
                 cs_copy_up(dst->key, (int)sizeof(dst->key), l);
                 cs_copy_up(dst->value, (int)sizeof(dst->value), v);
             }
@@ -384,9 +386,9 @@ UI_COLD static void cs_fill_list_or_pick(ui_scr_t *s)
     bool is_pick = (mode == MODE_PICK);
     s->kind = is_pick ? UI_SCR_PICK : UI_SCR_LIST;
     cs_copy_up(s->top_pill, (int)sizeof(s->top_pill),
-               ui_case(is_pick ? "SELECT" : mode == MODE_LOAD ? "PRESETS" : "SAVE TO"));
+               ui_case(is_pick ? "SELECT" : lmove >= 0 ? "MOVE" : mode == MODE_LOAD ? "PRESETS" : "SAVE TO"));
     cs_copy_up(s->top_sub, (int)sizeof(s->top_sub),
-               is_pick ? pick_p()->name : ui_case(mode == MODE_SAVE ? "CHOOSE SLOT" : "LOAD PRESET"));
+               is_pick ? pick_p()->name : ui_case(mode == MODE_SAVE ? "CHOOSE SLOT" : lmove >= 0 ? "TURN TO ITS PLACE" : "LOAD PRESET"));
 
     int n = is_pick ? pick_n() : (P ? P->count : 0);
     s->total_rows = (uint16_t)n;
@@ -412,15 +414,16 @@ UI_COLD static void cs_fill_list_or_pick(ui_scr_t *s)
             dst->current = (iround(*p->v - p->min) == idx);
             if (dst->current) cs_copy_up(dst->value, (int)sizeof(dst->value), ui_case("ACTIVE"));
         } else {
-            const char *nm = P ? P->name(idx) : 0;
+            const int src = list_src(idx);                 /* (reordering: as it would be once dropped) */
+            const char *nm = P ? P->name(src) : 0;
             cs_copy_up(dst->key, (int)sizeof(dst->key), nm ? nm : ui_case("EMPTY"));
             dst->dimmed = (nm == 0);
-            dst->current = (P && P->current() == idx);
+            dst->current = (P && P->current() == src);
             if (dst->current)
                 cs_copy_up(dst->value, (int)sizeof(dst->value), (P->edited && P->edited()) ? ui_case("EDITED") : ui_case("LOADED"));
         }
     }
-    cs_hint(s, s->back_sel ? "BACK" : is_pick ? "CHOOSE" : mode == MODE_LOAD ? "LOAD" : "SAVE", false);
+    cs_hint(s, s->back_sel ? "BACK" : is_pick ? "CHOOSE" : lmove >= 0 ? "DROP" : mode == MODE_LOAD ? "LOAD" : "SAVE", false);
     if (is_pick && lsel >= 0) {
         ui_label_p = pick_p();
         const char *l = ui_label_p->label ? lab_help(ui_label_p->label(lsel + iround(ui_label_p->min))) : 0;

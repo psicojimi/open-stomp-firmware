@@ -562,6 +562,12 @@ UI_CUSTOM_COLD void ui_render_tuner(uint16_t *fb, const ui_custom_tuner_t *tn, c
 }
 
 /* ---- Rows: Settings, lists, pickers ---------------- */
+UI_CUSTOM_FN static uint16_t mem_colour(const ui_custom_theme_t *t, int k)
+{
+    const uint16_t c[7] = {t->accent, t->green, t->amber, t->red, t->text, t->muted, t->border};
+    return c[k < 0 || k > 6 ? 6 : k];
+}
+
 UI_CUSTOM_FN static void render_rows_screen(uint16_t *fb, const ui_scr_t *s, const ui_custom_theme_t *t)
 {
     draw_top_bar(fb, s, t, s->top_pill, t->accent, s->top_sub);
@@ -574,6 +580,23 @@ UI_CUSTOM_FN static void render_rows_screen(uint16_t *fb, const ui_scr_t *s, con
         const ui_scr_row_t *r = &s->rows[i];
         int rx = 6, ry = y0 + i * pitch, rw = need_sb ? 300 : 308;
         bool sel = r->selected;
+        if (r->seg == UI_SCR_BAR) {                        /* the memory's stacked bar */
+            int x = rx, sum = 0, w = rw;
+            fb_fill_rect(fb, x, ry + 4, w, rh - 8, mem_colour(t, 6));
+            const char *q = r->value;
+            for (int k = 0; *q && k < 6; k++) {
+                int n = 0;
+                for (; *q >= '0' && *q <= '9'; q++) n = n * 10 + (*q - '0');
+                if (*q == ',') q++;
+                sum += n;
+                int to = rx + w * (sum > 1000 ? 1000 : sum) / 1000;
+                if (n && to < x + 2) to = x + 2;           /* (a small one still shows) */
+                if (to > rx + w) to = rx + w;
+                if (to > x) fb_fill_rect(fb, x, ry + 4, to - x, rh - 8, mem_colour(t, k));
+                x = to;
+            }
+            continue;
+        }
         if (r->head) {                                     /* a heading: text and a line, no box */
             fb_draw_aa(fb, rx + 4, fb_aa_vcenter_y(ry + 6, rh - 6, &font_small), r->key, t->accent, &font_small);
             int hx = rx + 12 + fb_measure_aa(r->key, &font_small);
@@ -592,6 +615,10 @@ UI_CUSTOM_FN static void render_rows_screen(uint16_t *fb, const ui_scr_t *s, con
 
         int ty = fb_aa_vcenter_y(ry, rh, &font_small);
         int lx = rx + 10;
+        if (r->seg) {                                      /* a legend row: its colour */
+            fb_fill_rect(fb, lx, ry + rh / 2 - 5, 10, 10, mem_colour(t, r->seg - 1));
+            lx += 18;
+        }
         if (r->num[0]) {
             fb_draw_aa(fb, lx, ty, r->num, sel ? t->accent : (r->current ? t->green : t->muted), &font_small);
             lx += 26;
@@ -706,7 +733,7 @@ UI_CUSTOM_COLD void ui_render_screen(uint16_t *fb, const ui_scr_t *s, const ui_c
     default:                 render_rows_screen(fb, s, t); break;
     }
     if (s->hold_pct) ui_draw_strip(fb, t, 212, s->hold_label, UI_CTOAST_ACCENT, s->hold_pct);
-    else if (s->popup_text[0]) ui_draw_strip(fb, t, 212, s->popup_text, s->popup_level, -1);
+    else if (s->popup_text[0]) ui_draw_popup(fb, t, s->popup_text, s->popup_level);
     if (ui_custom_get_style() == UI_CSTYLE_GHIBLI && !t->is_light) fb_scanlines(fb);
 }
 

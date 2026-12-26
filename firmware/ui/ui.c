@@ -112,6 +112,7 @@ static int need_full = 1;
 static const struct ui_presets *P;
 static int mode;
 static int lsel, ltop;
+static int lmove = -1;                                     /* the preset list: the preset being moved, or -1 */
 static int on_preset = 1;        /* Home: 1 the preset name is selected (press: preset list), 2 the scenes (v43), 3 picking
                                     a scene with the knob, 4 the Preset page's gear (v59), 5 the menu icon (v62), 6 the
                                     strip (#79), 7 Settings, 8 Save (the Tiny's Performance Home, UI_KO_BTNS); 0 a block */
@@ -1984,6 +1985,17 @@ static uint16_t lrow_bg(int y, int s)                      /* a list row's backg
     if (s) { rbox(3, y, LCD_W - 12, LROW_H - 2, 7, SEL, BG); row_mark(y, LROW_H - 2); }
     return s ? SEL : BG;
 }
+/* the preset that shows at place i: its own, or while one is being moved, as it would be once dropped */
+static int list_src(int i)
+{
+    if (lmove < 0 || mode != MODE_LOAD) return i;
+    if (i == lsel) return lmove;
+    if (!P->name(lsel)) return i == lmove ? lsel : i;
+    if (lmove < lsel && i >= lmove && i < lsel) return i + 1;
+    if (lsel < lmove && i > lsel && i <= lmove) return i - 1;
+    return i;
+}
+
 static int title_line(const char *t, const char *right)   /* returns where the title ends */
 {
     lcd_fill(0, ST_H, LCD_W, LROW_Y - ST_H, BG);
@@ -2008,14 +2020,15 @@ static void list_row(int i)
     char num[4], buf[36];
     two(num, i + 1);
     text(14, y + 6, num, s ? ACCENT : DIM, bg, F_SMALL);
-    const char *nm = P->name(i);
-    int star = nm && P->current() == i && P->edited() && !PF.edited_word;   /* v60g */
+    int src = list_src(i);
+    const char *nm = P->name(src);
+    int star = nm && P->current() == src && P->edited() && !PF.edited_word;   /* v60g */
     if (nm) {
         fit(buf, nm, F_BODY, star ? 180 : 190);
         int x = text(42, y + 4, buf, TEXT, bg, F_BODY);
         if (star) text(x + 2, y + 4, "*", ACCENT, bg, F_BODY);
     } else text(42, y + 4, "Empty", OFF, bg, F_BODY);
-    if (P->current() == i) {
+    if (P->current() == src) {
         if (P->edited() && PF.edited_word) text_right(288, y + 6, "edited", ACCENT, bg, F_SMALL);
         lcd_fill(296, y + 11, 6, 6, ACCENT);
     }
@@ -2039,9 +2052,10 @@ static void list_centre(int n)                             /* ltop: the list (n 
 static void draw_list(void)
 {
     char right[24], *o = right;
-    if (mode == MODE_LOAD) { int cur = P->current(); if (cur >= 0) { o = put_u(o, (uint32_t)cur + 1); o = put(o, " of "); put_u(o, (uint32_t)P->count); }   /* (v59h: was a fixed 20) */ else right[0] = 0; }
+    if (lmove >= 0) put(o, "Press: drop here");
+    else if (mode == MODE_LOAD) { int cur = P->current(); if (cur >= 0) { o = put_u(o, (uint32_t)cur + 1); o = put(o, " of "); put_u(o, (uint32_t)P->count); }   /* (v59h: was a fixed 20) */ else right[0] = 0; }
     else put(o, KO(UI_KO_ON) ? "Press: name it" : "SAVE again: store here");
-    title_line(mode == MODE_LOAD ? "Presets" : "Save to", right);
+    title_line(lmove >= 0 ? "Move preset" : mode == MODE_LOAD ? "Presets" : "Save to", right);
     lcd_fill(0, LROW_Y, LCD_W, LCD_H - LROW_Y, BG);
     for (int i = ltop; i < ltop + LIST_ROWS; i++) list_row(i);
     scrollbar(P->count, LIST_ROWS, ltop, LROW_Y, LROW_H);
@@ -2049,7 +2063,7 @@ static void draw_list(void)
 static uint32_t list_hash(void)
 {
     uint32_t h = hu(hu(hu(H0, (uint32_t)lsel), (uint32_t)ltop), (uint32_t)P->current() | (uint32_t)P->edited() << 8);
-    h = hu(h, P->gen());
+    h = hu(hu(h, P->gen()), (uint32_t)lmove);
     return h;
 }
 
@@ -2399,6 +2413,12 @@ UI_COLD static uint32_t row_hash(int r)
     if (p->fmt == UI_LIST) { char b[36]; fmt_value(b, p, *p->v); h = hs(h, b); }   /* (a label that changes: Outgoing's count) */
     return hf(h, *p->v);
 }
+static uint16_t seg_colour(int k)                         /* the memory bar's segments; 6: free */
+{
+    static const uint16_t t[7] = {RGB565(245, 184, 32), RGB565(76, 192, 166), RGB565(111, 195, 224), RGB565(180, 120, 255),
+                                  RGB565(230, 72, 90), RGB565(150, 210, 90), RGB565(70, 74, 86)};
+    return t[k < 0 || k > 6 ? 6 : k];
+}
 static uint16_t info_colour(int c)
 {
     return c == UI_INFO_DIM ? DIM : c == UI_INFO_GOOD ? GREEN : c == UI_INFO_WARN ? ACCENT : c == UI_INFO_USB ? USBBLUE : TEXT;
@@ -2411,6 +2431,29 @@ UI_COLD static void info_row(int i)
     lcd_fill(0, y, LCD_W - 8, INFO_H, BG);
     int c = s_line() ? s_line()(i, l, v) : UI_INFO_END;
     if (c == UI_INFO_END) return;
+    if (c == UI_INFO_BAR) {
+        int w = SR_VR - SR_TX, x = SR_TX, sum = 0;
+        lcd_fill(x, y + 4, w, 16, seg_colour(6));
+        const char *q = v;
+        for (int k = 0; *q && k < 6; k++) {
+            int n = 0;
+            for (; *q >= '0' && *q <= '9'; q++) n = n * 10 + (*q - '0');
+            if (*q == ',') q++;
+            sum += n;
+            int to = SR_TX + w * (sum > 1000 ? 1000 : sum) / 1000;
+            if (n && to <= x) to = x + 2;                   /* (a small one still shows) */
+            if (to > SR_VR) to = SR_VR;
+            if (to > x) lcd_fill(x, y + 4, to - x, 16, seg_colour(k));
+            x = to;
+        }
+        return;
+    }
+    if (c >= UI_INFO_SEG) {
+        lcd_fill(SR_TX, y + 7, 10, 10, seg_colour(c - UI_INFO_SEG));
+        text(SR_TX + 18, y + 1, l, DIM, BG, F_BODY);
+        text_right(SR_VR, y + 1, v, TEXT, BG, F_BODY);
+        return;
+    }
     text(SR_TX, y + 1, l, DIM, BG, F_BODY);
     fit(t, v, F_BODY, SR_VR - SR_TX - lcd_text_width(l, F_BODY) - 10);
     text_right(SR_VR, y + 1, t, info_colour(c), BG, F_BODY);
@@ -2607,6 +2650,7 @@ void ui_init(const struct ui_block *blocks, int n)
 
 static void list_open(int m)
 {
+    lmove = -1;
     int cur = P->current();
     mode = m; editing = 0;
     lsel = cur >= 0 ? cur : 0;
@@ -2616,7 +2660,7 @@ static void list_open(int m)
     need_full = 1;
     draw_all();
 }
-static void to_home(void) { mode = 0; page = -1; editing = 0; need_full = 1; }   /* Home, as it was (sel kept) */
+static void to_home(void) { lmove = -1; mode = 0; page = -1; editing = 0; need_full = 1; }   /* Home, as it was (sel kept) */
 static void list_close(void) { to_home(); draw_all(); }
 static void list_move(int turn)
 {
@@ -2625,7 +2669,7 @@ static void list_move(int turn)
     if (lsel >= P->count) lsel = P->count - 1;
     if (lsel < ltop) ltop = lsel < 0 ? 0 : lsel;
     if (lsel >= ltop + LIST_ROWS) ltop = lsel - LIST_ROWS + 1;
-    if (mode == MODE_LOAD && PF.list_load && lsel >= 0 && P->name(lsel) && lsel != P->current()) P->load(lsel);   /* as you turn */
+    if (mode == MODE_LOAD && lmove < 0 && PF.list_load && lsel >= 0 && P->name(lsel) && lsel != P->current()) P->load(lsel);   /* as you turn */
 #ifdef OPENSTOMP_CUSTOM_HOME
     void custom_home_draw(int full);
     custom_home_draw(0);
@@ -2710,6 +2754,22 @@ static void name_commit(void)
     o = put(o, buf);
     if (PF.scene) { o = put(o, ", scene "); put_u(o, PF.scene); }
     message(m, "");
+}
+/* Reorder (hold a saved preset in the list): turn it to its place, press: there; back: as it was */
+static int list_movable(void) { return mode == MODE_LOAD && lmove < 0 && P->move && lsel >= 0 && P->name(lsel); }
+static void move_drop(void)
+{
+    int from = lmove;
+    lmove = -1;
+    if (from != lsel) {
+        message("Moving...", "");
+        ui_refresh();
+        lcd_flush();
+        if (P->move(from, lsel)) { message("Could not move the preset", ""); lsel = from; }
+        else message("Preset moved", "");
+    }
+    list_centre(P->count);
+    need_full = 1;
 }
 static void list_press(void)
 {
@@ -3303,6 +3363,13 @@ void ui_input(int turn, int press, int back)
         if (press) name_move(ncur + 1);
         return;
     }
+    if (mode && lmove >= 0) {                              /* (reordering) */
+        if (turn) list_move(turn);
+        if (back) { lsel = lmove; lmove = -1; list_centre(P->count); need_full = 1; }
+        else if (press) move_drop();
+        redraw();
+        return;
+    }
     if (mode) {
         if (back || (press && lsel < 0)) { list_close(); return; }   /* (v62b: Back pressed) */
         if (turn) list_move(turn);
@@ -3548,6 +3615,7 @@ static int ko_hold(void) { return menu_hold() || (KO(UI_KO_ON) && !(mode == 0 &&
 int ui_hold_is_back(void)
 {
     return !suspended && KO(UI_KO_ON) && ko_hold() && !menu_hold() && mode != MODE_NAME
+        && !(mode == MODE_LOAD && (lmove >= 0 || list_movable()))
         && !(home_hold() && !placeholder(sel) && posof(sel) >= 0);
 }
 #else
@@ -3559,12 +3627,18 @@ static int ko_hold(void)                                   /* v62: knob only: a 
     return 1;                                              /* elsewhere Back (the Name page: its options) */
 }
 #endif
-int ui_wants_hold(void) { return !suspended && (home_hold() || pick_row_held() != 0 || ko_hold() || mark_hold()); }
+int ui_wants_hold(void) { return !suspended && (list_movable() || home_hold() || pick_row_held() != 0 || ko_hold() || mark_hold()); }
 int ui_menu_home(void) { return !suspended && KO(UI_KO_ON) && MG && mode == 0 && page < 0; }
 void ui_menu(void) { if (ui_menu_home()) { menu_open(); draw_all(); } }
 void ui_hold(void)
 {
     if (suspended) return;
+    if (list_movable()) {                                  /* a saved preset in the list: move it */
+        lmove = lsel;
+        need_full = 1;
+        draw_all();
+        return;
+    }
     if (ko_hold() && !(home_hold() && !placeholder(sel) && posof(sel) >= 0)) {   /* (a block tile: it still moves) */
         if (mode == MODE_NAME) name_opts();
 #ifdef OPENSTOMP_CUSTOM_HOME

@@ -2722,7 +2722,44 @@ UI_CUSTOM_COLD void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_sta
                         t->muted, &font_small);
 }
 
-/* A message (pct < 0) or a hold's progress (0..100) on a strip at the bottom: what is above stays as it is */
+/* A message: in the middle, the screen behind it darkened (each frame is drawn anew, so it doesn't add up). Two
+ * lines when it is long. */
+UI_CUSTOM_COLD void ui_draw_popup(uint16_t *fb, const ui_custom_theme_t *t, const char *txt, uint8_t level)
+{
+    txt = ui_case(txt);
+    uint16_t c = level == UI_CTOAST_GREEN ? t->green : level == UI_CTOAST_AMBER ? t->amber
+               : level == UI_CTOAST_RED ? t->red : level == UI_CTOAST_MUTED ? t->muted : t->accent;
+    int r = style_is(STY_SQUARE) ? 0 : cur_style >= UI_CSTYLE_SOFT ? 12 : 6;
+    char a[64], b[64];
+    int n = 0, cut = 0;
+    for (; n < 63 && txt[n]; n++) a[n] = txt[n];
+    a[n] = 0; b[0] = 0;
+    const int max = UI_CUSTOM_W - 48;
+    if (fb_measure_aa(a, &font_body) > max) {              /* break at the last space whose first part fits */
+        for (int i = 0; i < n; i++) {
+            if (a[i] != ' ') continue;
+            a[i] = 0;
+            if (fb_measure_aa(a, &font_body) <= max) cut = i;
+            a[i] = ' ';
+        }
+        if (cut) { int k = 0; for (int i = cut + 1; i < n; i++) b[k++] = a[i]; b[k] = 0; a[cut] = 0; }
+    }
+    int wa = fb_measure_aa(a, &font_body), wb = b[0] ? fb_measure_aa(b, &font_body) : 0;
+    int w = (wa > wb ? wa : wb) + 32, h = b[0] ? 62 : 42;
+    if (w < 140) w = 140;
+    if (w > UI_CUSTOM_W - 16) w = UI_CUSTOM_W - 16;
+    int x = (UI_CUSTOM_W - w) / 2, y = (UI_CUSTOM_H - h) / 2;
+    fb_dim_screen(fb, t->is_light);
+    fb_rbox_aa(fb, x, y, w, h, r, t->bg);                  /* (nothing shows through) */
+    fb_card_box(fb, x, y, w, h, r, t->surface2, c, 2);
+    for (int i = 0; i < (b[0] ? 2 : 1); i++) {
+        const char *s = i ? b : a;
+        int sw = i ? wb : wa, ly = fb_aa_vcenter_y(y + (b[0] ? 11 + i * 20 : 11), 20, &font_body);
+        fb_draw_aa_max(fb, sw < w - 20 ? x + (w - sw) / 2 : x + 10, ly, s, t->text, &font_body, w - 20);
+    }
+}
+
+/* A hold's progress (0..100) on a strip at the bottom: what is above stays as it is */
 UI_CUSTOM_COLD void ui_draw_strip(uint16_t *fb, const ui_custom_theme_t *t, int y, const char *txt, uint8_t level, int pct)
 {
     txt = ui_case(txt);
@@ -2749,7 +2786,7 @@ UI_CUSTOM_COLD static void draw_overlays(uint16_t *fb, const ui_custom_home_stat
 {
     if (st->menu_open) ui_draw_floating_menu(fb, st, t);
     if (st->hold_pct) ui_draw_strip(fb, t, y, st->hold_label, UI_CTOAST_ACCENT, st->hold_pct);
-    else if (st->popup_text[0]) ui_draw_strip(fb, t, y, st->popup_text, st->popup_level, -1);
+    else if (st->popup_text[0]) ui_draw_popup(fb, t, st->popup_text, st->popup_level);
     if (cur_style == UI_CSTYLE_GHIBLI && !t->is_light) fb_scanlines(fb);
 }
 

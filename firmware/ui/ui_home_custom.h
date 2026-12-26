@@ -266,6 +266,7 @@ const ui_custom_theme_t *ui_custom_get_theme(uint8_t idx);
 void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_render_chain_view(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
+void ui_draw_popup(uint16_t *fb, const ui_custom_theme_t *t, const char *txt, uint8_t level);
 void ui_draw_strip(uint16_t *fb, const ui_custom_theme_t *t, int y, const char *txt, uint8_t level, int pct);
 void ui_custom_present(const ui_custom_home_state_t *st, bool force_full);
 uint16_t *ui_custom_framebuffer(void);          /* the SDRAM backbuffer the screens render into */

@@ -372,6 +372,8 @@ UI_COLD static void command(const char *c)
         }
         goto done;
     }
+    if (word(c, "mem")) { mem_usb(); o = buf; *o = 0; goto done; }   /* (memstat.h) */
+    if ((r = word(c, "desc"))) { desc_usb(r); o = buf; *o = 0; goto done; }   /* (desc.h) */
     if (word(c, "fxlist")) {                               /* v77: the modules the pedal knows (fxinfo: each one) */
         o = put(o, "fxlist n="); o = fmt_u(o, (uint32_t)fxreg_count());
         o = put(o, " store="); o = fmt_u(o, (uint32_t)fxstore_used()); *o++ = '/'; o = fmt_u(o, FXSTORE_PLACES);
@@ -456,6 +458,16 @@ UI_COLD static void command(const char *c)
             out_write(l);
         }
         o = put(o, flash_ok ? "ok presets" : "err flash not ready");
+        goto done;
+    }
+    if ((r = word(c, "preset_move"))) {                    /* preset_move <from> <to>: reorder (p_move) */
+        float a = 0, b = 0;
+        const char *q = r;
+        while (*q == ' ') q++;
+        while (*q && *q != ' ') q++;
+        if (!parse_float(r, &a) || !parse_float(q, &b) || a < 1 || a > PRESET_COUNT || b < 1 || b > PRESET_COUNT)
+            o = put(o, "err preset_move <1..100> <1..100>");
+        else o = put(o, p_move((int)a - 1, (int)b - 1) ? "err preset_move: empty or flash" : "ok preset_move");
         goto done;
     }
     /* preset N | preset_save N [name] | preset_name N name | preset_delete N | preset_new N [free|fixed] (build 138:
@@ -676,7 +688,7 @@ UI_COLD static void command(const char *c)
         o = put(o, "params:");
         for (unsigned i = 0; i < NKEYS; i++) { ROOM(); *o++ = ' '; o = put(o, keys[i].key); }
         out_write(buf); o = buf;                           /* (the usage text below: the whole of buf) */
-        o = put(o, " <v> | chain [gate,drive,...] | ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n] | upload <len> <crc32> | slots [ir] | save <1-100> | delete <1-100> [ir] | presets | preset N | preset_save N [name] | preset_name N name | preset_delete N | settings | charge_usb 0|1 | themes | theme <n> | theme_color <role> <RRGGBB> | theme_copy | theme_colors | perf | perf bench [n] | fb_mem 0-3 | dly_mem 0-3 | lcd_dma 0|1 | lcd_diff 0|1 | tuner on|off|toggle | block <name|1-8> on|off|toggle | fsmap [set l|r <key> <1st> <2nd> | clear l|r] | tap | events on|off | scene 1-4|next|prev | loop a|b|undo|redo|clear|half|rev|wave | loopread <sample> <count> | loopload <samples>|done | loopwrite <sample> <bytes> <crc32> | ble at <cmd>|log|raw|rate [bps]|blast <n> | version | fbsum | fb <band> <count> | flashread <offset> <length> | flashcrc <offset> <length> | crashtest hang|fault | restest [n] [nofix|read] | normalize [1|2 learn|stop|<dB>] | datawrite <offset> <len> <crc32>");
+        o = put(o, " <v> | chain [gate,drive,...] | ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n] | upload <len> <crc32> | slots [ir] | save <1-100> | delete <1-100> [ir] | presets | preset N | preset_save N [name] | preset_name N name | preset_delete N | preset_move <from> <to> | settings | charge_usb 0|1 | themes | theme <n> | theme_color <role> <RRGGBB> | theme_copy | theme_colors | perf | perf bench [n] | fb_mem 0-3 | dly_mem 0-3 | lcd_dma 0|1 | lcd_diff 0|1 | tuner on|off|toggle | block <name|1-8> on|off|toggle | fsmap [set l|r <key> <1st> <2nd> | clear l|r] | tap | events on|off | scene 1-4|next|prev | loop a|b|undo|redo|clear|half|rev|wave | loopread <sample> <count> | loopload <samples>|done | loopwrite <sample> <bytes> <crc32> | ble at <cmd>|log|raw|rate [bps]|blast <n> | version | fbsum | fb <band> <count> | flashread <offset> <length> | flashcrc <offset> <length> | crashtest hang|fault | restest [n] [nofix|read] | normalize [1|2 learn|stop|<dB>] | datawrite <offset> <len> <crc32>");
         goto done;
     }
     o = put(o, "? "); o = put(o, c);

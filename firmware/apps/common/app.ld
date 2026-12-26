@@ -25,7 +25,7 @@ SECTIONS
      * ui.h, section .res.code) runs in place from here too, and ui.c's read-only data is here. The boot program's MPU
      * region 2 makes the flash executable and cached. Calls to and from it go through linker veneers. The same rule:
      * nothing an interrupt can reach may run or read here (tests/res_check.py checks both). */
-    .res : { KEEP(*(.res.hdr)) *(.res*) *v7-ui/main.o(.rodata*) *libdrivers.a:ui.o(.rodata*) . = ALIGN(4); } > RES     /* v48: the fonts' pixels
+    .res : { KEEP(*(.res.hdr)) *(.res*) *v7-ui/main.o(.rodata*) *libdrivers.a:ui.o(.rodata*) . = ALIGN(4); __res_end = .; } > RES     /* v48: the fonts' pixels
                                                                          (lcd_text.c); v74: the app's read-only data */
     .init_array : {
         __init_array_start = .;
@@ -52,7 +52,7 @@ SECTIONS
     .sdram (NOLOAD) : { . = ALIGN(8); __sdram_start = .; *(.sdram*) . = ALIGN(4); __sdram_end = .; } > SDRAM
     .tuner 0x80200000 (NOLOAD) : { __tuner_start = .; *(.tuner*) . = ALIGN(4); __tuner_end = .; } > SDRAM     /* v39: its own 1 MB (MPU region 11, write-back) */
     /* v75: 0x80300000 .. 0x80700000 is the effect modules' RAM (drivers/fxmods.h; MPU region 15) */
-    .looper 0x80700000 (NOLOAD) : { *(.looper*) } > SDRAM     /* v45: to the end (MPU region 12, write-back) */
+    .looper 0x80700000 (NOLOAD) : { __looper_start = .; *(.looper*) __looper_end = .; } > SDRAM     /* v45: to the end (MPU region 12, write-back) */
     __image_end = LOADADDR(.data) + SIZEOF(.data);
     /* v75: the rest of the ITCM the boot program fills is the effect modules' code pool (drivers/fxmods.c) */
     __modcode_start = ALIGN(__image_end, 64);
