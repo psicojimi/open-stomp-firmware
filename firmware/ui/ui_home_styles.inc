@@ -315,11 +315,12 @@ static void draw_skin_head(uint16_t *fb, int x, int y, int w, int h, const ui_cu
     fb_fill_rect(fb, x + 2, py, w - 4, ph, accent);
     const uint16_t knob = on ? UI_RGB565(0x14, 0x14, 0x16) : t->surface2;
     if (low) {
-        for (int k = 0; k < 4; k++) draw_disc(fb, x + 7 + k * (w - 18) / 3, py + ph / 2, 2, knob);
+        for (int k = 0; k < (w >= 34 ? 4 : 2); k++) draw_disc(fb, x + 6 + k * (w - 17) / (w >= 34 ? 3 : 1), py + ph / 2, 2, knob);
     } else
         for (int k = 0; k < 2; k++)
-            if (b->params[k].valid) draw_knob(fb, x + 10 + k * 14, py + ph / 2, 5, b->params[k].pct, BLACK, knob, on ? 0xFFFF : t->muted, 0);
-    fb_rbox_aa(fb, x + w - 9, py + ph / 2 - 3, 6, 6, 3, on ? UI_RGB565(0xFF, 0x30, 0x28) : UI_RGB565(0x30, 0x10, 0x10));   /* pilot */
+            if (b->params[k].valid) draw_knob(fb, w >= 34 ? x + 10 + k * 14 : x + w / 2 - 5 + k * 10, py + ph / 2, w >= 34 ? 5 : 4, b->params[k].pct, BLACK, knob, on ? 0xFFFF : t->muted, 0);
+    if (low || w >= 34)
+        fb_rbox_aa(fb, x + w - 9, py + ph / 2 - 3, 6, 6, 3, on ? UI_RGB565(0xFF, 0x30, 0x28) : UI_RGB565(0x30, 0x10, 0x10));   /* pilot */
     fb_tint_rect(fb, x + 2, gy + gh / 2, w - 4, gh - gh / 2 - 1, 0, on ? 60 : 20);
     fb_tint_rect(fb, x + 3, y0 + 1, w - 6, 1, 0xFFFF, on ? 120 : 30);
     for (int k = 0; k < 4; k++) sk_screw(fb, k & 1 ? x + w - 3 : x + 2, k & 2 ? y0 + bh - 3 : y0 + 2, on, t);
