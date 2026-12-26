@@ -1,12 +1,15 @@
-/* Ten more styles (UI_CSTYLE_BOARD and later): each one's Performance Home, built from the same few pieces, and each
+/* Sixteen more styles (UI_CSTYLE_BOARD and later): each one's Performance Home, built from the same few pieces, and each
  * for a different use. Part of ui_home_custom.c. The rest of the screens take their look from fb_card_box, draw_tile,
  * draw_bar_pct, draw_top_bar_frame and ui_style_backdrop. Code in the SDRAM (.sdcode), no tables: .res is full.
  *
  *   BOARD      the chain as a pedalboard, two knobs of each pedal       RACK       a fader per block: its first setting
  *   METRO      the signal's path as an underground map                  PADS       the blocks as large pads
  *   TERMINAL   each block's model, as text                              BLUEPRINT  a circuit: values, and what is bypassed
- *   VINTAGE    an amp's panel: the Amp's and a pedal's real knobs       STAGE      the number and the footswitches, huge
+ *   VINTAGE    an amp's panel: every block's knobs                      STAGE      the number and the footswitches, huge
  *   NEON       four large scenes                                        INK        type only: the easiest to read in the sun
+ *   PUNK       patches on a photocopied flyer                           SKATE      a deck per block, its wheels the knobs
+ *   VALVES     a glowing tube per block                                 BRICKS     a tower of bricks per block
+ *   ARCADE     lit dome buttons                                         VU         a meter per block
  */
 
 typedef struct { int16_t x; int8_t row; bool on; } cell_t;            /* x: its centre; row: 0 main, 1 Row A, 2 Row B */
@@ -371,66 +374,61 @@ static void home_terminal(uint16_t *fb, const ui_custom_home_state_t *st, const 
     if (st->perf_focus == 6u) draw_focus(fb, 3, y, 314, end - y, t->accent);
 }
 
-/* ---- VINTAGE ---- */
+/* a grid of n cells over (6, y) 308 x h, in signal order */
+typedef struct { int16_t x, y, w, h; } box_t;
+static box_t grid_box(int i, int n, int y, int h)
+{
+    const int cols = n > 6 ? 4 : n > 4 ? 3 : n > 2 ? 2 : n ? n : 1, rows = n ? (n + cols - 1) / cols : 1, g = 3;
+    const int w = (308 - (cols - 1) * g) / cols, rh = (h - (rows - 1) * g) / rows;
+    return (box_t){(int16_t)(6 + i % cols * (w + g)), (int16_t)(y + i / cols * (rh + g)), (int16_t)w, (int16_t)rh};
+}
+
+/* (its row of the Split: the letter, or 0) */
+static const char *lane_of(const ui_custom_home_state_t *st, const ui_custom_block_t *b) { return !st->has_split || !b->lane ? 0 : b->lane == 1u ? "A" : "B"; }
+static bool is_on_now(const ui_custom_home_state_t *st, const ui_custom_block_t *b) { return b->active && (!lane_of(st, b) || st->split_active); }
+
+/* ---- VINTAGE ---- the preset on the grille cloth; one amp panel: a section per block, with all its knobs */
 static void home_vintage(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
 {
-    cell_t c[UI_CUSTOM_MAX_BLOCKS];
-    int xs, xm, sel[2] = {-1, -1};
-    const int n = st->block_count, lh = st->has_split ? 44 : 30, ph = 64, nh = end - y - lh - ph - 6;
-    for (int yy = y; yy < y + nh; yy++)                    /* the grille cloth, and the badge on it */
+    const int nh = 40, n = st->block_count;
+    for (int yy = y; yy < y + nh; yy++)
         for (int x = 6; x < 314; x++) if (((x + yy) & 3) == 0 || ((x - yy) & 7) == 0) fb_px(fb, x, yy, t->border);
     fb_card_box(fb, 14, y + 2, 292, nh - 4, 4, t->surface, st->perf_focus == 1u ? t->accent : t->border, st->perf_focus == 1u ? 2 : 1);
-    draw_preset(fb, 22, y + 4, 276, nh - 8, st, t);
+    draw_preset(fb, 22, y + 3, 276, nh - 6, st, t);
     y += nh + 3;
-
-    /* the Amp's knobs and those of the first pedal that is on (a drive first) */
-    for (int pass = 0; pass < 4; pass++)
-        for (int i = 0; i < n; i++) {
-            const ui_custom_block_t *b = &st->blocks[i];
-            bool amp = b->icon == UI_CICON_NAM || b->icon == UI_CICON_AMP;
-            if (!b->params[0].valid || i == sel[0]) continue;
-            if (pass == 0 && amp && b->active && sel[0] < 0) sel[0] = i;
-            if (pass == 1 && amp && sel[0] < 0) sel[0] = i;
-            if (pass == 2 && !amp && b->active && b->icon == UI_CICON_OD && sel[1] < 0) sel[1] = i;
-            if (pass == 3 && !amp && b->active && b->icon != UI_CICON_CAB && sel[1] < 0) sel[1] = i;
-        }
-    fb_card_box(fb, 6, y, 308, ph, 4, t->surface2, t->border, 1);
-    for (int g = 0; g < 2; g++) {
-        int x = 10 + g * 152;
-        if (g) fb_vline(fb, 160, y + 7, ph - 14, t->border);
-        if (sel[g] < 0) continue;
-        const ui_custom_block_t *b = &st->blocks[sel[g]];
-        uint16_t m = b->active ? b->color : t->dim;
-        draw_disc(fb, x + 10, y + 11, 4, m);
-        const char *s = b->model[0] ? b->model : b->name;
-        if (fb_measure_aa(s, &font_small) <= 124) fb_draw_aa(fb, x + 19, fb_aa_vcenter_y(y + 4, 14, &font_small), s, t->text, &font_small);
-        else fb_draw_text_max(fb, x + 19, y + 8, s, t->text, 1, 126);
-        for (int k = 0; k < 3; k++) {
-            const ui_custom_param_t *q = &b->params[k];
-            if (!q->valid) continue;
-            int cx = x + 25 + k * 49;
-            draw_knob(fb, cx, y + 35, 12, q->pct, t->is_light ? t->text : 0, t->is_light ? t->muted : UI_RGB565(0x28, 0x24, 0x22),
-                      t->is_light ? 0xFFFF : t->text, t->dim);
-            fb_draw_text_centered(fb, cx, y + ph - 11, q->label, t->is_light ? t->text : t->muted, 1);
-        }
-    }
-    y += ph + 3;
-
-    /* a lamp per block */
-    fb_card_box(fb, 6, y, 308, lh, 4, t->surface, st->perf_focus == 6u ? t->accent : t->border, st->perf_focus == 6u ? 2 : 1);
-    int p = chain_cells(st, 12, 296, 46, 8, c, &xs, &xm);
-    ids_fit(st, p - 2);
-    if (st->has_split) draw_fork(fb, xs, xm, y + lh / 2 - 1, 10, 1, t->border);
+    const uint16_t rim = t->is_light ? t->text : 0, body = t->is_light ? t->muted : UI_RGB565(0x34, 0x2E, 0x2A), mark = t->is_light ? 0xFFFF : t->text;
     for (int i = 0; i < n; i++) {
         const ui_custom_block_t *b = &st->blocks[i];
-        int cy = y + lh / 2 + (c[i].row == 1 ? -10 : c[i].row ? 10 : 0), r = c[i].row ? 4 : 5, ly = c[i].row ? cy - 5 : cy - 9;
-        fb_fill_rect(fb, c[i].x - p / 2 + 1, cy - 9, p - 2, 19, t->surface);
-        draw_disc(fb, c[i].x, ly, r, c[i].on ? b->color : t->dim);
-        if (c[i].on) fb_fill_rect(fb, c[i].x - 2, ly - 2, 2, 2, 0xFFFF);
-        else draw_disc(fb, c[i].x, ly, r - 1, t->bg);
-        if (c[i].row) fb_draw_text_centered(fb, c[i].x, cy + 2, b->id, c[i].on ? t->text : t->muted, 1);
-        else draw_id(fb, c[i].x, cy - 3, 14, p - 2, b->id, c[i].on ? t->text : t->muted);
+        const box_t c = grid_box(i, n, y, end - y);
+        const bool on = is_on_now(st, b);
+        fb_fill_rect(fb, c.x, c.y, c.w, c.h, t->surface2);
+        fb_draw_rrect(fb, c.x, c.y, c.w, c.h, 3, blend565(t->surface2, t->accent, on ? 150 : 60), 1);
+        draw_disc(fb, c.x + 8, c.y + 8, 4, on ? b->color : t->dim);        /* the jewel lamp */
+        if (on) fb_fill_rect(fb, c.x + 6, c.y + 6, 2, 2, 0xFFFF);
+        const char *s = fb_measure_aa(b->name, &font_small) <= c.w - 26 ? b->name : b->id;
+        fb_draw_aa(fb, c.x + 15, fb_aa_vcenter_y(c.y + 1, 14, &font_small), s, on ? t->text : t->muted, &font_small);
+        if (lane_of(st, b)) fb_draw_text(fb, c.x + c.w - 9, c.y + 4, lane_of(st, b), t->accent, 1);
+        int np = 0;
+        while (np < 3 && b->params[np].valid) np++;
+        if (!np) continue;
+        const bool lab = c.h >= 42;                        /* (their names, with room) */
+        int r = (c.h - 14 - (lab ? 10 : 2)) / 2 - 3, pw = (c.w - 4) / 3;
+        if (r > (pw - 6) / 2) r = (pw - 6) / 2;
+        if (r > 17) r = 17;
+        const int cy = c.y + 14 + (c.h - 14 - (lab ? 10 : 0)) / 2;
+        for (int k = 0; k < np; k++) {
+            const ui_custom_param_t *q = &b->params[k];
+            const int cx = c.x + c.w / 2 + (2 * k - np + 1) * pw / 2;
+            draw_knob(fb, cx, cy, r, q->pct, rim, body, on ? mark : t->is_light ? t->surface2 : t->muted, t->dim);
+            if (!lab) continue;
+            char l[8];
+            int m = 0, mx = (pw - 3) / 6 < 7 ? (pw - 3) / 6 : 7;
+            while (q->label[m] && m < mx) { l[m] = q->label[m]; m++; }
+            l[m] = '\0';
+            fb_draw_text_centered(fb, cx, c.y + c.h - 9, l, t->muted, 1);
+        }
     }
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 3, 314, end - y + 6, t->accent);
 }
 
 /* ---- NEON ---- */
@@ -718,11 +716,224 @@ static void home_stage(uint16_t *fb, const ui_custom_home_state_t *st, const ui_
         }
 }
 
+/* ---- PUNK, SKATE, VALVES, BRICKS ---- like BOARD: a thing per block, big, in signal order; off: unmistakably */
+#define PAPER UI_RGB565(0xEC, 0xE8, 0xDA)
+#define BLACK UI_RGB565(0x0C, 0x0C, 0x0E)
+
+/* the preset in a box across the top (PUNK's and others' own colours: in t) */
+static void top_name(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int r)
+{
+    fb_card_box(fb, 6, y, 308, 42, r, t->surface, st->perf_focus == 1u ? t->accent : t->border, st->perf_focus == 1u ? 2 : 1);
+    draw_preset(fb, 12, y + 2, 296, 38, st, t);
+}
+
+static void chain_things(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end);
+
+static void home_punk(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    ui_custom_theme_t p = *t;                              /* black type and red on a torn photocopy */
+    p.text = BLACK; p.muted = UI_RGB565(0x50, 0x4C, 0x48); p.accent = UI_RGB565(0xD8, 0x10, 0x30); p.surface = PAPER;
+    for (int yy = y + 46; yy < end; yy += 6)               /* the halftone */
+        for (int x = 4 + (yy % 12 ? 3 : 0); x < 318; x += 6) fb_fill_rect(fb, x, yy, 2, 2, t->surface2);
+    fb_fill_rect(fb, 6, y + 2, 308, 38, PAPER);
+    for (int x = 6; x < 314; x += 6) {                     /* (torn edges) */
+        int a = (x * 7) % 4;
+        fb_fill_rect(fb, x, y + 2 - a, 6, a, PAPER);
+        fb_fill_rect(fb, x, y + 40, 6, 3 - a, PAPER);
+    }
+    draw_preset(fb, 14, y + 2, 292, 38, st, &p);
+    if (st->perf_focus == 1u) draw_focus(fb, 4, y - 2, 312, 46, t->accent);
+    fb_tint_rect(fb, 2, y - 1, 26, 8, t->amber, 150);      /* the tape */
+    fb_tint_rect(fb, 292, y + 36, 26, 8, t->amber, 150);
+    chain_things(fb, st, t, y + 46, end);
+}
+
+static void home_skate(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    top_name(fb, st, t, y, 16);
+    fb_fill_rect(fb, 30, y + 36, 260, 2, t->accent);       /* racing stripes */
+    fb_fill_rect(fb, 46, y + 39, 228, 1, t->amber);
+    chain_things(fb, st, t, y + 46, end);
+}
+
+static void home_valves(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    top_name(fb, st, t, y, 6);
+    chain_things(fb, st, t, y + 46, end);
+}
+
+static void home_bricks(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    top_name(fb, st, t, y, 3);
+    for (int x = 12; x < 308; x += 14) fb_rbox_aa(fb, x, y + 37, 8, 5, 2, t->surface2);
+    chain_things(fb, st, t, y + 46, end);
+}
+
+/* one block of those: in (x, y) w x h */
+static void draw_thing(uint16_t *fb, int i, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
+{
+    const int cx = x + w / 2;
+    const uint16_t col = b->color, ink = on ? ink_over(col) : t->muted;
+    switch (cur_style) {
+    case UI_CSTYLE_PUNK: {                                 /* a patch pinned on, askew; off: sprayed out */
+        const int dy = h >= 40 ? (i * 7) % 5 - 2 : 0;
+        y += dy + 3; h -= 6;
+        fb_fill_rect(fb, x + 2, y + 2, w, h, BLACK);
+        fb_fill_rect(fb, x, y, w, h, on ? col : t->surface);
+        fb_draw_rrect(fb, x, y, w, h, 0, on ? BLACK : t->dim, 2);
+        fb_fill_rect(fb, cx - 7, y - 2, 14, 2, 0xC618);    /* the safety pin */
+        fb_draw_rrect(fb, cx - 10, y - 4, 6, 6, 3, 0xC618, 1);
+        if (h >= 60)
+            for (int k = 0; k < 2; k++)                    /* two badges */
+                if (b->params[k].valid) draw_knob(fb, cx, y + h / 2 + 8 + k * (h / 2 - 13) / 1 - k * 2, w >= 34 ? 8 : 6,
+                                                  b->params[k].pct, on ? PAPER : t->dim, BLACK, PAPER, 0);
+        if (!on)
+            for (int k = 0; k < h - 4; k++) {
+                int dx = k * (w - 6) / (h - 4);
+                fb_fill_rect(fb, x + 2 + dx, y + 2 + k, 3, 2, t->red);
+                fb_fill_rect(fb, x + w - 5 - dx, y + 2 + k, 3, 2, t->red);
+            }
+        const int ly = h >= 60 ? y + h / 2 - 16 : y + h / 2 - 7;
+        fb_fill_rect(fb, x + 1, ly, w - 2, 15, BLACK);     /* its label-maker strip */
+        draw_id(fb, cx, ly, 15, w - 4, b->id, on ? PAPER : 0x8410);
+        break;
+    }
+    case UI_CSTYLE_SKATE: {                                /* a deck: trucks, wheels (its knobs), a sticker */
+        const int dw = w > 34 ? 34 : w, dx = cx - dw / 2, wr = dw / 2 - 3 > 9 ? 9 : dw / 2 - 3;
+        if (on) {
+            fb_rbox_aa(fb, dx, y, dw, h, dw / 2, col);
+            for (int k = 6; k < h - 6; k++) {              /* the graphic: one of three */
+                int a = i % 3 == 0 ? ((k + 40) / 7 & 1) : i % 3 == 1 ? (k / 3 % 5 == 0) : 0;
+                if (a) fb_tint_rect(fb, dx + 2, y + k, dw - 4, 1, 0xFFFF, 90);
+                if (i % 3 == 2) fb_tint_rect(fb, dx + 3 + (k * (dw - 10) / h), y + k, 4, 1, 0, 110);
+            }
+        } else
+            fb_rframe_aa(fb, dx, y, dw, h, dw / 2, 1, t->dim, t->surface);
+        const bool big = h >= 56;
+        for (int k = 0; k < 2; k++) {
+            const int wy = k ? y + h - wr - 5 : y + wr + 5;
+            if (big) {
+                fb_fill_rect(fb, cx - w / 2 + 1, wy - 1, w - 2, 3, t->muted);   /* the truck */
+                draw_knob(fb, cx, wy, wr, b->params[k].valid ? b->params[k].pct : 50, on ? BLACK : t->dim,
+                          on ? PAPER : t->surface2, on ? BLACK : t->muted, 0);
+            }
+        }
+        fb_fill_rect(fb, cx - w / 2 + 1, y + h / 2 - 8, w - 2, 16, on ? PAPER : t->surface);
+        draw_id(fb, cx, y + h / 2 - 8, 16, w - 4, b->id, on ? BLACK : t->muted);
+        break;
+    }
+    case UI_CSTYLE_VALVES: {                               /* a tube: it glows, higher with its first setting */
+        const int bh = 16, gh = h - bh - 4, gw = w > 36 ? 36 : w, gx = cx - gw / 2;
+        fb_rframe_aa(fb, gx + 1, y, gw - 2, gh + 6, gw / 2 - 1, 1, on ? blend565(t->bg, col, 170) : t->dim, t->surface);
+        const int fill = gh * (30 + (b->params[0].valid ? b->params[0].pct * 7 / 10 : 40)) / 100;
+        if (on) {
+            for (int k = 0; k < fill; k++) fb_tint_rect(fb, gx + 3, y + gh - k, gw - 6, 1, col, 200 - k * 170 / fill);
+            fb_tint_rect(fb, cx - 2, y + gh - fill * 3 / 4, 4, fill * 3 / 4, t->amber, 180);
+        }
+        for (int k = 8; k < gh - 4; k += 4)                /* the filament */
+            fb_fill_rect(fb, cx - 4 + (k / 4 & 1) * 4, y + gh - k, 4, 2, on && k < fill ? 0xFFFF : t->dim);
+        fb_tint_rect(fb, gx + 4, y + 6, 2, gh - 14, 0xFFFF, on ? 90 : 30);
+        fb_rbox_aa(fb, cx - w / 2 + 1, y + gh, w - 2, bh, 3, on ? col : t->surface2);
+        draw_id(fb, cx, y + gh, bh, w - 4, b->id, ink);
+        for (int k = -1; k <= 1; k++) fb_fill_rect(fb, cx + k * (w / 4) - 1, y + h - 4, 2, 4, t->muted);
+        break;
+    }
+    default: {                                             /* BRICKS: a tower as high as its first setting */
+        const int bh = h >= 58 ? (h - 20) / 6 : 9, max = (h - 18) / bh, pct = b->params[0].valid ? b->params[0].pct : 50;
+        const int nb = !on || max < 2 ? 0 : 2 + pct * (max - 2) / 100;    /* (two at least) */
+        for (int k = -1; k < nb; k++) {
+            const int by = y + h - 16 - (k + 1) * bh, hh = k < 0 ? 16 : bh - 1;
+            if (on) {
+                fb_fill_rect(fb, x, by, w, hh, col);
+                fb_tint_rect(fb, x, by, w, 2, 0xFFFF, 90);
+                fb_tint_rect(fb, x, by + hh - 2, w, 2, 0, 80);
+            } else
+                draw_dashed_rect(fb, x, by, w, hh, t->dim);
+        }
+        for (int k = 0; on && k < 2; k++) fb_rbox_aa(fb, x + 3 + k * (w - 14), y + h - 16 - nb * bh - 4, 8, 5, 2, col);
+        draw_id(fb, cx, y + h - 16, 16, w - 2, b->id, ink);
+    }
+    }
+}
+
+static void chain_things(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    cell_t c[UI_CUSTOM_MAX_BLOCKS];
+    int xs, xm;
+    const int h = end - y, my = y + h / 2;
+    int p = chain_cells(st, 8, 304, 48, 7, c, &xs, &xm), w = p - (p > 30 ? 5 : 3);
+    ids_fit(st, w - 4);
+    if (cur_style == UI_CSTYLE_VALVES) fb_rbox_aa(fb, 4, end - 9, 312, 9, 2, t->border);   /* the chassis */
+    if (cur_style == UI_CSTYLE_BRICKS) fb_fill_rect(fb, 4, end - 2, 312, 2, t->muted);
+    if (st->has_split) draw_fork(fb, xs, xm, my - 1, h / 4 - 1, 2, t->muted);
+    if (cur_style == UI_CSTYLE_PUNK)                       /* a metal chain */
+        for (int x = 4; x < 310; x += 9) fb_draw_rrect(fb, x, my - 3, 11, 6, 3, t->muted, 1);
+    for (int i = 0; i < st->block_count; i++) {
+        const int hh = c[i].row ? h / 2 - 3 : h - 2, cy = c[i].row == 1 ? y + h / 4 : c[i].row ? y + h * 3 / 4 : my;
+        draw_thing(fb, i, c[i].x - w / 2, cy - hh / 2, w, hh, &st->blocks[i], c[i].on, t);
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 2, 314, h + 4, t->accent);
+}
+
+/* ---- ARCADE ---- a lit dome button per block, the lamps round it: its first setting */
+/* ---- VU ---- a meter per block: the needle at its first setting, the face lit while it is on */
+static void home_grid(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t, int y, int end)
+{
+    const bool vu = cur_style == UI_CSTYLE_VU;
+    top_name(fb, st, t, y, vu ? 4 : 10);
+    y += 45;
+    const int n = st->block_count;
+    for (int i = 0; i < n; i++) {
+        const ui_custom_block_t *b = &st->blocks[i];
+        const box_t c = grid_box(i, n, y, end - y);
+        const bool on = is_on_now(st, b);
+        const int cx = c.x + c.w / 2, pct = b->params[0].valid ? b->params[0].pct : 50;
+        const bool low = c.h < 46;                         /* (the dial left, the name right) */
+        const char *s = fb_measure_aa(b->name, &font_small) <= c.w - (low ? 33 : 8) ? b->name : b->id;
+        const int dx = low ? c.x + 15 : cx, nx = low ? c.x + 29 : cx - fb_measure_aa(s, &font_small) / 2;
+        const int ny = fb_aa_vcenter_y(low ? c.y : c.y + c.h - 14, low ? c.h : 13, &font_small);
+        if (vu) {
+            const uint16_t face = on ? UI_RGB565(0xF4, 0xE4, 0xB4) : t->surface, ink = on ? BLACK : t->muted;
+            fb_rframe_aa(fb, c.x, c.y, c.w, c.h, 4, 2, t->border, face);
+            fb_fill_rect(fb, c.x + 4, c.y + 2, c.w - 8, 3, on ? b->color : t->dim);
+            const int py = c.y + c.h - (low ? 6 : 13);
+            int len = py - c.y - 8;
+            if (len > c.w / 2 - 6) len = c.w / 2 - 6;
+            if (low && len > 13) len = 13;
+            if (len > 8)
+                for (int d = -50; d <= 50; d += 10)        /* the scale, red at the top */
+                    fb_fill_rect(fb, dx + (len + 2) * isin(d) / 256, py - (len + 2) * isin(d + 90) / 256, 2, 2, d > 20 ? t->red : ink);
+            const int a = -50 + (on ? pct : 0), sn = isin(a), cs = isin(a + 90);
+            for (int k = 0; k < len; k++) fb_fill_rect(fb, dx + k * sn / 256, py - k * cs / 256, 2, 2, on ? BLACK : t->dim);
+            draw_disc(fb, dx, py, 3, ink);
+            fb_draw_aa(fb, nx, ny, s, ink, &font_small);
+        } else {
+            int r = low ? c.h / 2 - 5 : (c.h - 13) / 2 - 4;
+            if (r > 22) r = 22;
+            if (r > 12 && low) r = 12;
+            const int cy = low ? c.y + c.h / 2 : c.y + 4 + r;
+            const int cx = dx;
+            if (r >= 9 && b->params[0].valid)              /* the lamps round it */
+                for (int d = -135; d <= 135; d += 30)
+                    fb_fill_rect(fb, cx + (r + 3) * isin(d) / 256 - 1, cy - (r + 3) * isin(d + 90) / 256 - 1, 2, 2,
+                                 on && d <= -135 + pct * 27 / 10 ? b->color : t->dim);
+            draw_disc(fb, cx, cy + 1, r, BLACK);
+            draw_disc(fb, cx, cy, r - 1, on ? blend565(b->color, 0, 90) : t->dim);
+            draw_disc(fb, cx, cy - 2, r - 3, on ? b->color : t->surface2);
+            if (on) fb_rbox_aa(fb, cx - r / 2, cy - r / 2 - 2, r / 2 + 2, r / 4 + 1, r / 8 + 1, blend565(b->color, 0xFFFF, 150));
+            fb_draw_aa(fb, nx, ny, s, on ? t->text : t->muted, &font_small);
+        }
+        if (lane_of(st, b)) fb_draw_text(fb, c.x + 4, c.y + 7, lane_of(st, b), vu && on ? BLACK : t->accent, 1);
+    }
+    if (st->perf_focus == 6u) draw_focus(fb, 3, y - 2, 314, end - y + 4, t->accent);
+}
+
 __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t)
 {
     typedef void (*home_fn)(uint16_t *, const ui_custom_home_state_t *, const ui_custom_theme_t *, int, int);
     static const home_fn UI_CUSTOM_RO homes[] = {home_board, home_metro, home_terminal, home_vintage, home_neon, home_ink,
-                                                 home_rack, home_pads, home_blueprint, home_stage};
+                                                 home_rack, home_pads, home_blueprint, home_stage,
+                                                 home_punk, home_skate, home_valves, home_grid, home_grid, home_bricks};
     _Static_assert(sizeof(homes) / sizeof(homes[0]) == UI_CSTYLE_COUNT - UI_CSTYLE_BOARD, "a Home for each style");
     ui_style_backdrop(fb, t);
     draw_perf_top(fb, st, t, 8);
@@ -743,7 +954,7 @@ __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, cons
     if (!st->block_count && !st->has_split)
         fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, fb_aa_vcenter_y(cur_style == UI_CSTYLE_STAGE ? end - 116
                             : cur_style == UI_CSTYLE_NEON ? end - 27 - (st->show_scenes ? 64 : 0)
-                            : style_is(STY(VINTAGE) | STY(INK)) ? end - 26 : end - 40, 20, &font_small),
+                            : style_is(STY(INK)) ? end - 26 : end - 40, 20, &font_small),
                             ui_case("EMPTY CHAIN"), t->muted, &font_small);
     draw_overlays(fb, st, t, 199);
 }

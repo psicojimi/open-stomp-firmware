@@ -1744,11 +1744,14 @@ static volatile float s_style_row = 1;                     /* its row in the lis
 static const uint8_t style_rows[UI_CSTYLE_COUNT] = {UI_CSTYLE_STOCK, UI_CSTYLE_AEON, UI_CSTYLE_GHIBLI, UI_CSTYLE_BRUTAL,
                                                     UI_CSTYLE_SOFT, UI_CSTYLE_GLASS, UI_CSTYLE_BOARD, UI_CSTYLE_RACK, UI_CSTYLE_PADS,
                                                     UI_CSTYLE_VINTAGE, UI_CSTYLE_METRO, UI_CSTYLE_BLUEPRINT, UI_CSTYLE_TERMINAL,
-                                                    UI_CSTYLE_NEON, UI_CSTYLE_INK, UI_CSTYLE_STAGE};
+                                                    UI_CSTYLE_NEON, UI_CSTYLE_INK, UI_CSTYLE_STAGE,
+                                                    UI_CSTYLE_PUNK, UI_CSTYLE_SKATE, UI_CSTYLE_VALVES, UI_CSTYLE_ARCADE,
+                                                    UI_CSTYLE_VU, UI_CSTYLE_BRICKS};
 static const char *lab_ui_style(int i)
 {
     static const char *const nm[UI_CSTYLE_COUNT] = {"Original", "AEON", "LOFI", "BRUTAL", "SOFT", "GLASS", "BOARD", "RACK", "PADS",
-                                                    "VINTAGE", "METRO", "BLUEPRINT", "TERMINAL", "NEON", "INK", "STAGE"};
+                                                    "VINTAGE", "METRO", "BLUEPRINT", "TERMINAL", "NEON", "INK", "STAGE",
+                                                    "PUNK", "SKATE", "VALVES", "ARCADE", "VU", "BRICKS"};
     return (i >= 0 && i < UI_CSTYLE_COUNT) ? nm[i] : "?";
 }
 #endif

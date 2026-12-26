@@ -127,7 +127,7 @@ def walk(seed):
             elif k < 0.91:
                 do("cmd", f"cc set {r.choice('gp')} {r.randrange(128)} {r.choice(('drive2_k0', 'delay_mix', 'volume', 'amp_on', 'comp_k3'))} 0 100 0 pin", ms=ms)
             elif k < 0.92 and "ui_custom_force_style" in sym:   # (the custom UI: any style, any colours)
-                do("cmd", f"{r.choice(('ui_style', 'ui_style', 'scheme'))} {r.randrange(16)}", ms=ms)
+                do("cmd", f"{r.choice(('ui_style', 'ui_style', 'scheme'))} {r.randrange(22)}", ms=ms)
             elif k < 0.95:
                 do("cmd", r.choice(CMDS), ms=ms)
             else:

@@ -76,7 +76,13 @@ enum ui_custom_style_id {
     UI_CSTYLE_PADS   = 13,
     UI_CSTYLE_BLUEPRINT = 14,
     UI_CSTYLE_STAGE  = 15,
-    UI_CSTYLE_COUNT  = 16
+    UI_CSTYLE_PUNK   = 16,
+    UI_CSTYLE_SKATE  = 17,
+    UI_CSTYLE_VALVES = 18,
+    UI_CSTYLE_ARCADE = 19,
+    UI_CSTYLE_VU     = 20,
+    UI_CSTYLE_BRICKS = 21,
+    UI_CSTYLE_COUNT  = 22
 };
 
 enum ui_custom_icon_id {

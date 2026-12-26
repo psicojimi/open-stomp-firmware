@@ -185,7 +185,7 @@ static const ui_custom_theme_t *page_pal UI_CUSTOM_OCRAM;  /* the colours of the
 /* a box's corner radius: what the caller asks for, as the style draws it */
 __attribute__((noinline)) static int style_r(int r, int w, int h)
 {
-    static const uint8_t UI_CUSTOM_RO rs[UI_CSTYLE_COUNT] = {0, 4, 6, 0, 8, 8, 5, 8, 0, 6, 5, 0, 2, 6, 0, 5};
+    static const uint8_t UI_CUSTOM_RO rs[UI_CSTYLE_COUNT] = {0, 4, 6, 0, 8, 8, 5, 8, 0, 6, 5, 0, 2, 6, 0, 5, 0, 10, 6, 10, 4, 2};
     static const uint8_t UI_CUSTOM_RO mw[4] = {0, 12, 16, 0};
     if (style_is(STY_SQUARE)) return 0;
     int k = rs[cur_style], lw = cur_style < UI_CSTYLE_BRUTAL ? mw[cur_style] : cur_style < UI_CSTYLE_BOARD ? 20 : 16;
@@ -509,6 +509,11 @@ __attribute__((noinline)) static bool card_box_styled(uint16_t *fb, int x, int y
         if (h >= 18 && y + h + 1 < UI_CUSTOM_H) fb_tint_rect(fb, x + r, y + h, w - 2 * r, 1, 0, 110);
         fb_rframe_aa(fb, x, y, w, h, r, thick, edge, fill);
         if (h >= 18 && rest) fb_tint_rect(fb, x + r, y + h - 3, w - 2 * r, 2, 0, 50);
+        return true;
+    case UI_CSTYLE_PUNK:                                   /* a flyer stuck on: a hard shadow, a thick edge */
+        if (y + h + 2 < UI_CUSTOM_H && x + w + 2 < UI_CUSTOM_W) fb_fill_rect(fb, x + 2, y + 2, w, h, 0);
+        fb_fill_rect(fb, x, y, w, h, fill);
+        fb_draw_rrect(fb, x, y, w, h, 0, rest ? t->muted : edge, thick > 1 ? 3 : 1);
         return true;
     case UI_CSTYLE_METRO:
     case UI_CSTYLE_PADS:
@@ -2190,12 +2195,20 @@ __attribute__((noinline)) static bool tile_styled(uint16_t *fb, int x, int y, in
         }
         for (int k = 0; k < 4; k++) fb_fill_rect(fb, k & 1 ? x + w - 2 : x - 1, k & 2 ? y + h - 2 : y - 1, 3, 3, b->color);
         return false;
-    default:                                               /* PADS, STAGE */
-        if (act) fb_rbox_aa(fb, x, y, w, h, 6, b->color);
-        else fb_rframe_aa(fb, x, y, w, h, 6, 1, t->dim, t->surface);
+    case UI_CSTYLE_PUNK:
+        fb_fill_rect(fb, x + 2, y + 2, w, h, 0);
+        fb_fill_rect(fb, x, y, w, h, act ? b->color : t->surface);
+        fb_draw_rrect(fb, x, y, w, h, 0, act ? 0 : t->muted, 2);
+        fb_fill_rect(fb, cx - 7, y - 2, 14, 4, 0xC618);    /* (the tape) */
+        return act;
+    default: {                                             /* PADS, STAGE; SKATE and ARCADE: rounder */
+        const int r = cur_style == UI_CSTYLE_SKATE || cur_style == UI_CSTYLE_ARCADE ? (w < h ? w : h) / 2 : 6;
+        if (act) fb_rbox_aa(fb, x, y, w, h, r, b->color);
+        else fb_rframe_aa(fb, x, y, w, h, r, 1, t->dim, t->surface);
         if (act && cur_style == UI_CSTYLE_PADS) fb_tint_rect(fb, x + 5, y + 1, w - 10, 2, 0xFFFF, 90);
         if (act && cur_style == UI_CSTYLE_STAGE) fb_tint_rect(fb, cx - 7, y + 2, 14, 2, 0, 90);
         return act;
+    }
     }
 }
 

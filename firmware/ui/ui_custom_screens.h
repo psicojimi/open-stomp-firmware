@@ -182,7 +182,7 @@ int c_strlen(const char *s);
 /* What the styles share (a bit per style: enum ui_custom_style_id) */
 #define STY(x) (1u << UI_CSTYLE_##x)
 enum {
-    STY_SQUARE = STY(BRUTAL) | STY(TERMINAL) | STY(INK) | STY(BLUEPRINT),       /* no round corners */
+    STY_SQUARE = STY(BRUTAL) | STY(TERMINAL) | STY(INK) | STY(BLUEPRINT) | STY(PUNK),       /* no round corners */
     STY_OPEN = STY(TERMINAL) | STY(NEON) | STY(INK) | STY(BLUEPRINT)            /* the page shows through its boxes and bars */
 };
 bool ui_style_is(uint32_t set);

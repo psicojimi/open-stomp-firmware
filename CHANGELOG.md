@@ -15,6 +15,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 190. Six more screen styles**: PUNK, SKATE, VALVES, ARCADE, VU and BRICKS. VINTAGE is redrawn: every
+  block has its section on the amp's panel, with all its knobs.
 - **Build 189.** Preset names saved with "_" show with spaces. The audio (classic) Bluetooth is named
   "Open Stomp Audio"; the LE one stays "Open Stomp".
 - **Build 188.** The description under an effect's Type list is in a taller card, in larger letters, clear of the
