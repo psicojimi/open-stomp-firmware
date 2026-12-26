@@ -143,6 +143,9 @@ static void draw_preset(uint16_t *fb, int x, int y, int w, int h, const ui_custo
     if (word) fb_draw_aa_centered(fb, x + 2 + bw / 2, fb_aa_vcenter_y(y + h - 14, 12, &font_small), ui_case(st->edited_txt), t->accent, &font_small);
     x += bw + 10;
     w -= bw + 10;
+    const int gr = gear_room(st);
+    if (gr) draw_perf_gear_btn(fb, x + w - GEAR_BTN, y + (h - GEAR_BTN) / 2, GEAR_BTN, st->perf_focus == 4u, t);
+    w -= gr;
     int size = h < 38 ? 2 : h < 50 ? 1 : 0;                /* (one line of the largest font this height holds) */
     draw_name_fit(fb, x, y - (size == 1 && h < 44 ? 2 : 0), w, h, preset_name(st), st->preset_edited && !word, st->name_size > size ? st->name_size : size, t);
 }
@@ -316,11 +319,17 @@ static void home_terminal(uint16_t *fb, const ui_custom_home_state_t *st, const 
         fb_draw_text(fb, 312 - fb_measure_text(e, 1), y + 2, e, t->amber, 1);
     }
     const char *nm = preset_name(st);
-    int sc = st->name_size != 2u && fb_measure_text(nm, 3) <= 286 ? 3 : 2, nw = fb_measure_text(nm, sc);
+    const int gr = gear_room(st), room = 286 - gr;
+    int sc = st->name_size != 2u && fb_measure_text(nm, 3) <= room ? 3 : 2, nw = fb_measure_text(nm, sc);
     int ny = y + 13 + (sc == 2 ? 4 : 0);
-    if (nw > 286) nw = 286;
-    fb_draw_text_max(fb, 8, ny, nm, t->text, sc, 290);
+    if (nw > room) nw = room;
+    if (sc == 2 && fb_measure_text(nm, 2) > room + 4) {    /* (very long: a smaller, proportional font) */
+        nw = fb_measure_aa(nm, &font_body) < room - 10 ? fb_measure_aa(nm, &font_body) : room - 10;
+        fb_draw_aa_max(fb, 8, fb_aa_vcenter_y(ny - 4, 22, &font_body), nm, t->text, &font_body, nw);
+    } else
+        fb_draw_text_max(fb, 8, ny, nm, t->text, sc, room + (gr ? 0 : 4));
     fb_fill_rect(fb, 8 + nw + sc * 2, ny, 5 * sc, 7 * sc, t->accent);
+    if (gr) draw_perf_gear_btn(fb, 312 - GEAR_BTN, y + 9, GEAR_BTN, st->perf_focus == 4u, t);
     if (st->perf_focus == 1u) draw_focus(fb, 3, y - 2, 314, 41, t->accent);
     y += 41;
     fb_hline(fb, 6, y, 308, t->border);
@@ -439,21 +448,8 @@ static void home_neon(uint16_t *fb, const ui_custom_home_state_t *st, const ui_c
     draw_preset(fb, 10, y, 300, nh - 4, st, t);
     if (st->perf_focus == 1u) draw_focus(fb, 4, y - 1, 312, nh - 1, t->accent);
     y += nh + 4;
-    if (st->show_scenes) {
-        for (int i = 0; i < 4; i++) {
-            int x = 8 + (i & 1) * 154, sy = y + (i >> 1) * 31;
-            bool act = st->active_scene == i;
-            const char *s = st->scene_name[i];
-            const struct lcd_font *f = fb_measure_aa(s, &font_title) <= 134 && act ? &font_title : &font_body;
-            fb_card_box(fb, x, sy, 150, 27, 4, act ? t->accent : t->surface, act ? t->accent : t->border, 1);
-            fb_draw_aa_centered(fb, x + 75, fb_aa_vcenter_y(sy, 27, f), s, act ? ink_on(t) : t->muted, f);
-            if (act && st->perf_focus == 3u) draw_focus(fb, x, sy, 150, 27, t->text);
-        }
-        if (st->perf_focus == 2u) draw_focus(fb, 5, y - 3, 310, 64, t->text);
-        y += sh;
-    }
     /* the tubes */
-    const int my = y + (end - y) / 2, d = 11;
+    const int my = y + (end - sh - y) / 2, d = 11;
     int p = chain_cells(st, 8, 304, 46, 8, c, &xs, &xm), pw = p - (p > 30 ? 6 : 4);
     ids_fit(st, pw - 2);
     uint16_t wire = blend565(t->bg, t->accent, 150);
@@ -470,6 +466,19 @@ static void home_neon(uint16_t *fb, const ui_custom_home_state_t *st, const ui_c
         draw_id(fb, c[i].x, by, h, pw - 2, b->id, c[i].on ? t->text : t->muted);
     }
     if (st->perf_focus == 6u) draw_focus(fb, 3, my - ch / 2, 314, ch, t->accent);
+    if (st->show_scenes) {
+        const int top = end - sh + 3;
+        for (int i = 0; i < 4; i++) {
+            int x = 8 + (i & 1) * 154, sy = top + (i >> 1) * 31;
+            bool act = st->active_scene == i;
+            const char *s = st->scene_name[i];
+            const struct lcd_font *f = fb_measure_aa(s, &font_title) <= 134 && act ? &font_title : &font_body;
+            fb_card_box(fb, x, sy, 150, 27, 4, act ? t->accent : t->surface, act ? t->accent : t->border, 1);
+            fb_draw_aa_centered(fb, x + 75, fb_aa_vcenter_y(sy, 27, f), s, act ? ink_on(t) : t->muted, f);
+            if (act && st->perf_focus == 3u) draw_focus(fb, x, sy, 150, 27, t->text);
+        }
+        if (st->perf_focus == 2u) draw_focus(fb, 5, top - 3, 310, 64, t->text);
+    }
 }
 
 /* ---- INK ---- */
@@ -665,7 +674,9 @@ static void home_stage(uint16_t *fb, const ui_custom_home_state_t *st, const ui_
     int nx = 10 + nd * (dw + 7) + 6;
     const bool word = st->edited_word && st->preset_edited;
     if (word) fb_draw_aa(fb, nx, fb_aa_vcenter_y(y + nh - 14, 12, &font_small), ui_case(st->edited_txt), t->accent, &font_small);
-    draw_name_fit(fb, nx, y, 312 - nx, nh - (word ? 14 : 0), preset_name(st), st->preset_edited && !word, st->name_size, t);
+    const int gr = gear_room(st);
+    if (gr) draw_perf_gear_btn(fb, 312 - GEAR_BTN, y + (nh - GEAR_BTN) / 2, GEAR_BTN, st->perf_focus == 4u, t);
+    draw_name_fit(fb, nx, y, 312 - nx - gr, nh - (word ? 14 : 0), preset_name(st), st->preset_edited && !word, st->name_size, t);
     if (st->perf_focus == 1u) draw_focus(fb, 3, y, 314, nh, t->accent);
     y += nh + 2;
 
@@ -726,7 +737,8 @@ __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, cons
     homes[cur_style - UI_CSTYLE_BOARD](fb, st, t, 34, end);
     if (!st->block_count && !st->has_split)
         fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, fb_aa_vcenter_y(cur_style == UI_CSTYLE_STAGE ? end - 116
-                            : style_is(STY(VINTAGE) | STY(NEON) | STY(INK)) ? end - 26 : end - 40, 20, &font_small),
+                            : cur_style == UI_CSTYLE_NEON ? end - 27 - (st->show_scenes ? 64 : 0)
+                            : style_is(STY(VINTAGE) | STY(INK)) ? end - 26 : end - 40, 20, &font_small),
                             ui_case("EMPTY CHAIN"), t->muted, &font_small);
     draw_overlays(fb, st, t, 199);
 }

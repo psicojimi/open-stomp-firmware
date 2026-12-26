@@ -3083,7 +3083,7 @@ static void split_view_input(int turn, int press, int back)
 }
 
 #else
-/* the gear (the preset's settings): in the menu, and still on Home in the styles that draw it there */
+/* the gear (the preset's settings): in the menu, on the Performance Home, and in the chain view of these styles */
 static int gear_on(void) { return PG && ui_custom_get_style() < UI_CSTYLE_BRUTAL; }
 #endif
 /* #79: the Performance Home: the knob hidden (0): turning loads the next / previous preset, a press shows it on the
@@ -3119,12 +3119,12 @@ UI_COLD static void ph_input(int turn, int press, int back)
     if (turn) {
         int st[8], n = 0, k = 0;
 #ifdef OPENSTOMP_CUSTOM_HOME
-        if (MICON() && !PF.live) st[n++] = 5;       /* the menu, the preset, its scenes, (the gear,) the chain (the Live
-                                                       view: the preset and the scenes) */
+        if (MICON() && !PF.live) st[n++] = 5;       /* as on screen: the menu, the preset, its gear, the chain, the
+                                                       scenes (the Live view: the preset and the scenes) */
         st[n++] = 1;
-        if (PF.scene) st[n++] = 2;
-        if (gear_on() && !PF.live) st[n++] = 4;
+        if (PG && !PF.live) st[n++] = 4;
         if (!PF.live) st[n++] = 6;
+        if (PF.scene) st[n++] = 2;
         if (turn < 0 && on_preset == st[0]) { on_preset = 0; return; }   /* (past the first: the knob hides) */
 #else
         if (MICON()) st[n++] = 5;

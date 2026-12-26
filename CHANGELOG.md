@@ -15,6 +15,10 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 186. The same Home order in every screen style**: preset name, chain, scenes, footswitches. The preset
+  options gear is at the right of the name, shown while you turn the knob, and the knob goes as the screen reads:
+  menu, name, gear, chain, scenes. AEON writes the name on one line when it fits, with a smaller number beside it.
+  On an EQ's page, Level and Remove from chain are drawn after the bands.
 - **Build 185. Settings > Memory**, on the pedal and in the Managers: used and free space, by type of memory.
 - **Reorder presets**: hold a preset in the Load list, turn to its place and press; drag it in the Managers. Preset
   numbers change, so MIDI program changes and footswitch positions follow the new order.

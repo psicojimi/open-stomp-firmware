@@ -95,8 +95,9 @@ typedef struct {
     char cut_txt[2][10];
 
     /* an EQ */
-    ui_scr_param_t hdr[3];      /* its Type, Preset, Level */
+    ui_scr_param_t hdr[3];      /* what is in no band: Type, Preset, Level */
     uint8_t nhdr;
+    uint8_t ntail;              /* how many of them (the last) follow the bands: drawn after them */
     bool eq_graphic;
     uint8_t eq_n, eq_band;      /* its bands, the one shown */
     bool eq_in;                 /* the knob is on that band */
