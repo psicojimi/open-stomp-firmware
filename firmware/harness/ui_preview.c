@@ -2,6 +2,7 @@
  * lcd.h, driven by scripted knob events. Writes one PPM per step.
  *   ui_preview outdir
  */
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "lcd.h"
