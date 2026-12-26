@@ -237,7 +237,7 @@ __attribute__((noipa)) static int ctl_default(const volatile float *v, float *o)
     if (IN_ARR(xk, v)) {
         int i = (int)(v - &xk[0][0]) / DSP_XK, sl = COL(xk, v), kind = DSP_XKIND(i);
         if (i == DSP_WAH) { *o = sl == 0 ? 0.5f : sl == 1 ? 1.0f : 0.0f; return 1; }
-        if (i == DSP_SPLIT) { *o = sl == 2 ? -1.0f : sl == 3 ? 1.0f : 0.0f; return 1; }
+        if (i == DSP_SPLIT) { *o = 0.0f; return 1; }   /* (build 193: Pan A, B: the centre) */
         if (kind == 2) { *o = 0; return 1; }
         if (kind == 3) { *o = sl == 1 ? EQ_LCUT_OFF : sl == 2 ? EQ_HCUT_OFF : 0.0f; return 1; }
         if (kind == 10) return 0;
@@ -336,6 +336,12 @@ static const char *add_label(int k)                        /* "Delay", "Delay (2
     return b;
 }
 static const struct ui_param add_param = {"Add a block", &add_req, 0, NKIND - 1, 1, UI_LIST, 0, add_label};
+/* build 193: a Split just added: both rows in the centre, at -6 dB (the sum of two centred rows is louder). The
+ * power-on values stay A left, B right, 0 dB: presets don't store a value that equals them. */
+static void split_new(void)
+{
+    xk[DSP_SPLIT][0] = -6.0f; xk[DSP_SPLIT][1] = -6.0f; xk[DSP_SPLIT][2] = 0.0f; xk[DSP_SPLIT][3] = 0.0f;
+}
 /* where: 0 at the end, 1 at the start; build 83: 2 / 3 at the end of the Split's row A / B */
 _Static_assert(DSP_CHAIN == 12 && ROW_MAX == 4, "chain_add's messages say 12 and 4 blocks");
 UI_COLD __attribute__((noipa)) static int chain_add(int kind, int where)   /* the block added (on), or -1 */
@@ -377,6 +383,7 @@ UI_COLD __attribute__((noipa)) static int chain_add(int kind, int where)   /* th
         x_seen[i] = x_type[i];
         if (b == AMP2_I) xk[i][2] = s_def_amp; else xk[i][3] = s_def_cab;
     }
+    if (b == SPLIT_I) split_new();
     int has = tv_place(b, 1);                              /* #95, build 185: the first type installed */
     chain_normalize();
     names_update();
@@ -474,7 +481,7 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
         for (int b = 0; b < NINST; b++) {
             const char *nm = chain_name[b], *t = q;
             while (*nm && *nm == *t) { nm++; t++; }
-            if (!*nm && !*t && inst_in(b)) tv_place(b, 1);
+            if (!*nm && !*t && inst_in(b)) { tv_place(b, 1); if (b == SPLIT_I) split_new(); }
         }
         q = "";
     }

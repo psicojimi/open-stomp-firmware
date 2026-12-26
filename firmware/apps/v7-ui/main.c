@@ -48,6 +48,7 @@
 #include "slots.h"
 #include "nam_light.h"
 #include "presets.h"
+#include "folders.h"
 #include "power.h"
 #include "mem.h"
 #include "tuner.h"
@@ -1371,6 +1372,21 @@ static unsigned preset_list_gen;                           /* build 131: pgen=, 
                                                               alone, e.g. "presets", must not: the Manager reads the list
                                                               when it changes, and that read scans) */
 
+/* ---- folders (build 193, folders.h): the pedal's list, its stepping and the program changes count places in the work
+ * folder, the one of the preset in use; the list may show another (view) until it closes. */
+static int fold_work, fold_view = -1;
+static void view_sync(void);
+static int work_folder(void)
+{
+    int f = folder_of(preset_cur);
+    if (f >= 0) fold_work = f;
+    if (fold_work >= folders_count()) fold_work = 0;
+    return fold_work;
+}
+static int view_folder(void) { return fold_view >= 0 && fold_view < folders_count() ? fold_view : work_folder(); }
+static int slot_at(int i) { return folder_slot(work_folder(), i); }   /* (the work folder's place i) */
+static int place_of_cur(void) { return folder_place_of(preset_cur); }
+
 static void presets_scan(void)
 {
     static uint32_t was;
@@ -1381,13 +1397,26 @@ static void presets_scan(void)
         for (const char *q = preset_used[i] ? preset_names[i] : ""; *q; q++) h = (h ^ (uint8_t)*q) * 16777619u;
         h = (h ^ 0xFFu) * 16777619u;
     }
+    if (flash_ok) {                                        /* build 193: the folder index follows the slots */
+        folders_sync(preset_used);
+        folders_save();
+    }
+    for (int i = 0; i < PRESET_COUNT; i++)
+        h = (h ^ (uint32_t)(folder_of(i) << 16 ^ folder_place_of(i))) * 16777619u;
+    for (int f = 0; f < folders_count(); f++)
+        for (const char *q = folder_name(f); *q; q++) h = (h ^ (uint8_t)*q) * 16777619u;
     if (h != was) preset_list_gen++;
     was = h;
     preset_gen++;
+    view_sync();
 }
 
-static const char *p_name(int i) { return i >= 0 && i < PRESET_COUNT && preset_used[i] ? preset_names[i] : 0; }
-static int p_current(void) { return preset_cur; }
+static const char *p_name(int i)                            /* (the list's: a place of the folder shown) */
+{
+    int s = folder_slot(view_folder(), i);
+    return s >= 0 && preset_used[s] ? preset_names[s] : 0;
+}
+static int p_current(void) { return preset_cur >= 0 && folder_of(preset_cur) == view_folder() ? place_of_cur() : -1; }
 static unsigned p_gen(void) { return preset_gen; }
 /* ---- scenes (v42) ----------------------------------------------------------------------------------------------
  * Four sounds inside one preset, switched without loading anything: the values change in place, so the NAM model and
@@ -1593,11 +1622,13 @@ static int p_load_(int i, int record)                     /* record: remember it
     room_off = 0;
     preset_hold = 1;                                       /* v76: (the main loop resumes the DSP after the pickers) */
     preset_settle = 1;                                     /* snapshot after the pickers follow */
+    view_sync();
     if (record) preset_set_last(i);
     return 0;
 }
-static int p_load(int i) { return p_load_(i, 1); }
+__attribute__((noipa)) static int p_load(int i) { return p_load_(i, 1); }   /* noipa: tests call it */
 
+static int new_place = -1;                                 /* (the place a new preset is going to, or -1) */
 /* Save the current sound to i. Name: the given one, else the current preset's (save as), else the
  * slot's own, else "Preset NN". */
 static int p_save_named(int i, const char *name)
@@ -1609,7 +1640,7 @@ static int p_save_named(int i, const char *name)
     const char *nm = name && *name ? name : preset_cur >= 0 && preset_used[preset_cur] ? preset_names[preset_cur] :
                      preset_used[i] ? preset_names[i] : 0;
     char def[PRESET_NAME] = "Preset ";
-    if (!nm) { fmt_u(def + 7, (uint32_t)i + 1); nm = def; }
+    if (!nm) { fmt_u(def + 7, (uint32_t)(new_place >= 0 ? new_place : i) + 1); nm = def; }
     int k = 0;
     for (; k < PRESET_NAME - 1 && nm[k]; k++) pbuf.name[k] = nm[k] >= 32 && nm[k] < 127 ? nm[k] : '?';
     pbuf.name[k] = 0;
@@ -1645,25 +1676,26 @@ static int p_save_named(int i, const char *name)
     preset_set_last(i);
     return 0;
 }
-static int p_save(int i, const char *name) { return p_save_named(i, name); }
 
 /* Footswitch: the next saved preset in direction dir (wrapping), and its name in the hint line.
  * Unsaved edits are dropped, like on any pedal. Returns the preset loaded, or -1. */
 __attribute__((noipa)) static int preset_step(int dir)       /* noipa: tests call it */
 {
-    int i = preset_cur < 0 ? (dir > 0 ? -1 : PRESET_COUNT) : preset_cur;
-    for (int k = 0; k < PRESET_COUNT; k++) {
+    int n = folder_len(work_folder()), cur = folder_of(preset_cur) == work_folder() ? place_of_cur() : -1;
+    int i = cur < 0 ? (dir > 0 ? -1 : n) : cur;
+    for (int k = 0; k < n; k++) {
         i += dir;
-        if (i < 0 || i >= PRESET_COUNT) {                  /* past the end: wrap (Settings), or stop */
-            if (s_wrap < 0.5f && preset_cur >= 0) { ui_message(dir > 0 ? "Last preset" : "First preset", ""); return -1; }
-            i = (i + PRESET_COUNT) % PRESET_COUNT;
+        if (i < 0 || i >= n) {                             /* past the end: wrap (Settings), or stop */
+            if (s_wrap < 0.5f && cur >= 0) { ui_message(dir > 0 ? "Last preset" : "First preset", ""); return -1; }
+            i = (i + n) % n;
         }
-        if (preset_used[i]) {
-            if (p_load(i)) break;
+        int s = slot_at(i);
+        if (s >= 0 && preset_used[s]) {
+            if (p_load(s)) break;
             char num[6];
             put(fmt_u(num, (uint32_t)i + 1), " ");
-            ui_note(num, preset_names[i], 0);
-            return i;
+            ui_note(num, preset_names[s], 0);
+            return s;
         }
     }
     ui_message(!flash_ok ? "Presets unavailable (flash)" : tiny ? "No presets yet: the gear > Save / rename"
@@ -1698,12 +1730,77 @@ __attribute__((noipa)) static int p_create(int i, int fr)   /* noipa: tests call
     preset_ms = main_ms;
     audio_dsp_pause(0);
     char nm[PRESET_NAME] = "Preset ";
-    fmt_u(nm + 7, (uint32_t)i + 1);
+    fmt_u(nm + 7, (uint32_t)(new_place >= 0 ? new_place : i) + 1);
     preset_cur = -1;
     return p_save_named(i, nm);
 }
+static struct ui_presets ui_p;
 static int p_move(int from, int to);
-static const struct ui_presets ui_p = {PRESET_COUNT, p_name, p_current, p_edited, p_gen, p_load, p_save, p_create, p_move, &p_vol};
+static void view_sync(void)                                /* the list's rows: General all places; another folder its
+                                                              presets and one empty row, to add one */
+{
+    int f = view_folder(), n = folder_len(f);
+    ui_p.count = !f || n >= PRESET_COUNT ? PRESET_COUNT : n + 1;
+}
+static void fold_changed(void) { folders_save(); presets_scan(); }
+static int free_slot(int want)
+{
+    if (want >= 0 && !preset_used[want]) return want;
+    for (int s = 0; s < PRESET_COUNT; s++) if (!preset_used[s]) return s;
+    return -1;
+}
+static int v_load(int i)
+{
+    int s = folder_slot(view_folder(), i);
+    return s >= 0 ? p_load(s) : -1;
+}
+/* save (fr < 0) or create at place i of the folder shown; an empty place takes a free slot */
+static int v_put(int i, const char *name, int fr)
+{
+    int f = view_folder(), s = folder_slot(f, i);
+    if (s >= 0) return fr < 0 ? p_save_named(s, name) : -1;
+    s = free_slot(f ? -1 : i);
+    if (s < 0 || i < 0 || i >= PRESET_COUNT) return -1;
+    new_place = i;
+    int e = fr < 0 ? p_save_named(s, name) : p_create(s, fr);
+    new_place = -1;
+    if (!preset_used[s]) return e ? e : -1;
+    folder_put(s, f, i);
+    fold_changed();
+    return e;
+}
+static int v_save(int i, const char *name) { return v_put(i, name, -1); }
+static int v_create(int i, int fr) { return v_put(i, 0, fr != 0); }
+static int slot_put(int s, int f, int place)               /* the preset in slot s to place (< 0: the end) of f */
+{
+    if (!flash_ok || folder_put(s, f, place)) return -1;
+    fold_changed();
+    return 0;
+}
+static int v_move(int from, int to) { return slot_put(folder_slot(view_folder(), from), view_folder(), to); }
+static int v_take(int i, int f) { return slot_put(folder_slot(view_folder(), i), f, -1); }
+static void v_open(int f) { if (fold_view != f) { fold_view = f; view_sync(); preset_gen++; } }
+static int v_fnew(const char *nm) { int f = flash_ok ? folder_new(nm) : -1; if (f >= 0) fold_changed(); return f; }
+static int v_frename(int f, const char *nm) { if (!flash_ok || folder_rename(f, nm)) return -1; fold_changed(); return 0; }
+static int v_fdelete(int f)
+{
+    if (!flash_ok || folder_delete(f)) return -1;
+    if (fold_work >= f) fold_work = fold_work == f ? 0 : fold_work - 1;
+    fold_view = -1;
+    fold_changed();
+    return 0;
+}
+static int v_fmove(int f, int to)
+{
+    if (!flash_ok || folder_reorder(f, to)) return -1;
+    fold_view = -1;
+    fold_changed();
+    return 0;
+}
+static const struct ui_folders ui_f = {folders_count, folder_name, view_folder, v_open, v_fnew, v_frename, v_fdelete,
+                                       v_fmove, v_take, folder_len};
+static struct ui_presets ui_p = {PRESET_COUNT, p_name, p_current, p_edited, p_gen, v_load, v_save, v_create, v_move,
+                                 &p_vol, &ui_f};
 static int ctl_key_of(volatile float *v);
 static const struct ui_param *kind_rows(int kind, int t, uint8_t *n);   /* (chain.h) */
 static int xslot(int kind, const volatile float *v);
@@ -3190,15 +3287,17 @@ static void ctl_set(int k, float v, int src)               /* preset key k, clam
     v = key_clamp((unsigned)k, v);
     if (*keys[k].v != v) { *keys[k].v = v; ctl_src_k[k] = (uint8_t)src; }
 }
-/* load preset i (0-based) and show it like a footswitch does; returns i, or -1 (empty, no flash, not read) */
-static int ctl_preset(int i, int src)
+/* load place i (0-based) of the work folder and show it like a footswitch does; returns its slot, or -1 (empty, no
+ * flash, not read) */
+__attribute__((noipa)) static int ctl_preset(int i, int src)
 {
-    if (i < 0 || i >= PRESET_COUNT || !preset_used[i] || p_load(i)) return -1;
+    int s = slot_at(i);                                    /* (build 193: a place of the work folder) */
+    if (s < 0 || !preset_used[s] || p_load(s)) return -1;
     ctl_src_preset = src;
     char num[6];
     put(fmt_u(num, (uint32_t)i + 1), " ");
-    ui_note(num, preset_names[i], 0);
-    return i;
+    ui_note(num, preset_names[s], 0);
+    return s;
 }
 static int ctl_preset_step(int dir, int src)               /* the next saved preset (Settings: wrap or stop) */
 {
@@ -3334,8 +3433,8 @@ __attribute__((noipa)) static void ctl_feed(void)          /* every main-loop pa
         if (s_jump_scn > 0.5f && sidx(&s_fs_mode) == 0 && preset_cur >= 0 && fs_mode_ok(1)) {   /* v43 */
             s_fs_mode = 1;
         }
-        if (ctl_src_preset != SRC_MIDI && preset_cur >= 0 && preset_cur + sidx(&s_pc_off) < 128)
-            { if (preset_cur + sidx(&s_pc_off) < 128) midi_send(MO_PC, 0xC0, (uint8_t)(preset_cur + sidx(&s_pc_off)), 0); }
+        if (ctl_src_preset != SRC_MIDI && preset_cur >= 0 && place_of_cur() + sidx(&s_pc_off) < 128)
+            { if (place_of_cur() + sidx(&s_pc_off) < 128) midi_send(MO_PC, 0xC0, (uint8_t)(place_of_cur() + sidx(&s_pc_off)), 0); }
     }
     ctl_src_preset = SRC_PEDAL;
     int scene = scene_cur != ctl_last_scene;               /* a scene too: one event, not one per key */
@@ -3917,13 +4016,12 @@ __attribute__((noipa)) static int p_move(int from, int to)   /* the list's hold-
     int alone = !preset_used[to];
     int e = preset_move(from, to);
     if (e) e = preset_move_resume() == 1 ? 0 : e;          /* (one retry from where it stopped) */
+    if (!e && !folders_plain()) folders_slots_moved(from, to, alone);   /* (folders: the entries follow) */
+    if (!e && preset_cur >= 0) preset_cur = moved_to(preset_cur, from, to, alone);
     presets_scan();
     if (e) return e;
     if (ml_undo.ok) ml_undo.preset = moved_to(ml_undo.preset, from, to, alone);
-    if (preset_cur >= 0) {
-        preset_cur = moved_to(preset_cur, from, to, alone);
-        preset_set_last(preset_cur);
-    }
+    if (preset_cur >= 0) preset_set_last(preset_cur);
     return 0;
 }
 
@@ -3932,6 +4030,8 @@ __attribute__((noipa)) static void pp_delete(void)       /* v60e: the preset in 
     int i = preset_cur;
     char m[24], *o;
     if (i < 0) { ui_message("No preset loaded", ""); return; }
+    int pl = place_of_cur();
+    work_folder();
     if (!flash_ok || preset_delete(i)) { ui_message("Could not delete the preset", ""); return; }
     presets_scan();
     preset_cur = -1;
@@ -3941,7 +4041,7 @@ __attribute__((noipa)) static void pp_delete(void)       /* v60e: the preset in 
     const char *st = ui_state();
     if (st[0] == 'p' && st[1] == 'r' && st[2] == 'e' && st[3] == 's' && st[4] == 'e' && st[5] == 't' && st[6] == ':')
         ui_input(0, 0, 1);                                 /* (the Preset page: back to Home) */
-    o = put(m, "Preset "); o = fmt_u(o, (uint32_t)i + 1); put(o, " deleted");
+    o = put(m, "Preset "); o = fmt_u(o, (uint32_t)pl + 1); put(o, " deleted");
     ui_message(m, "");
 }
 
@@ -4323,6 +4423,7 @@ int main(void)
     if (!tiny) lights_init();                               /* v57: the footswitch lights (lights.h; the Tiny has none) */
     settings_defaults();
     if (flash_ok) preset_move_resume();                     /* (a reorder the power cut) */
+    folders_load();
     presets_scan();
     settings_load();
     midi_masks();
@@ -4333,7 +4434,10 @@ int main(void)
     if (flash_ok) {                                         /* Settings > Footswitches > At power-on */
         int b = sidx(&s_boot_preset), last = preset_last();
         if (b == 0 && last >= 0 && preset_used[last]) p_load_(last, 0);
-        if (b == 1) for (int k = 0; k < PRESET_COUNT; k++) if (preset_used[k]) { p_load_(k, 0); break; }
+        if (b == 1) for (int k = 0; k < PRESET_COUNT; k++) {   /* (General's first) */
+            int s = folder_slot(0, k);
+            if (s >= 0 && preset_used[s]) { p_load_(s, 0); break; }
+        }
     }
     ublk_build();                                           /* v58: the eight, then the copies */
     ui_init(ublk, NINST);

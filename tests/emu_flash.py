@@ -348,7 +348,7 @@ def check(name, cond, detail=""):
 BUF, BUF2 = 0x20250000, 0x20258000     # (past the real OCRAM: the app's .ocram reaches 0x2023C000)
 LO, HI = 0x00EE0000, 0x01000000
 LO2, HI2 = 0x00200000, 0x00690000                       # v33: slots 11-50, presets 21-100; v38: slots 51-100 (flash.h)
-LO3, HI3 = 0x00700000, 0x00E78000                       # v77: installed effect modules (flash.h, fxstore.h)
+LO3, HI3 = 0x00700000, 0x00E7A000                       # v77: installed effect modules (flash.h, fxstore.h); build 193: folders
 inside = lambda i: LO <= i < HI or LO2 <= i < HI2 or LO3 <= i < HI3
 
 # 1. init
@@ -2152,10 +2152,10 @@ if "command" in sym and "accept_upload" in sym:
         mu.mem_write(BUF, b"\0" * 4); ok_ = call("ctl_default", a_, BUF); return ok_ & 0xFF, rf(BUF)
     cs_ = cdef_(xk_ + (10 * 16 + 2) * 4); cw_ = cdef_(xk_ + (9 * 16 + 0) * 4); cn_ = cdef_(sym["s_dials"])
     check("app (build 156): a double press on a dial sets its default (Amp Input +3 -> 0 dB; not editing after); "
-          "slow, or Double Press Resets off: as before (it stays); sliders too; ctl_default: the Split's A pan -1, the "
+          "slow, or Double Press Resets off: as before (it stays); sliders too; ctl_default: the Split's A pan centred (build 193), the "
           "Wah's position 0.5, a setting: none",
           dd0[0] != 0 and dd0[1] == 0 and dd0[2] == 0 and dd1[1] == dd1[0] != 0 and dd2[1] == dd2[0] != 0
-          and dd3[0] != 0 and dd3[1] == 0 and cs_ == (1, -1.0) and cw_ == (1, 0.5) and cn_[0] == 0,
+          and dd3[0] != 0 and dd3[1] == 0 and cs_ == (1, 0.0) and cw_ == (1, 0.5) and cn_[0] == 0,
           f"{dd0} {dd1} {dd2} {dd3} {cs_} {cw_} {cn_}")
     wf_("s_home", 1.0); wf_("s_tile_names", 1.0); call("prefs_apply")
     # v43c: on Home a preset or scene change leaves the bar alone (the name / boxes show it); on a block page a message
@@ -3131,7 +3131,7 @@ if "command" in sym and "accept_upload" in sym:
     # the list on that slot; a pick makes it (the defaults), saves it as "Preset NN", and it is in use
     for i_ in (40, 41): call("preset_delete", i_)
     call("presets_scan"); call("ui_input", 0, 0, 1)
-    call("ui_input", -9, 0, 0); call("ui_input", 0, 1, 0); call("ui_input", -200, 0, 0); call("ui_input", 40, 0, 0)
+    call("ui_input", -9, 0, 0); call("ui_input", 0, 1, 0); call("ui_input", -200, 0, 0); call("ui_input", 41, 0, 0)   # (build 193: -200 is the Folders row, one above preset 1)
     call("ui_input", 0, 1, 0); n0 = ustr(); call("ui_input", 0, 0, 1); n1 = ustr()
     call("ui_input", 0, 1, 0); call("ui_input", 0, 1, 0); n2 = ustr(); nc = reply("chain"); np_ = rd(sym["preset_cur"])
     nl = reply("presets")
@@ -3585,7 +3585,8 @@ if "command" in sym and "accept_upload" in sym:
           "the Gate: not in a row",
           sp1 == 18 and sp2 == -1 and "only one" in m_sp and ra == 6 and rb == 14 and cs == "chain free split,delay,delay2,rev"
           and getf("row_delay") == 1 and getf("row_delay2") == 2 and getf("row_rev") == 0 and rg == -1
-          and "not in a Split's rows" in m_rg and getf("split") == 1 and getf("split_pan_a") == -1 and getf("split_pan_b") == 1,
+          and "not in a Split's rows" in m_rg and getf("split") == 1 and getf("split_pan_a") == 0 and getf("split_pan_b") == 0
+          and getf("split_lvl_a") == -6 and getf("split_lvl_b") == -6,   # (build 193: a new Split: centred, -6 dB)
           f"{sp1} {sp2} {ra} {rb} {cs!r} {rg} {m_rg!r}")
     more_ = [s32(call("chain_add", k_, 2)) for k_ in (1, 4, 5, 1)]; m_full = um()
     c_a = reply("chain")
@@ -4409,4 +4410,25 @@ if "command" in sym and "accept_upload" in sym:
             bad.append(("never finished", f_, t_))
     check("app: a reorder cut after any write is finished at the next start (or hadn't begun): no preset lost",
           not bad, str(bad[:3]))
+    # build 193: folders over USB, stepping and program changes within the folder of the preset in use (last: it
+    # loads presets)
+    hk = [stub("usb_write", grab_write)]
+    def say(c_):
+        out.clear(); cmd(c_); return "".join(out)
+    say("preset_save 201 One"); say("preset_save 202 Two")
+    f0 = say("folders")
+    fa = [say(c_) for c_ in ("folder_new Gig", "preset_place 201 1 0", "preset_place 202 1 1", "folders")]
+    say("preset 201"); s1 = call("preset_step", -1) & 0xFFFFFFFF; p1 = call("ctl_preset", 1, 2) & 0xFFFFFFFF
+    p2 = call("ctl_preset", 2, 2) & 0xFFFFFFFF
+    call("folders_load"); call("presets_scan"); f1 = say("folders")
+    mv = say("preset_move 201 203"); f2 = say("folders"); say("preset_move 203 201")
+    fb_ = [say("folder_name 1 Live"), say("folder_delete 1"), say("folders")]
+    check("app (build 193): a new folder, two presets into it (their order), stepping and program changes count its "
+          "places, kept in flash, a slot move keeps them there; renamed and deleted: all back in General as before",
+          "ok folder_new 1" in fa[0] and "ok preset_place" in fa[1] and "202,201 Gig" in fa[3]
+          and (s1, p1, p2) == (201, 200, 0xFFFFFFFF) and f1 == fa[3] and "ok preset_move" in mv and "202-203 Gig" in f2
+          and "ok folder_name" in fb_[0] and "ok folder_delete" in fb_[1] and fb_[2] == f0,
+          f"{f0} {fa} {s1} {p1} {p2} {f1} {f2} {fb_}")
+    for h_ in hk:
+        mu.hook_del(h_)
     sys.exit(0 if ok else 1)

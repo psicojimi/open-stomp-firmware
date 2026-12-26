@@ -738,7 +738,7 @@ UI_CUSTOM_FN static void render_name_screen(uint16_t *fb, const ui_scr_t *s, con
 {
     draw_top_bar(fb, s, t, "NAME", t->accent, s->top_sub);
     draw_card_box(fb, 6, 34, 308, 42, 5, t->surface, t->border, 1);
-    fb_draw_aa(fb, 14, 36, ui_case("PRESET NAME"), t->muted, &font_small);
+    fb_draw_aa(fb, 14, 36, ui_case("NAME"), t->muted, &font_small);
     if (s->nm_len > 0) {
         char buf[UI_SCR_NAME_LEN + 1];
         for (int i = 0; i < (int)s->nm_len && i < UI_SCR_NAME_LEN; i++) buf[i] = s->nm[i];

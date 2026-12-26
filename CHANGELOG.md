@@ -15,6 +15,11 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 193. Preset folders.** Presets can be grouped in folders (up to 15 besides General). The preset list opens
+  on the folder of the preset in use; "< Folders", above the first preset, goes to the folders. Next / previous and MIDI
+  program changes count places in that folder. Hold a preset to reorder it, or turn up to "Move to folder..."; hold a
+  folder to rename, move or delete it. Saved presets all start in General, with their numbers. A new Split starts with
+  Pan A and Pan B in the centre and both levels at -6 dB; presets already saved sound as before.
 - **Build 192. Four more screen styles**: TAROT, POTIONS, TAPES and MODULAR.
 - **Build 191.** PUNK, SKATE, VALVES, ARCADE, VU, BRICKS and NOIR redrawn.
 - **Build 190. Seven more screen styles**: PUNK, SKATE, VALVES, ARCADE, VU, BRICKS and NOIR. VINTAGE is redrawn: every

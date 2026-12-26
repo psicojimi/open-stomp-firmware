@@ -19,7 +19,7 @@
 #define FLASH_WRITABLE3_LO 0x00700000u
 /* build 186: ... and on to 0x00E78000 for NAM slots 101..200, IR slots 101..200 and presets 101..300 (slots.h,
  * presets.h), the same old resources */
-#define FLASH_WRITABLE3_HI 0x00E78000u
+#define FLASH_WRITABLE3_HI 0x00E7A000u                          /* (build 193: the folder index, folders.h) */
 int flash_writable(uint32_t off, uint32_t len);               /* the whole range inside one writable range */
 
 int flash_init(void);                                         /* stock's LUT, 60 MHz, 16 MB */

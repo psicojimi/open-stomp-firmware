@@ -319,6 +319,20 @@ void ui_hold(void);
  * opens the preset list (turn, press to load). SAVE opens the save list; choosing a slot there (press, or SAVE
  * again) opens the Name page: turn = letter, press = next letter, footswitches = move, SYS = delete a letter,
  * SAVE = store, HOME = back. */
+/* build 193: preset folders. The list shows one of them (open; < 0: the one of the preset in use), and every index
+ * in struct ui_presets is a place in it. */
+struct ui_folders {
+    int (*count)(void);                     /* General (0) included */
+    const char *(*name)(int f);
+    int (*view)(void);                      /* the one shown */
+    void (*open)(int f);
+    int (*create)(const char *name);        /* its number, or -1 */
+    int (*rename)(int f, const char *name); /* 0 = ok, f >= 1 */
+    int (*remove)(int f);                   /* its presets go to General */
+    int (*reorder)(int f, int to);
+    int (*take)(int i, int f);              /* the preset at place i of the one shown, to folder f */
+    int (*size)(int f);
+};
 struct ui_presets {
     int count;
     const char *(*name)(int i);   /* NULL: empty */
@@ -332,6 +346,7 @@ struct ui_presets {
     int (*move)(int from, int to);          /* reorder; 0 = ok. NULL (or the field left out): none */
     volatile float *vol;                    /* build 92: the preset's volume (dB): Home shows it by the name when it
                                                isn't 0 dB. NULL: never */
+    const struct ui_folders *fold;          /* build 193 (NULL, or left out: no folders) */
 };
 void ui_set_presets(const struct ui_presets *p);
 #ifdef OPENSTOMP_CUSTOM_HOME

@@ -382,31 +382,49 @@ UI_COLD static void cs_fill_settings(ui_scr_t *s)
     else cs_hint(s, s->back_sel ? "BACK" : sgrp < 0 ? "OPEN" : is_info() ? "BACK" : cs_verb(s_param(ssel)), sedit != 0);
 }
 
+static void cs_fill_folders(ui_scr_t *s)                  /* build 193 (not UI_COLD: the resource area is full) */
+{
+    s->kind = UI_SCR_LIST;
+    int n = folders_n(), top = ltop;
+    cs_copy_up(s->top_pill, (int)sizeof(s->top_pill), ui_case(fmoving >= 0 ? "MOVE" : "FOLDERS"));
+    cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), ui_case(fmoving >= 0 ? "TO WHICH FOLDER" : "HOLD: OPTIONS"));
+    s->total_rows = (uint16_t)n;
+    s->sel_row = (uint16_t)(lsel >= 0 ? lsel : 0);
+    s->top_row = (uint16_t)top;
+    for (int i = 0; i < UI_SCR_MAX_ROWS && top + i < n; i++) {
+        ui_scr_row_t *dst = &s->rows[s->nrows++];
+        dst->selected = (lsel == top + i);
+        cs_copy_up(dst->key, (int)sizeof(dst->key), folder_row(top + i));
+    }
+    cs_hint(s, s->back_sel ? "BACK" : "CHOOSE", false);
+}
 UI_COLD static void cs_fill_list_or_pick(ui_scr_t *s)
 {
     bool is_pick = (mode == MODE_PICK);
     s->kind = is_pick ? UI_SCR_PICK : UI_SCR_LIST;
     cs_copy_up(s->top_pill, (int)sizeof(s->top_pill),
                ui_case(is_pick ? "SELECT" : lmove >= 0 ? "MOVE" : mode == MODE_LOAD ? "PRESETS" : "SAVE TO"));
+    const char *fn = !is_pick && mode == MODE_LOAD && lmove < 0 && P && P->fold && P->fold->count() > 1 ? list_title() : 0;
     cs_copy_up(s->top_sub, (int)sizeof(s->top_sub),
-               is_pick ? pick_p()->name : ui_case(mode == MODE_SAVE ? "CHOOSE SLOT" : lmove >= 0 ? "TURN TO ITS PLACE" : "LOAD PRESET"));
+               is_pick ? pick_p()->name : fn ? fn : ui_case(mode == MODE_SAVE ? "CHOOSE SLOT" : lmove >= 0 ? "TURN TO ITS PLACE" : "LOAD PRESET"));
 
-    int n = is_pick ? pick_n() : (P ? P->count : 0);
-    s->total_rows = (uint16_t)n;
-    s->sel_row = (uint16_t)(lsel >= 0 ? lsel : 0);
+    int n = is_pick ? pick_n() : (P ? P->count : 0), f0 = is_pick ? 0 : lfirst();
+    s->total_rows = (uint16_t)(n - f0);
+    s->sel_row = (uint16_t)(lsel >= f0 ? lsel - f0 : 0);
     s->about = is_pick && pick_about() != 0;               /* build 188: an effect's Type list */
     const int vis = s->about ? UI_SCR_MAX_ROWS - 1 : UI_SCR_MAX_ROWS;
     int top = ltop;
     if (lsel >= top + vis) top = lsel - vis + 1;
-    if (lsel >= 0 && lsel < top) top = lsel;
+    if (lsel >= f0 && lsel < top) top = lsel;
     if (top > n - vis) top = n - vis;
-    if (top < 0) top = 0;
-    s->top_row = (uint16_t)top;
+    if (top < f0) top = f0;
+    s->top_row = (uint16_t)(top - f0);
 
     for (int i = 0; i < vis && top + i < n; i++) {
         int idx = top + i;
         ui_scr_row_t *dst = &s->rows[s->nrows++];
         dst->selected = (lsel == idx);
+        if (idx < 0) { cs_copy_up(dst->key, (int)sizeof(dst->key), up_row()); continue; }
         two(dst->num, idx + 1);
         if (is_pick) {
             const struct ui_param *p = pick_p();
@@ -444,7 +462,7 @@ UI_COLD static void cs_fill_name(ui_scr_t *s)
     s->kind = UI_SCR_NAME_PAGE;
     char slot[6] = "P";
     two(slot + 1, nslot + 1);
-    cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), slot);
+    cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), nfold < 0 ? slot : ui_case("FOLDER"));
     int len = name_len();
     s->nm_len = (uint8_t)len;
     s->nm_cur = (uint8_t)ncur;
@@ -460,6 +478,7 @@ UI_COLD static void custom_other_draw(int full)             /* (every view ui_cu
 
     if (mode == MODE_NAME) cs_fill_name(&scr);
     else if (mode == MODE_SETTINGS) cs_fill_settings(&scr);
+    else if (mode == MODE_FOLDERS) cs_fill_folders(&scr);
     else if (mode == MODE_PICK || mode == MODE_LOAD || mode == MODE_SAVE) cs_fill_list_or_pick(&scr);
     else { dl_update(); cs_fill_block(&scr); }
 

@@ -105,6 +105,7 @@ static int need_full = 1;
 #define MODE_NAME 3             /* naming the preset about to be saved */
 #define MODE_MOVE 4             /* Home, moving block sel along the chain */
 #define MODE_SETTINGS 5         /* the Settings page (SYS) */
+#define MODE_FOLDERS 9          /* build 193: the preset folders (the list one level up) */
 #define MODE_PICK 6             /* a list setting (model, IR, type, Settings lists) as a list: hold the edit knob on it */
 #define NAME_LEN  23            /* presets.h PRESET_NAME - 1 */
 #define NCELL     13            /* Name page: one cell per character */
@@ -1803,7 +1804,8 @@ UI_COLD static void page_scrollbar(void)
 }
 
 /* ---- lists: presets (SYS: load) and SAVE ------------------------------------------------------------ */
-#define LO() (KO(UI_KO_ON) ? -1 : 0)                      /* v62b: the first knob stop: Back (knob only) or row 0 */
+static int lfirst(void);
+#define LO() (lfirst() - (KO(UI_KO_ON) ? 1 : 0))                      /* v62b: the first knob stop: Back (knob only) or row 0 */
 
 /* ---- build 154: the dials (see DL above) ------------------------------------------------------------------------- */
 UI_COLD static int is_dialf(int fmt) { return fmt != UI_LIST && fmt != UI_ONOFF && fmt != UI_ACTION && fmt != UI_HEAD && fmt != UI_GO; }
@@ -1974,10 +1976,21 @@ UI_COLD static void dl_strip(void)                         /* the strip's panel 
     rbox(6, DL.sy, LCD_W - 12, DL.sh, 8, PANEL, BG);
     if (DL.narrow != 2) dl_readout();
 }
+/* ---- folders (build 193): in the preset list, a row above the first preset (lsel -1) leads to them (while a preset
+ * is moved: to the folder it goes to). Back is then one further up. */
+static int lfirst(void) { return mode == MODE_LOAD && P->fold ? -1 : 0; }
+static int fmoving = -1;                                   /* MODE_FOLDERS: the place being sent to a folder, or -1 */
+static int ffold;                                          /* the folder a menu is about */
+static int nfold = -1;                                     /* the Name page: -1 a preset, 0 a new folder, f: rename */
+static int folders_n(void) { return P->fold->count() + (fmoving < 0 && P->fold->count() < 16); }
+static void redraw(void);
+static const char *folder_row(int i) { return i < P->fold->count() ? P->fold->name(i) : "+ New folder"; }
+static int in_folder(void) { return P->fold && P->fold->view() > 0; }
+static const char *up_row(void) { return lmove >= 0 ? "Move to folder..." : "< Folders"; }
 static int back_on(void)                                   /* the knob is on Back */
 {
     if (mode == MODE_SETTINGS) return ssel < 0;
-    if (mode == MODE_PICK || mode == MODE_LOAD || mode == MODE_SAVE) return lsel < 0;
+    if (mode == MODE_PICK || mode == MODE_LOAD || mode == MODE_SAVE || mode == MODE_FOLDERS) return lsel < lfirst();
     return !mode && page >= 0 && sel < 0;
 }
 static uint16_t lrow_bg(int y, int s)                      /* a list row's background (selected: a box, a mark); its colour */
@@ -1989,7 +2002,7 @@ static uint16_t lrow_bg(int y, int s)                      /* a list row's backg
 /* the preset that shows at place i: its own, or while one is being moved, as it would be once dropped */
 static int list_src(int i)
 {
-    if (lmove < 0 || mode != MODE_LOAD) return i;
+    if (lmove < 0 || mode != MODE_LOAD || lsel < 0 || i < 0) return i;
     if (i == lsel) return lmove;
     if (!P->name(lsel)) return i == lmove ? lsel : i;
     if (lmove < lsel && i >= lmove && i < lsel) return i + 1;
@@ -2018,6 +2031,7 @@ static void list_row(int i)
     if (r < 0 || r >= LIST_ROWS || i >= P->count) return;
     int y = LROW_Y + r * LROW_H, s = lsel == i;
     uint16_t bg = lrow_bg(y, s);
+    if (i < 0) { text(14, y + 4, up_row(), s ? ACCENT : DIM, bg, F_BODY); return; }
     char num[4], buf[36];
     two(num, i + 1);
     text(14, y + 6, num, s ? ACCENT : DIM, bg, F_SMALL);
@@ -2048,18 +2062,33 @@ static void list_centre(int n)                             /* ltop: the list (n 
 {
     ltop = lsel - lrows() / 2;
     if (ltop > n - lrows()) ltop = n - lrows();
-    if (ltop < 0) ltop = 0;
+    if (ltop < lfirst()) ltop = lfirst();
+}
+static const char *list_title(void)
+{
+    return P->fold && P->fold->count() > 1 ? P->fold->name(P->fold->view()) : "Presets";
 }
 static void draw_list(void)
 {
     char right[24], *o = right;
     if (lmove >= 0) put(o, "Press: drop here");
-    else if (mode == MODE_LOAD) { int cur = P->current(); if (cur >= 0) { o = put_u(o, (uint32_t)cur + 1); o = put(o, " of "); put_u(o, (uint32_t)P->count); }   /* (v59h: was a fixed 20) */ else right[0] = 0; }
+    else if (mode == MODE_LOAD) { int cur = P->current(); if (cur >= 0) { o = put_u(o, (uint32_t)cur + 1); o = put(o, " of "); put_u(o, (uint32_t)(in_folder() ? P->fold->size(P->fold->view()) : P->count)); }   /* (v59h: was a fixed 20) */ else right[0] = 0; }
     else put(o, KO(UI_KO_ON) ? "Press: name it" : "SAVE again: store here");
-    title_line(lmove >= 0 ? "Move preset" : mode == MODE_LOAD ? "Presets" : "Save to", right);
+    title_line(lmove >= 0 ? "Move preset" : mode != MODE_LOAD ? "Save to" : list_title(), right);
     lcd_fill(0, LROW_Y, LCD_W, LCD_H - LROW_Y, BG);
     for (int i = ltop; i < ltop + LIST_ROWS; i++) list_row(i);
-    scrollbar(P->count, LIST_ROWS, ltop, LROW_Y, LROW_H);
+    scrollbar(P->count - lfirst(), LIST_ROWS, ltop - lfirst(), LROW_Y, LROW_H);
+}
+static void draw_folders(void)
+{
+    title_line(fmoving >= 0 ? "Move to" : "Folders", "");
+    lcd_fill(0, LROW_Y, LCD_W, LCD_H - LROW_Y, BG);
+    for (int i = ltop; i < ltop + LIST_ROWS && i < folders_n(); i++) {
+        int y = LROW_Y + (i - ltop) * LROW_H, s = lsel == i;
+        uint16_t bg = lrow_bg(y, s);
+        text(14, y + 4, folder_row(i), s ? ACCENT : TEXT, bg, F_BODY);
+    }
+    scrollbar(folders_n(), LIST_ROWS, ltop, LROW_Y, LROW_H);
 }
 static uint32_t list_hash(void)
 {
@@ -2091,6 +2120,7 @@ static void draw_name(void)
 {
     char t[24] = "Name for ";
     two(t + 9, nslot + 1);
+    if (nfold >= 0) put(t, nfold ? "Rename folder" : "New folder");
     int ko = KO(UI_KO_ON) != 0;
     title_line(t, ko ? "Hold: store" : "SAVE: store");
     lcd_fill(0, LROW_Y, LCD_W, LCD_H - LROW_Y, BG);
@@ -2112,14 +2142,22 @@ static const struct ui_param new_p = {new_title, &new_v, 0, 1, 1, UI_LIST, 0, la
 static void pick_open(const struct ui_param *p, int ret);
 /* v62: knob only: a hold on the Name page: Store / Delete letter / Back (SAVE, SYS and HOME there) */
 static volatile float nopt_v;
-static const char *lab_nopt(int i) { static const char *const t[3] = {"Store the preset", "Delete letter", "Back to the list"}; return t[i < 0 || i > 2 ? 0 : i]; }
+static const char *lab_nopt(int i) { static const char *const t[3] = {"Store", "Delete letter", "Back to the list"}; return t[i < 0 || i > 2 ? 0 : i]; }
 static const struct ui_param nopt_p = {"Preset name", &nopt_v, 0, 2, 1, UI_LIST, 0, lab_nopt};
 static void name_opts(void) { nopt_v = -1.0f; pick_open(&nopt_p, MODE_NAME); }   /* (-1: none marked as in use) */
 static void name_commit(void);
 static void name_cut(void);
+static void folders_open(int f);
+/* a folder's menu (the knob held on it) and the question before deleting one */
+static volatile float fopt_v;
+static const char *lab_fopt(int i) { static const char *const t[4] = {"Rename", "Move up", "Move down", "Delete"}; return t[i & 3]; }
+static const char *lab_fdel(int i) { return i ? "Cancel" : "Delete, keep presets"; }
+static struct ui_param fopt_p = {0, &fopt_v, 0, 3, 1, UI_LIST, 0, lab_fopt};
+static struct ui_param fdel_p = {0, &fopt_v, 0, 1, 1, UI_LIST, 0, lab_fdel};
 static void save_list_back(void)                           /* the Name page -> the save list, on its slot (the picker
                                                               may have had lsel) */
 {
+    if (nfold >= 0) { folders_open(nfold); return; }
     mode = MODE_SAVE; lsel = nslot; list_centre(P->count);
     need_full = 1;
 }
@@ -2216,10 +2254,12 @@ static void pick_open(const struct ui_param *p, int ret)
     need_full = 1;
 }
 static void pick_close(void) { mode = pick_ret; editing = 0; need_full = 1; }
+static void folder_name_open(int f);
 static void pick_input(int turn, int press, int back)
 {
     if (back || (press && lsel < 0)) {                     /* (v62b: Back pressed) */
         pick_close();
+        if (pick_param == &fopt_p || pick_param == &fdel_p) folders_open(ffold);
         if (pick_param == &new_p) {                        /* v59c: back to the preset list, on that slot */
             lsel = new_slot; list_centre(P->count);
         }
@@ -2233,6 +2273,21 @@ static void pick_input(int turn, int press, int back)
         if (lsel >= ltop + lrows()) ltop = lsel - lrows() + 1;
     }
     if (press) {
+        if (pick_param == &fopt_p || pick_param == &fdel_p) {
+            int k = lsel, f = ffold, n = P->fold->count();
+            mode = MODE_FOLDERS; need_full = 1;
+            if (pick_param == &fdel_p) {
+                if (!k && P->fold->remove(f)) message("Could not delete it", "");
+                folders_open(k ? f : 0);
+                return;
+            }
+            if (k == 0) { folder_name_open(f); return; }
+            if (k == 3) { fdel_p.name = P->fold->name(f); fopt_v = -1.0f; pick_open(&fdel_p, MODE_FOLDERS); return; }
+            int to = f + (k == 1 ? -1 : 1);
+            if (to >= 1 && to < n && !P->fold->reorder(f, to)) f = to;
+            folders_open(f);
+            return;
+        }
         if (pick_param == &nopt_p) {                       /* v62: the Name page's options */
             mode = MODE_NAME; editing = 0; need_full = 1;
             if (lsel == 0) name_commit();
@@ -2623,6 +2678,7 @@ static void draw_all(void)
     else if (mode == MODE_SETTINGS) { draw_settings(); h_info = set_hash(); }   /* (rows: h_srow) */
     else if (mode == MODE_PICK) { draw_pick(); h_list = pick_hash(); }
     else if (mode == MODE_LOAD || mode == MODE_SAVE) { draw_list(); h_list = list_hash(); }
+    else if (mode == MODE_FOLDERS) { draw_folders(); h_list = list_hash(); }
     else if (page < 0) {                                  /* Home (and moving a block) */
         ph_track();
         if (ph()) { ph_top(); h_name = ph_top_hash(); ph_strip(); h_strip = ph_strip_hash(); h_ntiles = layout_sig(); }
@@ -2674,7 +2730,8 @@ void ui_init(const struct ui_block *blocks, int n)
 
 static void list_open(int m)
 {
-    lmove = -1;
+    lmove = -1; nfold = -1; fmoving = -1;
+    if (P->fold) P->fold->open(-1);
     int cur = P->current();
     mode = m; editing = 0;
     lsel = cur >= 0 ? cur : 0;
@@ -2684,14 +2741,20 @@ static void list_open(int m)
     need_full = 1;
     draw_all();
 }
-static void to_home(void) { lmove = -1; mode = 0; page = -1; editing = 0; need_full = 1; }   /* Home, as it was (sel kept) */
+static void to_home(void)
+{
+    lmove = -1; fmoving = -1; nfold = -1; mode = 0; page = -1; editing = 0; need_full = 1;
+    if (P && P->fold) P->fold->open(-1);
+}   /* Home, as it was (sel kept) */
 static void list_close(void) { to_home(); draw_all(); }
 static void list_move(int turn)
 {
     lsel += turn;
     if (lsel < LO()) lsel = LO();
-    if (lsel >= P->count) lsel = P->count - 1;
-    if (lsel < ltop) ltop = lsel < 0 ? 0 : lsel;
+    int last = P->count - 1;
+    if (lmove >= 0 && in_folder() && !P->name(last)) last--;   /* (a folder: not past its end) */
+    if (lsel > last) lsel = last;
+    if (lsel < ltop) ltop = lsel < lfirst() ? lfirst() : lsel;
     if (lsel >= ltop + LIST_ROWS) ltop = lsel - LIST_ROWS + 1;
     if (mode == MODE_LOAD && lmove < 0 && PF.list_load && lsel >= 0 && P->name(lsel) && lsel != P->current()) P->load(lsel);   /* as you turn */
 #ifdef OPENSTOMP_CUSTOM_HOME
@@ -2702,8 +2765,68 @@ static void list_move(int turn)
     draw_list(); h_list = list_hash();
 }
 
+static void folder_name_open(int f)                        /* 0: a new one */
+{
+    const char *nm = f ? P->fold->name(f) : "";
+    int k = 0;
+    for (; k < NAME_LEN && nm[k]; k++) nbuf[k] = nm[k];
+    for (; k < NAME_LEN; k++) nbuf[k] = ' ';
+    nbuf[NAME_LEN] = 0;
+    nfold = f; ncur = 0; mode = MODE_NAME; need_full = 1;
+    draw_all();
+}
+static void folders_open(int sel_)                         /* the folders, the knob on sel_ */
+{
+    mode = MODE_FOLDERS; nfold = -1; editing = 0;
+    lsel = sel_ < folders_n() ? sel_ : 0;
+    list_centre(folders_n());
+    need_full = 1;
+    draw_all();
+}
+static void folder_press(void)
+{
+    if (lsel >= P->fold->count()) { folder_name_open(0); return; }
+    if (fmoving >= 0) {                                    /* a preset sent there */
+        int i = fmoving, f = lsel;
+        fmoving = -1;
+        int same = f == P->fold->view();
+        int e = same ? 0 : P->fold->take(i, f);
+        mode = MODE_LOAD; lsel = i < P->count ? i : P->count - 1; list_centre(P->count); need_full = 1;
+        draw_all();
+        if (e) message("Could not move the preset", "");
+        else if (!same) message("Moved to ", P->fold->name(f));
+        return;
+    }
+    P->fold->open(lsel);
+    mode = MODE_LOAD;
+    int cur = P->current();
+    lsel = cur >= 0 ? cur : 0;
+    list_centre(P->count);
+    need_full = 1;
+    draw_all();
+}
+static void folders_input(int turn, int press, int back)
+{
+    if (back || (press && lsel < 0)) {                     /* back to the list (a move: given up) */
+        fmoving = -1;
+        mode = MODE_LOAD; lsel = -1; list_centre(P->count); need_full = 1;
+        draw_all();
+        return;
+    }
+    if (turn) {
+        lsel += turn;
+        if (lsel < LO()) lsel = LO();
+        if (lsel >= folders_n()) lsel = folders_n() - 1;
+        if (lsel < ltop) ltop = lsel < 0 ? 0 : lsel;
+        if (lsel >= ltop + LIST_ROWS) ltop = lsel - LIST_ROWS + 1;
+    }
+    if (press) folder_press();
+    else redraw();
+}
+static int folder_held(void) { return mode == MODE_FOLDERS && fmoving < 0 && lsel >= 1 && lsel < P->fold->count(); }
 static void name_open(int i)
 {
+    nfold = -1;
     const char *nm = P->current() >= 0 ? P->name(P->current()) : 0;
     char def[12] = "Preset ";
     if (!nm) nm = P->name(i);
@@ -2767,6 +2890,15 @@ static void name_commit(void)
     int k = 0;
     for (int i = s; i < n; i++) buf[k++] = nbuf[i];
     buf[k] = 0;
+    if (nfold >= 0) {
+        if (!k) return;
+        int f = nfold;
+        if (!f) f = P->fold->create(buf);
+        else if (P->fold->rename(f, buf)) f = -1;
+        folders_open(f < 0 ? 0 : f);
+        if (f < 0) message("Could not save the folder", "");
+        return;
+    }
     two(num, nslot + 1);
     if (!k) { char *o = put(buf, "Preset "); put(o, num); }
     int e = P->save(nslot, buf);
@@ -2785,6 +2917,11 @@ static void move_drop(void)
 {
     int from = lmove;
     lmove = -1;
+    if (lsel < 0) {                                        /* "Move to folder..." */
+        fmoving = from;
+        folders_open(P->fold->view());
+        return;
+    }
     if (from != lsel) {
         message("Moving...", "");
         ui_refresh();
@@ -2798,6 +2935,7 @@ static void move_drop(void)
 static void list_press(void)
 {
     char num[4];
+    if (lsel < 0) { if (lfirst() < 0 && lsel == -1) folders_open(P->fold->view()); return; }
     two(num, lsel + 1);
     if (mode == MODE_LOAD) {
         if (!P->name(lsel) && P->create) {
@@ -3359,7 +3497,7 @@ int ui_quick_save(void)
     if (suspended || !P || mode == MODE_NAME) return 0;
     if (qsave_open == 2) return 1;
     qsave_open = 0; need_full = 1;
-    if (mode == MODE_MOVE || mode == MODE_SAVE) to_home();
+    if (mode == MODE_MOVE || mode == MODE_SAVE || mode == MODE_LOAD || mode == MODE_FOLDERS) to_home();
     if (mode == MODE_SETTINGS && ppage == 2) settings_close();   /* (the menu a held knob opened) */
     editing = 0;
     if (P->current() < 0) list_open(MODE_SAVE);            /* (no preset in use: which slot?) */
@@ -3435,12 +3573,13 @@ void ui_input(int turn, int press, int back)
     if (mode && lmove >= 0) {                              /* (reordering) */
         if (turn) list_move(turn);
         if (back) { lsel = lmove; lmove = -1; list_centre(P->count); need_full = 1; }
-        else if (press) move_drop();
+        else if (press) { move_drop(); if (mode == MODE_FOLDERS) return; }
         redraw();
         return;
     }
+    if (mode == MODE_FOLDERS) { folders_input(turn, press, back); return; }
     if (mode) {
-        if (back || (press && lsel < 0)) { list_close(); return; }   /* (v62b: Back pressed) */
+        if (back || (press && lsel < lfirst())) { list_close(); return; }   /* (v62b: Back pressed) */
         if (turn) list_move(turn);
         if (press) list_press();
         return;
@@ -3684,7 +3823,7 @@ static int ko_hold(void) { return menu_hold() || (KO(UI_KO_ON) && !(mode == 0 &&
 int ui_hold_is_back(void)
 {
     return !suspended && KO(UI_KO_ON) && ko_hold() && !menu_hold() && mode != MODE_NAME
-        && !(mode == MODE_LOAD && (lmove >= 0 || list_movable()))
+        && !(mode == MODE_LOAD && (lmove >= 0 || list_movable())) && !folder_held()
         && !(home_hold() && !placeholder(sel) && posof(sel) >= 0);
 }
 #else
@@ -3696,12 +3835,18 @@ static int ko_hold(void)                                   /* v62: knob only: a 
     return 1;                                              /* elsewhere Back (the Name page: its options) */
 }
 #endif
-int ui_wants_hold(void) { return !suspended && (list_movable() || home_hold() || pick_row_held() != 0 || ko_hold() || mark_hold()); }
+int ui_wants_hold(void) { return !suspended && (list_movable() || folder_held() || home_hold() || pick_row_held() != 0 || ko_hold() || mark_hold()); }
 int ui_menu_home(void) { return !suspended && KO(UI_KO_ON) && MG && mode == 0 && page < 0; }
 void ui_menu(void) { if (ui_menu_home()) { menu_open(); draw_all(); } }
 void ui_hold(void)
 {
     if (suspended) return;
+    if (folder_held()) {                                   /* a folder's menu */
+        ffold = lsel; fopt_p.name = P->fold->name(ffold); fopt_v = -1.0f;
+        pick_open(&fopt_p, MODE_FOLDERS);
+        draw_all();
+        return;
+    }
     if (list_movable()) {                                  /* a saved preset in the list: move it */
         lmove = lsel;
         need_full = 1;
@@ -3959,6 +4104,7 @@ void ui_refresh(void)
 {
     if (suspended) return;
     ui_ticks++;
+    if (P && P->fold && (mode == 0 || mode == MODE_MOVE || mode == MODE_SETTINGS)) P->fold->open(-1);   /* (list left) */
     if (ph_pend >= 0 && --ph_wait <= 0) ph_load();         /* #79: the knob rested */
     page_clamp();                                          /* (a type change from a preset / scene / CC) */
 #ifdef OPENSTOMP_CUSTOM_HOME
@@ -3977,6 +4123,10 @@ void ui_refresh(void)
     if (mode == MODE_SETTINGS) {
         if (changed(&h_info, set_hash())) draw_settings();
         else settings_rows(0);
+        return;
+    }
+    if (mode == MODE_FOLDERS) {
+        if (changed(&h_list, list_hash())) draw_folders();
         return;
     }
     if (mode == MODE_LOAD || mode == MODE_SAVE) {
@@ -4040,7 +4190,7 @@ UI_COLD const char *ui_state(void)
     static char s[40];
     char *o = s;
     if (mode) {
-        static const char *const mname[] = {"", "presets:", "save:", "name:", "move:", "settings:", "pick:"};   /* a table, not ?: */
+        static const char *const mname[] = {"", "presets:", "save:", "name:", "move:", "settings:", "pick:", "", "", "folders:"};   /* a table, not ?: */
         static const char *const pgname[3] = {"", "preset:", "menu:"};   /* (v62: the menu) */
         o = put(o, ppage && mode == MODE_SETTINGS ? pgname[ppage] : mname[mode]);   /* (see tests/emu_flash.py: Unicorn's IT-block quirk) */
         if (back_on()) { put(o, "back"); return s; }      /* v62b: the knob on Back */

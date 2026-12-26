@@ -172,7 +172,7 @@ p.call("ui_go_home")
 
 # -- build 189: a preset saved with "_" in its name --
 p.mu.mem_write(g.BUF, b"Heaven_s_Psychedelic_Od\0")
-check("save", p.call("p_save", 20, g.BUF) == 0)
+check("save", p.call("p_save_named", 20, g.BUF) == 0)
 names = sym["preset_names"] + 24 * 20
 got = bytes(mu.mem_read(names, 24)).split(b"\0")[0]
 check("its name reads with spaces", got == b"Heaven s Psychedelic Od", str(got))
