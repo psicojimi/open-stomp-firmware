@@ -1259,24 +1259,50 @@ __attribute__((noinline)) void fb_rframe_aa(uint16_t *fb, int x, int y, int w, i
     fb_rbox_aa(fb, x + t, y + t, w - 2 * t, h - 2 * t, (r > t ? r - t : 0), fill);
 }
 
-UI_CUSTOM_COLD static void draw_perf_gear_btn(uint16_t *fb, int gx, int gy, bool gfoc, const ui_custom_theme_t *t)
+/* The preset options' gear in s x s px at (x, y), anti-aliased (4 x 4 samples a pixel): 8 teeth, a body, a hole */
+__attribute__((noinline)) static void draw_gear(uint16_t *fb, int x, int y, int s, uint16_t c)
 {
-    static const uint16_t ic14_g[14] = {
-        0x0180, 0x0180, 0x13C8, 0x1FF8, 0x0E70, 0x0C30, 0x381C,
-        0x381C, 0x0C30, 0x0E70, 0x1FF8, 0x13C8, 0x0180, 0x0180
-    };
-    int r = (cur_style == UI_CSTYLE_BRUTAL) ? 0
+    static const signed char UI_CUSTOM_RO ax[8] = {16, 11, 0, -11, -16, -11, 0, 11}, ay[8] = {0, 11, 16, 11, 0, -11, -16, -11};
+    const int hole = 25 * s / 20, body = 54 * s / 20, out = 79 * s / 20, half = 15 * s / 20 * 16;   /* (1/8 px) */
+    for (int py = 0; py < s; py++)
+        for (int px = 0; px < s; px++) {
+            int cv = 0;
+            for (int sy = 0; sy < 4; sy++)
+                for (int sx = 0; sx < 4; sx++) {
+                    int dx = (px * 4 + sx) * 2 + 1 - s * 4, dy = (py * 4 + sy) * 2 + 1 - s * 4;
+                    int r2 = dx * dx + dy * dy, in = 0;
+                    if (r2 < hole * hole) continue;
+                    if (r2 <= body * body) in = 1;
+                    else if (r2 <= out * out)
+                        for (int k = 0; k < 8 && !in; k++) {
+                            int along = dx * ax[k] + dy * ay[k], across = dx * ay[k] - dy * ax[k];
+                            if (along > 0 && across < half && across > -half) in = 1;
+                        }
+                    cv += in;
+                }
+            if (cv) {
+                uint16_t *d = &fb[(y + py) * UI_CUSTOM_W + x + px];
+                *d = cv >= 16 ? c : blend565(*d, c, cv * 16);
+            }
+        }
+}
+
+/* The gear's button, sz x sz px */
+__attribute__((noinline)) static void draw_perf_gear_btn(uint16_t *fb, int gx, int gy, int sz, bool gfoc, const ui_custom_theme_t *t)
+{
+    int r = (cur_style == UI_CSTYLE_BRUTAL || style_is(STY_SQUARE)) ? 0
           : (cur_style == UI_CSTYLE_GHIBLI) ? 2
           : (cur_style == UI_CSTYLE_SOFT || cur_style == UI_CSTYLE_GLASS) ? 6 : 4;
-    uint16_t gc = gfoc ? t->accent : t->muted;
     if (cur_style != UI_CSTYLE_STOCK)
-        fb_card_box(fb, gx, gy, 20, 20, r, t->surface, gfoc ? t->accent : t->border, 1);
-    for (int row = 0; row < 14; row++)
-        for (int col = 0; col < 14; col++)
-            if (ic14_g[row] & (1u << (13 - col))) fb_px(fb, gx + 3 + col, gy + 3 + row, gc);
+        fb_card_box(fb, gx, gy, sz, sz, r, t->surface, gfoc ? t->accent : t->border, 1);
+    draw_gear(fb, gx + 2, gy + 2, sz - 4, gfoc ? t->accent : t->text);
     if (gfoc)
-        fb_draw_rrect(fb, gx - 2, gy - 2, 24, 24, r ? r + 1 : 0, t->accent, 2);
+        fb_draw_rrect(fb, gx - 2, gy - 2, sz + 4, sz + 4, r ? r + 1 : 0, t->accent, 2);
 }
+
+/* The knob shown: the gear takes this much of the preset's row, at the right of the name (0: hidden, the name has it) */
+#define GEAR_BTN 28
+static int gear_room(const ui_custom_home_state_t *st) { return st->has_preset_page && st->perf_focus ? GEAR_BTN + 6 : 0; }
 
 __attribute__((noinline)) static void render_stock_perf_home(uint16_t *fb, const ui_custom_home_state_t *st,
                                                            const ui_custom_theme_t *t)
@@ -1295,53 +1321,56 @@ __attribute__((noinline)) static void render_stock_perf_home(uint16_t *fb, const
     if (st->edited_word && st->preset_edited)
         fb_draw_aa(fb, st->has_menu_icon ? 34 : 8, 1, "Edited", t->accent, &font_small);
 
-    if (st->has_preset_page)
-        draw_perf_gear_btn(fb, st->show_scenes ? 214 : 288, 22, st->perf_focus == 4, t);
-    if (st->show_scenes) {
-        bool selected = st->perf_focus == 2 || st->perf_focus == 3;
-        if (selected)
-            fb_rframe_aa(fb, 238, 19, 75, 26, 6, 2, t->accent,
-                         st->perf_focus == 3 ? blend565(t->bg, t->accent, 80) : t->bg);
-        for (int i = 0; i < 4; i++) {
-            int x = 243 + i * 17;
-            bool active = st->active_scene == i;
-            buf[0] = (char)('1' + i);
-            buf[1] = '\0';
-            fb_rbox_aa(fb, x, 22, 14, 20, 3, active ? t->accent : t->surface);
-            fb_draw_aa_centered(fb, x + 7, 22 + (20 - font_small.height) / 2, buf,
-                                active ? ink_on_acc : t->muted, &font_small);
-        }
-    }
-
     if (st->preset_num) {
         c_put_pad2(buf, st->preset_num);
-        fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, 34, buf, t->accent, &font_title);
+        fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, 30, buf, t->accent, &font_title);
     }
 
     const char *name = st->name[0] ? st->name : "No preset";
     bool star = st->preset_edited && !st->edited_word;
-    int maxw = UI_CUSTOM_W - 24 - (star ? fb_measure_aa("*", &font_huge) + 2 : 0);
+    const int gr = gear_room(st);
+    int maxw = UI_CUSTOM_W - (gr ? GEAR_BTN + 30 : 24) - (star ? fb_measure_aa("*", &font_huge) + 2 : 0);
     const struct lcd_font *f = st->name_size == 2 ? &font_title
                              : st->name_size == 1 ? &font_big : &font_huge;
     if (f == &font_huge && fb_measure_aa(name, f) > maxw) f = &font_big;
     if (f == &font_big && fb_measure_aa(name, f) > maxw) f = &font_title;
+    if (f == &font_title && fb_measure_aa(name, f) > maxw) f = &font_body;
     int tw = fb_measure_aa(name, f);
     if (tw > maxw) tw = maxw;
     int total = tw + (star ? fb_measure_aa("*", f) + 2 : 0);
     int nx = (UI_CUSTOM_W - total) / 2;
-    int ny = 64 + (56 - f->height) / 2 + (f == &font_huge ? 0 : 3);
+    if (gr && nx + total > UI_CUSTOM_W - GEAR_BTN - 22) nx = UI_CUSTOM_W - GEAR_BTN - 22 - total;   /* (long: left) */
+    const int by = st->show_bar ? 56 : 60;
+    int ny = by + (46 - f->height) / 2 + (f == &font_huge ? 0 : 3);
     if (st->perf_focus == 1)
-        fb_rframe_aa(fb, nx - 10, 64, total + 20, 56, 10, 2, t->accent, t->bg);
+        fb_rframe_aa(fb, nx - 10, by, total + 20, 46, 10, 2, t->accent, t->bg);
+    if (gr) draw_perf_gear_btn(fb, UI_CUSTOM_W - 8 - GEAR_BTN, by + (46 - GEAR_BTN) / 2, GEAR_BTN, st->perf_focus == 4, t);
     fb_draw_aa_max(fb, nx, ny, name, st->preset_num ? t->text : t->dim, f, maxw);
     if (star)
         fb_draw_aa_max(fb, nx + tw + 2, ny, "*", t->accent, f, 0);
 
-    if (st->show_scenes && !st->preset_pending) {
-        c_put(buf, st->scene_name[st->active_scene & 3u]);
-        fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, 126, buf, t->muted, &font_body);
+    const int sx = 8, sy = st->show_scenes ? (st->show_bar ? 108 : 118) : (st->show_bar ? 128 : 144);
+    const int sw = UI_CUSTOM_W - 16, sh = 42, ym = sy + sh / 2;
+    if (st->show_scenes) {
+        const int cy = st->show_bar ? 158 : 172;
+        if (st->perf_focus == 2 || st->perf_focus == 3)
+            fb_rframe_aa(fb, 86, cy - 4, 148, 30, 8, 2, t->accent,
+                         st->perf_focus == 3 ? blend565(t->bg, t->accent, 80) : t->bg);
+        for (int i = 0; i < 4; i++) {
+            int x = 91 + i * 36;
+            bool active = st->active_scene == i;
+            buf[0] = (char)('1' + i);
+            buf[1] = '\0';
+            fb_rbox_aa(fb, x, cy, 30, 22, 5, active ? t->accent : t->surface);
+            fb_draw_aa_centered(fb, x + 15, cy + (22 - font_small.height) / 2, buf,
+                                active ? ink_on_acc : t->muted, &font_small);
+        }
+        if (!st->preset_pending) {
+            c_put(buf, st->scene_name[st->active_scene & 3u]);
+            fb_draw_aa_centered(fb, UI_CUSTOM_W / 2, cy + (st->show_bar ? 28 : 32), buf, t->muted, &font_body);
+        }
     }
 
-    const int sx = 8, sy = 158, sw = UI_CUSTOM_W - 16, sh = 42, ym = sy + sh / 2;
     bool focused = st->perf_focus == 6;
     if (focused) fb_rframe_aa(fb, sx, sy, sw, sh, 10, 2, t->accent, t->surface);
     else fb_rbox_aa(fb, sx, sy, sw, sh, 10, t->surface);
@@ -1350,7 +1379,7 @@ __attribute__((noinline)) static void render_stock_perf_home(uint16_t *fb, const
 
     int n = st->block_count > UI_CUSTOM_MAX_BLOCKS ? UI_CUSTOM_MAX_BLOCKS : st->block_count;
     if (st->has_split) {
-        draw_perf_split_strip(fb, st, t, ink_on_acc, 179);
+        draw_perf_split_strip(fb, st, t, ink_on_acc, sy + 21);
     } else if (!n) {
         fb_draw_aa_centered(fb, 152, ym - font_small.height / 2, "No blocks", t->muted, &font_small);
     } else {
@@ -1699,9 +1728,10 @@ UI_CUSTOM_FAST static void render_polished_perf_home(uint16_t *fb, const ui_cust
     /* the bands, from the bottom up: footswitches (unless off), chain, scenes; the preset takes the rest */
     const int m = brutal ? 0 : 8, W = UI_CUSTOM_W - 2 * m, R = brutal ? 0 : 12, g = brutal ? -1 : 6;
     const int fh = brutal ? 44 : 40, end = brutal ? UI_CUSTOM_H : 234, fy = end - fh;
-    const int ch = st->has_split ? 50 : 42, cy = (st->show_bar ? fy - g : end) - ch;
-    const int sh = 28, sy = cy - g - sh;
-    const int hy = brutal ? 29 : 33, hh = (st->show_scenes ? sy : cy) - g - hy;
+    const int bottom = st->show_bar ? fy - g : end;
+    const int sh = 28, sy = bottom - sh;
+    const int ch = st->has_split ? 50 : 42, cy = (st->show_scenes ? sy - g : bottom) - ch;
+    const int hy = brutal ? 29 : 33, hh = cy - g - hy;
     const uint8_t foc = st->perf_focus;
 
     ui_style_backdrop(fb, t);
@@ -1724,7 +1754,9 @@ UI_CUSTOM_FAST static void render_polished_perf_home(uint16_t *fb, const ui_cust
         if (word)
             fb_draw_aa_centered(fb, bx + bw / 2, fb_aa_vcenter_y(by + nh + 2, 14, &font_small), ui_case(st->edited_txt), t->accent, &font_small);
         int nx = bx + bw + 11;
-        draw_name_fit(fb, nx, hy + 3, m + W - 8 - nx, hh - 6, st->name[0] ? st->name : "No preset",
+        const int gr = gear_room(st);
+        if (gr) draw_perf_gear_btn(fb, m + W - 8 - GEAR_BTN, hy + (hh - GEAR_BTN) / 2, GEAR_BTN, foc == 4u, t);
+        draw_name_fit(fb, nx, hy + 3, m + W - 8 - nx - gr, hh - 6, st->name[0] ? st->name : "No preset",
                       st->preset_edited && !word, st->name_size, t);
     }
 
@@ -1845,8 +1877,10 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         return;
     }
     char buf[24];
-    /* no footswitch bar: the rest moves down into its place */
-    const int d1 = st->show_bar ? 0 : 8, d2 = st->show_bar ? 0 : 18, d3 = st->show_bar ? 0 : 28;
+    /* the preset, the chain, the scenes, the footswitches; without one of the last two the rest moves down */
+    const int d1 = st->show_bar ? 0 : 8;
+    const int cy = st->show_scenes ? (st->show_bar ? 105 : 120) : (st->show_bar ? 126 : 144);
+    const int sc_y = st->show_bar ? 165 : 188;
     uint16_t ink_on_acc = (t->is_light && t->is_mono) ? t->surface
                         : (t->is_light ? UI_RGB565(0xFF, 0xFF, 0xFF) : t->bg);
     fb_fill_rect(fb, 0, 0, UI_CUSTOM_W, UI_CUSTOM_H, t->bg);
@@ -1884,7 +1918,13 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
     {
         uint16_t num_c = st->preset_pending ? t->amber : t->accent;
         uint16_t sh_c = UI_RGB565(0x0D, 0x0C, 0x14);
-        if (st->preset_num >= 100u) {
+        if (cur_style == UI_CSTYLE_AEON) {                 /* (narrow: the name has the width) */
+            if (st->preset_num >= 100u) c_put_u(buf, st->preset_num);
+            else if (st->preset_num > 0) c_put_pad2(buf, st->preset_num);
+            else c_put(buf, "--");
+            int sc = st->preset_num >= 100u ? 4 : 5;
+            fb_draw_text_centered(fb, 40, d1 + 65 - 7 * sc / 2 - (st->preset_pending ? 8 : 0), buf, num_c, sc);
+        } else if (st->preset_num >= 100u) {
             c_put_u(buf, st->preset_num);
             int ny = d1 + (st->preset_pending ? 38 : 44);
             if (cur_style == UI_CSTYLE_GHIBLI && !t->is_light) fb_draw_text(fb, 8, ny + 2, buf, sh_c, 5);
@@ -1897,13 +1937,13 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
             fb_draw_text(fb, 9, ny, buf, num_c, 7);
         }
         if (st->preset_pending) {
-            fb_card_box(fb, 8, 84 + d1, 74, 16, 3, t->amber_dark, t->amber, 1);
-            fb_draw_aa_centered(fb, 45, fb_aa_vcenter_y(84 + d1, 16, &font_small), "WAIT...", t->amber, &font_small);
+            fb_card_box(fb, 8, 84 + d1, 66, 16, 3, t->amber_dark, t->amber, 1);
+            fb_draw_aa_centered(fb, 41, fb_aa_vcenter_y(84 + d1, 16, &font_small), "WAIT...", t->amber, &font_small);
         }
     }
 
     {
-        int box_x = (st->preset_num >= 100u) ? 98 : 94;
+        int box_x = cur_style == UI_CSTYLE_AEON ? 78 : (st->preset_num >= 100u) ? 98 : 94;
         int box_w = 314 - box_x;
         bool hfoc = (st->perf_focus == 1u);
         if (cur_style == UI_CSTYLE_GHIBLI) {
@@ -1919,19 +1959,21 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
             fb_card_box(fb, box_x, 31 + d1, box_w, 69, 4, t->surface, t->accent, 2);
         }
 
-        int nx = box_x + 10, nw = box_w - 20;
-        const char *l1 = st->name_line1, *l2 = st->name_line2;
         const bool gho = cur_style == UI_CSTYLE_GHIBLI;
-        const int mx = st->name_size == 2 ? 2 : gho ? (st->name_size == 1 ? 4 : 3) : (st->name_size == 1 ? 3 : 4);
+        const int gr = gear_room(st), pad = gho ? 10 : 7;
+        const int nx = box_x + pad, nw = box_w - 2 * pad - gr + (gr ? 4 : 0);
+        const char *l1 = st->name_line1, *l2 = st->name_line2;
+        const int mx = st->name_size == 2 ? 2 : st->name_size == 1 ? 4 : 3;
+        if (!gho && st->name[0] && fb_measure_text(st->name, mx) <= nw) l1 = st->name, l2 = "";   /* (one line) */
         int l1_end = nx, star_y = 39 + d1;
 
         if (!l2[0]) {
             const char *ln = l1[0] ? l1 : "NO PRESET";
             bool s4 = mx >= 4 && fb_measure_text(ln, 4) <= nw;
-            star_y = d1 + (s4 ? 51 : (fb_measure_text(ln, 3) <= nw ? 54 : 53));
+            star_y = d1 + (s4 ? 51 : (fb_measure_text(ln, 3) <= nw ? 55 : 58));
             l1_end = draw_hero_line(fb, nx, star_y, nw, ln, t->text, mx);
         } else {
-            int l2_lim = hfoc && gho ? (nw - 42) : nw;
+            int l2_lim = hfoc && gho && !gr ? (nw - 42) : nw;
             bool both4 = mx >= 4 && fb_measure_text(l1, 4) <= nw && fb_measure_text(l2, 4) <= l2_lim;
             int m2 = both4 ? 4 : mx > 3 ? 3 : mx;
             l1_end = draw_hero_line(fb, nx, d1 + (both4 ? 34 : 38), nw, l1, t->text, m2);
@@ -1940,64 +1982,29 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         }
 
         if (st->preset_edited && st->edited_word)
-            fb_draw_aa(fb, 8, fb_aa_vcenter_y(104 + d2, 26, &font_small), st->edited_txt, gho ? t->amber : t->accent, &font_small);
+            fb_draw_aa(fb, 8, fb_aa_vcenter_y(st->show_scenes ? sc_y : 100 + d1, 26, &font_small), st->edited_txt, gho ? t->amber : t->accent, &font_small);
         else if (st->preset_edited) {
-            int sx = (l1_end < 292) ? (l1_end + 6) : 292;
+            int lim = gr ? 268 : 298, sx = (l1_end + 3 < lim) ? (l1_end + 3) : lim;
             fb_draw_char(fb, sx, star_y, '*', (cur_style == UI_CSTYLE_GHIBLI) ? t->amber : t->accent, 2);
         }
-        if (hfoc && cur_style == UI_CSTYLE_GHIBLI) {
+        if (gr) draw_perf_gear_btn(fb, 314 - gr, 65 + d1 - GEAR_BTN / 2, GEAR_BTN, st->perf_focus == 4u, t);
+        if (hfoc && !gr && cur_style == UI_CSTYLE_GHIBLI) {
             fb_draw_char(fb, box_x + box_w - 18, 40 + d1, '>', t->amber, 2);
         }
     }
 
-    /* 3. Centered Scenes Strip (S1..S4) + Preset Settings Gear (visible only when selecting) */
-    {
-        const int sc_w = 36, sc_gap = 5, sc_y = 104 + d2, sc_h = 26;
-        const int sc_tot = 4 * sc_w + 3 * sc_gap;
-        const int sc_x0 = (UI_CUSTOM_W - sc_tot) / 2;
-        if (st->perf_focus == 2u && st->show_scenes) {
-            fb_draw_rrect(fb, sc_x0 - 3, sc_y - 2, sc_tot + 6, sc_h + 4, 5, t->accent, 2);
-        }
-        if (st->show_scenes) {
-            static const char *const UI_CUSTOM_RO sc_labels[4] = { "S1", "S2", "S3", "S4" };
-            bool sc_pick = (st->perf_focus == 3u);
-            for (int i = 0; i < 4; i++) {
-                int sx = sc_x0 + i * (sc_w + sc_gap);
-                bool act = ((int)st->active_scene == i);
-                int ty = fb_aa_vcenter_y(sc_y, sc_h, &font_small);
-                if (act) {
-                    if (cur_style == UI_CSTYLE_GHIBLI) {
-                        fb_card_box(fb, sx, sc_y, sc_w, sc_h, 2, t->accent, sc_pick ? t->text : t->bg, sc_pick ? 2 : 1);
-                        fb_draw_aa_centered(fb, sx + sc_w / 2, ty, sc_labels[i], ink_on_acc, &font_small);
-                    } else {
-                        fb_card_box(fb, sx, sc_y, sc_w, sc_h, 4, sc_pick ? t->accent : t->amber_dark,
-                                    sc_pick ? t->text : ((st->perf_focus == 2u) ? t->accent : t->amber), 2);
-                        fb_draw_aa_centered(fb, sx + sc_w / 2, ty, sc_labels[i],
-                                            sc_pick ? ink_on_acc : t->text, &font_small);
-                    }
-                } else {
-                    fb_card_box(fb, sx, sc_y, sc_w, sc_h, cur_style == UI_CSTYLE_GHIBLI ? 2 : 4, t->surface, t->border, 1);
-                    fb_draw_aa_centered(fb, sx + sc_w / 2, ty, sc_labels[i], t->muted, &font_small);
-                }
-            }
-        }
-    }
-    if (st->has_preset_page && st->perf_focus != 0u) {
-        draw_perf_gear_btn(fb, 288, 107 + d2, st->perf_focus == 4u, t);
-    }
-
-    /* 4. Compact Chain Strip (y = 138..190, h = 52; outline only when focused) */
+    /* 3. Compact Chain Strip (h = 52; outline only when focused) */
     if (st->perf_focus == 6u) {
-        fb_card_box(fb, 6, 138 + d3, UI_CUSTOM_W - 12, 52, cur_style == UI_CSTYLE_GHIBLI ? 2 : 6,
+        fb_card_box(fb, 6, cy, UI_CUSTOM_W - 12, 52, cur_style == UI_CSTYLE_GHIBLI ? 2 : 6,
                     t->surface, t->accent, 2);
     }
 
     if (st->block_count == 0) {
-        fb_card_box(fb, 102, 153 + d3, 116, 22, 4, t->surface, st->perf_focus == 6u ? t->accent : t->dim, 1);
-        fb_draw_aa_centered(fb, 160, fb_aa_vcenter_y(153 + d3, 22, &font_small), "EMPTY CHAIN",
+        fb_card_box(fb, 102, cy + 15, 116, 22, 4, t->surface, st->perf_focus == 6u ? t->accent : t->dim, 1);
+        fb_draw_aa_centered(fb, 160, fb_aa_vcenter_y(cy + 15, 22, &font_small), "EMPTY CHAIN",
                             st->perf_focus == 6u ? t->accent : t->dim, &font_small);
     } else if (st->has_split) {
-        draw_perf_split_strip(fb, st, t, ink_on_acc, 164 + d3);
+        draw_perf_split_strip(fb, st, t, ink_on_acc, cy + 26);
     } else {
         int n = st->block_count > UI_CUSTOM_MAX_BLOCKS ? UI_CUSTOM_MAX_BLOCKS : st->block_count;
         int pill_w = 34, pill_gap = 4, pill_h = 22;
@@ -2007,13 +2014,13 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         }
         int total_w = n * pill_w + (n - 1) * pill_gap;
         int start_x = (UI_CUSTOM_W - total_w) / 2;
-        int py = 153 + d3;
+        int py = cy + 15;
         if (n > 1) {
             if (cur_style == UI_CSTYLE_GHIBLI) {
                 for (int wx = start_x + pill_w / 2; wx < start_x + total_w - pill_w / 2; wx += 4)
-                    fb_fill_rect(fb, wx, 163 + d3, 2, 2, t->dim);
+                    fb_fill_rect(fb, wx, cy + 25, 2, 2, t->dim);
             } else {
-                fb_hline(fb, start_x + pill_w / 2, 164 + d3, total_w - pill_w, t->border);
+                fb_hline(fb, start_x + pill_w / 2, cy + 26, total_w - pill_w, t->border);
             }
         }
         for (int i = 0; i < n; i++) {
@@ -2051,6 +2058,38 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         }
     }
 
+    /* 4. Centered Scenes Strip (S1..S4), under the chain */
+    {
+        const int sc_w = 36, sc_gap = 5, sc_h = 26;
+        const int sc_tot = 4 * sc_w + 3 * sc_gap;
+        const int sc_x0 = (UI_CUSTOM_W - sc_tot) / 2;
+        if (st->perf_focus == 2u && st->show_scenes) {
+            fb_draw_rrect(fb, sc_x0 - 3, sc_y - 2, sc_tot + 6, sc_h + 4, 5, t->accent, 2);
+        }
+        if (st->show_scenes) {
+            static const char *const UI_CUSTOM_RO sc_labels[4] = { "S1", "S2", "S3", "S4" };
+            bool sc_pick = (st->perf_focus == 3u);
+            for (int i = 0; i < 4; i++) {
+                int sx = sc_x0 + i * (sc_w + sc_gap);
+                bool act = ((int)st->active_scene == i);
+                int ty = fb_aa_vcenter_y(sc_y, sc_h, &font_small);
+                if (act) {
+                    if (cur_style == UI_CSTYLE_GHIBLI) {
+                        fb_card_box(fb, sx, sc_y, sc_w, sc_h, 2, t->accent, sc_pick ? t->text : t->bg, sc_pick ? 2 : 1);
+                        fb_draw_aa_centered(fb, sx + sc_w / 2, ty, sc_labels[i], ink_on_acc, &font_small);
+                    } else {
+                        fb_card_box(fb, sx, sc_y, sc_w, sc_h, 4, sc_pick ? t->accent : t->amber_dark,
+                                    sc_pick ? t->text : ((st->perf_focus == 2u) ? t->accent : t->amber), 2);
+                        fb_draw_aa_centered(fb, sx + sc_w / 2, ty, sc_labels[i],
+                                            sc_pick ? ink_on_acc : t->text, &font_small);
+                    }
+                } else {
+                    fb_card_box(fb, sx, sc_y, sc_w, sc_h, cur_style == UI_CSTYLE_GHIBLI ? 2 : 4, t->surface, t->border, 1);
+                    fb_draw_aa_centered(fb, sx + sc_w / 2, ty, sc_labels[i], t->muted, &font_small);
+                }
+            }
+        }
+    }
     /* 5. Compact Single-Line Dual Footswitch Bar (y = 198..226, h = 28) */
     if (st->show_bar) {
         draw_fs_card(fb, 8, 198, 148, 28, "FS1", &st->fs[0], t);
@@ -2582,7 +2621,7 @@ UI_CUSTOM_COLD void ui_render_chain_view(uint16_t *fb, const ui_custom_home_stat
         int right_x = UI_CUSTOM_W - 8;
         int gx = -1, sx = -1;
         if (st->has_preset_page && cur_style < UI_CSTYLE_BRUTAL) {
-            right_x -= 20;
+            right_x -= 24;
             gx = right_x;
             right_x -= 6;
         }
@@ -2621,7 +2660,7 @@ UI_CUSTOM_COLD void ui_render_chain_view(uint16_t *fb, const ui_custom_home_stat
         }
 
         if (gx >= 0)
-            draw_perf_gear_btn(fb, gx, 37, st->chain_focus == UI_CF_GEAR, t);
+            draw_perf_gear_btn(fb, gx, 35, 24, st->chain_focus == UI_CF_GEAR, t);
     }
 
     /* 3. Routing Canvas */

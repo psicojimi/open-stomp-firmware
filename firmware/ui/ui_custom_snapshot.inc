@@ -182,6 +182,7 @@ UI_COLD static void cs_fill_eq(ui_scr_t *s, int b, const struct ui_param *prm, i
     for (int i = 0; i < np && s->nhdr < 3; i++)
         if ((i < first || i >= end) && --skip < 3) {
             cs_card(&s->hdr[s->nhdr++], &prm[i], sp == i);
+            if (n && i >= end) s->ntail++;
             if (prm[i].readonly & UI_LINK) put(s->hdr[s->nhdr - 1].value, "MIDI");   /* (no room for its name) */
         }
 }
