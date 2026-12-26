@@ -32,6 +32,7 @@
 #define OSFX_MAX_KNOBS  16
 #define OSFX_CALL_KNOBS 8               /* of them in kn, the rest in kn_more (ABI 3) */
 #define OSFX_MAX_BLOCK  64
+#define OSFX_ABOUT_MAX  60
 
 enum { OSFX_OP_START = 1, OSFX_OP_PROCESS = 2 };
 enum { OSFX_FLAG_RING_OUT = 1u,         /* its output rings on after its input stops (a delay, a reverb) */
@@ -78,8 +79,9 @@ struct osfx_header {
     char id[OSFX_ID_LEN];               /* zero-padded; see OSFX_ID_LEN */
     char author[16];                    /* zero-padded */
     uint16_t version;                   /* the module's own (1, 2, ...): a newer one replaces an older one */
-    uint16_t reserved2;
-    uint32_t reserved3;
+    uint16_t about_len;                 /* build 186: the short description (ASCII, no terminator), 0: none. It sits */
+    uint32_t about_off;                 /* at this offset inside `code`, after the program: older firmware loads it as
+                                           code it never runs, so the file still installs there */
 };
 struct osfx_knob {
     char name[16];

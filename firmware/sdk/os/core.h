@@ -77,6 +77,8 @@ struct Info {
     const char *id_ = nullptr;
     const char *author_ = nullptr;
     uint16_t version_ = 1;
+    /* what it is, in a few words, shown by the pedal and the Managers: plain ASCII, at most 60 characters */
+    const char *about_ = nullptr;
     constexpr Info ring_out(uint16_t quiet = 0) const { Info i = *this; i.tail = Tail::RingOut; i.quiet_ms = quiet; return i; }
     constexpr Info warm(uint16_t ms) const { Info i = *this; i.warm_ms = ms; return i; }
     constexpr Info io(Io v) const { Info i = *this; i.io_ = v; return i; }
@@ -84,6 +86,7 @@ struct Info {
     constexpr Info id(const char *v) const { Info i = *this; i.id_ = v; return i; }
     constexpr Info author(const char *v) const { Info i = *this; i.author_ = v; return i; }
     constexpr Info version(uint16_t v) const { Info i = *this; i.version_ = v; return i; }
+    constexpr Info about(const char *v) const { Info i = *this; i.about_ = v; return i; }
     constexpr bool is_stereo() const { return io_ != Io::Mono; }
 };
 

@@ -85,6 +85,8 @@ Knobs go by name, ignoring case and spaces. Percent knobs take `30%` or `0.3`; l
     `build` refuses an effect without one. A preset stores the id's number (`osfx_number`, `os/osfx_abi.h`).
   - `.author("Jane")`: at most 15 characters, plain ASCII.
   - `.version(2)`: 1 unless given; a newer version replaces an older one.
+  - `.about("Plate reverb with pre-delay")`: what it is, shown by the pedal and the Managers (build 186): at most 60
+    characters, plain ASCII, English like the menus. The file still installs on older firmware, without it.
   - `.ring_out()`: the effect returns only its wet part. When switched off it stops being fed, and what it holds
     rings out (delays, reverbs).
   - `.warm(ms)`: after a restart, run this long silently before fading in, while the delay lines fill.

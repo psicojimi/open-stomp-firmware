@@ -96,6 +96,7 @@ int main(int argc, char **argv)
         printf("{\"name\": "); json_str(D.info->name);
         printf(", \"id\": "); if (D.info->id_) json_str(D.info->id_); else printf("null");
         printf(", \"author\": "); if (D.info->author_) json_str(D.info->author_); else printf("null");
+        printf(", \"about\": "); if (D.info->about_) json_str(D.info->about_); else printf("null");
         printf(", \"version\": %d, \"stereo\": %s", (int)D.info->version_, D.info->is_stereo() ? "true" : "false");
         printf(", \"kind\": \"%s\", \"ring_out\": %s, \"warm_ms\": %d, \"size\": %u, \"memory\": %u, \"ok\": %s, \"knobs\": [",
                kinds[(int)D.info->kind], D.info->tail == os::Tail::RingOut ? "true" : "false", D.info->warm_ms,
@@ -308,6 +309,7 @@ def cmd_info(a):
     inf = info(a.effect)
     print(f"{inf['name']} ({inf['kind']}{', stereo' if inf['stereo'] else ''}{', rings out' if inf['ring_out'] else ''})"
           f", id {inf['id'] or '(none: build needs one)'}, by {inf['author'] or '?'}, version {inf['version']}")
+    print(f"  about: {inf['about'] or '(none: add .about(\"...\") to its Info)'}")
     if not inf["ok"]:
         print("  refused: it asks for more memory than the arena, or has more than 16 knobs")
     print(f"  object {inf['size']:,} bytes; memory it takes {inf['memory']:,} bytes"
@@ -611,7 +613,16 @@ def identity(inf):
         die(f"author '{au}': at most 15 characters, plain ASCII")
     if not 1 <= int(v) <= 65535:
         die(f"version {v}: 1 .. 65535")
+    about(inf)
     return i.encode(), au.encode(), int(v)
+
+
+def about(inf):
+    """the short description, checked: bytes for the file"""
+    s = inf.get("about") or ""
+    if len(s) > 60 or any(not 32 <= ord(c) < 127 for c in s):
+        die(f"about '{s}': at most 60 characters, plain ASCII (no accents)")
+    return s.encode()
 
 
 def number(i):
@@ -714,6 +725,12 @@ def pack(elf_path, inf, stack, cost):
         die(f"{nlab} list labels: the pedal keeps 32 per effect, over all its list knobs (whole steps in semitones: os::Unit::Semitones)")
     ident, author, version = identity(inf)
     flags = (FLAG_RING_OUT if inf["ring_out"] else 0) | (FLAG_STEREO if inf.get("stereo") else 0)
+    note = about(inf)                                          # (after the program, in `code`: see osfx_abi.h)
+    note_off = 0
+    if note:
+        text += bytes(-len(text) % 4)
+        note_off = len(text)
+        text += note + bytes(-len(note) % 4)
     body = knobs + labels + bytes(text) + bytes(data) + b"".join(struct.pack("<I", r) for r in relocs)
     kind = KINDS.index(inf["kind"])
     if inf["kind"] == "Wah" and not (inf["knobs"] and inf["knobs"][0]["lo"] == 0 and inf["knobs"][0]["hi"] == 1):
@@ -721,7 +738,7 @@ def pack(elf_path, inf, stack, cost):
     abi = ABI if len(inf["knobs"]) > 8 else ABI_MIN
     hdr = struct.pack(HDR, 0x5846534F, FORMAT, abi, HDR_SIZE + len(body), 0, len(text), len(data), bss,
                       entry | 1, len(relocs), stack, arena, cost, flags, 0 if kind > 4 else kind, len(inf["knobs"]),
-                      nlab, kind if kind > 4 else 0, inf["name"].encode()[:23], ident, author, version, 0, 0)
+                      nlab, kind if kind > 4 else 0, inf["name"].encode()[:23], ident, author, version, len(note), note_off)
     f = bytearray(hdr + body)
     struct.pack_into("<I", f, 12, zlib.crc32(f) & 0xFFFFFFFF)
     return bytes(f)
