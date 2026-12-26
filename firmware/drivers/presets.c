@@ -55,7 +55,10 @@ static int load_image_at(uint32_t off)
 static int load_image(int i) { return load_image_at(preset_offset(i)); }
 static void image_name(char name[PRESET_NAME])            /* the loaded image's name, always terminated */
 {
-    for (int k = 0; k < PRESET_NAME; k++) name[k] = (char)img[HDR + k];
+    for (int k = 0; k < PRESET_NAME; k++) {               /* build 189: "_" reads as a space (the Managers saved */
+        char c = (char)img[HDR + k];                       /* names that way); the flash is left as it is */
+        name[k] = c == '_' ? ' ' : c;
+    }
     name[PRESET_NAME - 1] = 0;
 }
 

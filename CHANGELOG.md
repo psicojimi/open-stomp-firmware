@@ -15,6 +15,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 189.** Preset names saved with "_" show with spaces. The audio (classic) Bluetooth is named
+  "Open Stomp Audio"; the LE one stays "Open Stomp".
 - **Build 188.** The description under an effect's Type list is in a taller card, in larger letters, clear of the
   bottom edge.
 - **Build 187. Fewer steps**: the menu opens on Save preset when there are changes; footswitches jump 10 in long

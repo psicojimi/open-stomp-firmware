@@ -170,4 +170,19 @@ foot(0)
 check("left: -10, not past the first", i32("lsel") == 0, str(i32("lsel")))
 p.call("ui_go_home")
 
+# -- build 189: a preset saved with "_" in its name --
+p.mu.mem_write(g.BUF, b"Heaven_s_Psychedelic_Od\0")
+check("save", p.call("p_save", 20, g.BUF) == 0)
+names = sym["preset_names"] + 24 * 20
+got = bytes(mu.mem_read(names, 24)).split(b"\0")[0]
+check("its name reads with spaces", got == b"Heaven s Psychedelic Od", str(got))
+check("the flash keeps what was saved", b"Heaven_s_Psychedelic_Od" in bytes(p.flash))
+if len(sys.argv) > 2:
+    for st in (0, 1, 3):
+        p.setf("s_ui_style", st)
+        p.cmd("preset 21")
+        p.tick()
+        p.perf()
+        Path(sys.argv[2], f"name{st}.png").write_bytes(p.png())
+
 sys.exit(1 if fails else 0)

@@ -2419,7 +2419,7 @@ if "command" in sym and "accept_upload" in sym:
     call("ble_power", 1, 1000); pin_on = pin[-1:] == [1]; s0 = call("ble_state")
     ble_all(1399); early = list(tx)
     for t_ in (1400, 1500, 1900, 2000, 2100, 2200): ble_all(t_)
-    want = (b"\xff" + b"AT+SETBLENAME=Open Stomp\r\n" + b"AT+SETLOCALNAME=Open Stomp\r\n" +
+    want = (b"\xff" + b"AT+SETBLENAME=Open Stomp\r\n" + b"AT+SETLOCALNAME=Open Stomp Audio\r\n" +
             b"AT+SETDACENABLE=1\r\n" + b"\xfe")
     s1 = call("ble_state")
     check("app: Bluetooth (v47): off drives GPIO2_10 low, on high; set-up as stock: nothing for 400 ms, then 0xFF, "

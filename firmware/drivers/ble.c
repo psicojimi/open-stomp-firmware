@@ -36,6 +36,7 @@ void ble_set_power_pin(uint32_t port, uint32_t bit) { pwr_port = port; pwr_bit =
 #define BAUD_RATE    115200u
 #define BLE_NAME     "Open Stomp"            /* v48 (v47: stock's "Soran Dual Stomp"): tells the Manager this is the custom
                                                 firmware (its stock-pedal code takes SORAN / JME / STOMPBOX names) */
+#define BT_NAME      "Open Stomp Audio"      /* build 189: the classic side (audio), told apart from the LE one */
 #define OCRAM        __attribute__((section(".ocram")))   /* (DTCM is full: the stack margin) */
 #define SDRAM_IO     __attribute__((section(".tuner.io")))   /* v48: OCRAM is full too: the tuner's cached 1 MB of
                                                                  SDRAM has room (app.ld; byte accesses only) */
@@ -187,7 +188,7 @@ static void setup(uint32_t ms)               /* stock FUN_0000b894: 0xFF, the na
     switch (ble_step) {
     case 0: put((const uint8_t *)"\xFF", 1); break;
     case 1: put_s("AT+SETBLENAME=", BLE_NAME); break;
-    case 2: put_s("AT+SETLOCALNAME=", BLE_NAME); break;
+    case 2: put_s("AT+SETLOCALNAME=", BT_NAME); break;
     case 3: put_s("AT+SETDACENABLE=1", 0); break;
     case 4: put((const uint8_t *)"\xFE", 1); break;
     default: ble_s = BLE_READY; return;

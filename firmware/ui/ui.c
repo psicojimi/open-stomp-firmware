@@ -2961,6 +2961,9 @@ UI_COLD static void s_keep(struct spos *o)
 static void settings_open(void)
 {
     mode = MODE_SETTINGS; page = -1; editing = 0; sgrp = -1; ssel = 0; stop = 0; sedit = 0; sdep = 0; need_full = 1;
+#ifndef OPENSTOMP_CUSTOM_HOME
+    return;                                                /* (upstream: always at the cards) */
+#endif
     if (!s_last.valid || s_last.g >= NG) return;
     sgrp = s_last.g; ssel = s_last.s; stop = s_last.t; sdep = s_last.d;
     for (int i = 0; i < 6; i++) { sstk_g[i] = s_last.sg[i]; sstk_s[i] = s_last.ss[i]; sstk_t[i] = s_last.st[i]; }

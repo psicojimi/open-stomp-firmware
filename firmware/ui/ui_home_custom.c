@@ -1197,6 +1197,7 @@ UI_CUSTOM_COLD static int wrap_hyphen(const char *s, int c1, int c2, char *a, ch
     if (!cut) {
         cut = c1 - 1;
         if (u[cut - 1] == ' ') { rest = cut; cut--; }
+        else if (u[cut - 2] == ' ') { cut -= 2; rest = cut + 1; }   /* (never one letter and a "-") */
         else { rest = cut; broken = u[cut] != ' '; if (!broken) rest++; }
     }
     for (int k = 0; k < cut; k++) a[k] = u[k];
@@ -1989,6 +1990,10 @@ UI_CUSTOM_FAST void ui_render_performance_home(uint16_t *fb, const ui_custom_hom
         if (fb_measure_text(l1, m2) > nw || (l2[0] && (!spaced || fb_measure_text(l2, m2) > nw - in2))) {
             m2 = mx > 3 ? 3 : mx;
             broken = wrap_hyphen(full, (nw + m2) / (6 * m2), (nw - in2 + m2) / (6 * m2), a1, a2);
+            if (c_strlen(a2) > (nw - in2 + m2) / (6 * m2) && m2 > 2) {   /* (still cut short: the same letters, smaller) */
+                m2 = 2;
+                broken = wrap_hyphen(full, (nw + 2) / 12, (nw - in2 + 2) / 12, a1, a2);
+            }
             l1 = a1, l2 = a2;
         }
         int l1_end, star_y;
