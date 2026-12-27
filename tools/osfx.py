@@ -87,6 +87,28 @@ alignas(64) static unsigned char obj[1 << 20];
 
 static void json_str(const char *s) { putchar('"'); for (; *s; s++) { if (*s == '"' || *s == '\\') putchar('\\'); putchar(*s); } putchar('"'); }
 extern const os::Skin os_effect_skin __attribute__((weak));   /* (OS_SKIN, when the effect has one) */
+extern const os::View os_effect_view __attribute__((weak));   /* (OS_VIEW, likewise) */
+static void json_name(const char *s) { if (s) json_str(s); else printf("null"); }
+static void json_ref(const os::Ref &r) {
+    printf("{\"knob\": "); json_name(r.knob);
+    printf(", \"mul\": %.9g, \"add\": %.9g, \"lo\": %.9g, \"hi\": %.9g}", (double)r.mul, (double)r.add, (double)r.lo, (double)r.hi);
+}
+static void json_view() {
+    printf(", \"view\": ");
+    const os::View *v = &os_effect_view;
+    if (!v) { printf("null"); return; }
+    printf("{\"type\": %d, \"count\": %d, \"bands\": [", v->type, v->bands);
+    for (int i = 0; i < v->bands && i < os::VIEW_BANDS; i++) {
+        printf("%s{\"kind\": %d, \"q\": %.9g, \"q_db\": %.9g, \"f\": ", i ? ", " : "", (int)v->band[i].kind,
+               (double)v->band[i].q.q, (double)v->band[i].q.per_db);
+        json_ref(v->band[i].f); printf(", \"g\": "); json_ref(v->band[i].g); printf("}");
+    }
+    printf("], \"level\": "); json_ref(v->level_);
+    const char *m[8] = {v->x_, v->y_, v->z_, v->tilt_, v->floor_, v->spot_, v->dist_, v->mic_};
+    printf(", \"mic\": [");
+    for (int i = 0; i < 8; i++) { if (i) printf(", "); json_name(m[i]); }
+    printf("], \"flip\": %d}", v->flip);
+}
 static void json_face(const char *key, const os::Face &f, int n) {
     printf(", \"%s\": ", key);
     if (!f.on) { printf("null"); return; }
@@ -125,6 +147,7 @@ int main(int argc, char **argv)
             json_face("compact", sk->compact_, 12);
             printf("}");
         } else printf("null");
+        json_view();
         printf("}\n");
         return 0;
     }
@@ -329,6 +352,10 @@ def cmd_info(a):
         print("  refused: it asks for more memory than the arena, or has more than 16 knobs")
     views = [n for n in ("normal", "compact") if (inf.get("skin") or {}).get(n)]
     skin_bytes(inf)
+    v = inf.get("view")
+    view_bytes(inf)
+    what = "(none)" if not v else "microphone" if v["type"] == 2 else f"EQ curve, {v['count']} bands"
+    print(f"  view: {what}")
     print(f"  skin: {' + '.join(views) if views else '(none: the pedal makes one up from the id)'}")
     print(f"  object {inf['size']:,} bytes; memory it takes {inf['memory']:,} bytes"
           + (f"; warms up {inf['warm_ms']} ms after a restart" if inf["warm_ms"] else ""))
@@ -339,6 +366,60 @@ def cmd_info(a):
             sc = 100.0 if k["unit"] == "%" else 1.0             # (percent knobs hold 0..1)
             u = f" {k['unit']}" if k["unit"] else ""
             print(f"  {k['name']:14s} {k['lo'] * sc:g} .. {k['hi'] * sc:g}{u}{' (log)' if k['log'] else ''}, default {k['def'] * sc:g}{u}")
+
+
+def view_response(inf, set_, hz):
+    """the declared curve in dB at hz (RBJ cookbook, as os::Biquad and the pedal's EQs)"""
+    v = inf["view"]
+    names = [k["name"] for k in inf["knobs"]]
+    val = lambda i: set_.get(i, (inf["knobs"][i]["def"],) * 2)[0]
+
+    def ref(r):
+        return r["add"] if r["knob"] is None else val(names.index(r["knob"])) * r["mul"] + r["add"]
+
+    z = np.exp(-2j * np.pi * hz / SR)
+    db = np.full(len(hz), float(ref(v["level"])))
+    for b in v["bands"]:
+        k, f, g = b["kind"], ref(b["f"]), ref(b["g"])
+        if b["f"]["knob"] is not None:
+            f = min(max(f, b["f"]["lo"]), b["f"]["hi"])
+        if (k < 3 and g == 0) or (k == 3 and f <= 20) or (k == 4 and f >= 20000):
+            continue
+        w = 2 * np.pi * min(max(f, 10.0), 0.49 * SR) / SR
+        c, sn, A = np.cos(w), np.sin(w), 10 ** (g / 40)
+        al = sn / (2 * (b["q"] + b["q_db"] * abs(g)))
+        if k == 0:
+            num, den = (1 + al * A, -2 * c, 1 - al * A), (1 + al / A, -2 * c, 1 - al / A)
+        elif k < 3:
+            s, t = 2 * np.sqrt(A) * sn * np.sqrt(0.5), 1 if k == 1 else -1
+            num = (A * (A + 1 - t * (A - 1) * c + s), t * 2 * A * (A - 1 - t * (A + 1) * c), A * (A + 1 - t * (A - 1) * c - s))
+            den = (A + 1 + t * (A - 1) * c + s, -t * 2 * (A - 1 + t * (A + 1) * c), A + 1 + t * (A - 1) * c - s)
+        else:
+            al = sn * np.sqrt(0.5)
+            h, m = ((1 + c) / 2, -1) if k == 3 else ((1 - c) / 2, 1)
+            num, den = (h, 2 * m * h, h), (1 + al, -2 * c, 1 - al)
+        db += 20 * np.log10(np.abs(np.polyval(num[::-1], z) / np.polyval(den[::-1], z)) + 1e-12)
+    return db
+
+
+def cmd_curve(a):
+    """the declared EQ curve against what the effect really does (a quiet impulse, knobs still)"""
+    exe, inf = build_host(a.effect), info(a.effect)
+    view_bytes(inf)
+    if not inf.get("view") or inf["view"]["type"] != 1:
+        die("no EQ view: OS_VIEW(os::View::eq()...)")
+    set_ = parse_knobs(inf, a.knobs)
+    x = np.zeros(65536, np.float32)
+    x[0] = 0.01
+    y = render(exe, inf, x, set_)
+    hz = np.geomspace(20, 20000, 200)
+    got = 20 * np.log10(np.abs(np.exp(-2j * np.pi * np.outer(hz, np.arange(len(y))) / SR) @ y.astype(np.float64)) / 0.01 + 1e-12)
+    want = view_response(inf, set_, hz)
+    err = np.abs(got - want)[want > -30]
+    print(f"{fmt_knobs(inf, set_)}\n  declared curve against the sound: worst {err.max():.2f} dB, mean {err.mean():.2f} dB"
+          f" ({'OK' if err.max() <= 0.5 else 'DOES NOT MATCH'})")
+    if err.max() > 0.5:
+        sys.exit(1)
 
 
 def cmd_run(a):
@@ -615,7 +696,7 @@ CALL_SIZE = 4 * (12 + 8 + 64 + 64 + 8)              # struct osfx_call (sdk/os/o
 HDR = "<IHHIIIIIIIIIIIBBBB24s24s16sHHI"                # struct osfx_header, format 2: 128 bytes
 HDR_SIZE, FORMAT = 128, 2
 ABI, ABI_MIN = 3, 2                                 # a file says 3 only when it needs it (more than 8 knobs)
-FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN = 1, 2, 4
+FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN, FLAG_VIEW = 1, 2, 4, 8
 SKIN = "<IBBHHH4B4B16H12H"                            # struct osfx_skin: 76 bytes, at the end of `code`
 ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
 
@@ -642,6 +723,48 @@ def about(inf):
     if len(s) > 60 or any(not 32 <= ord(c) < 127 for c in s):
         die(f"about '{s}': at most 60 characters, plain ASCII (no accents)")
     return s.encode()
+
+
+def view_bytes(inf):
+    """the view (struct osfx_view_*, then osfx_view_tail), checked: b"" when the effect has none"""
+    v = inf.get("view")
+    if not v:
+        return b""
+    names = [k["name"] for k in inf["knobs"]]
+
+    def knob(n):
+        if n is None:
+            return 0xFF
+        if n not in names:
+            die(f"OS_VIEW: no knob '{n}' (it has: {', '.join(names)})")
+        return names.index(n)
+
+    if v["type"] == 1:
+        if not 1 <= v["count"] <= 12:
+            die("OS_VIEW: an EQ has 1 to 12 bands")
+        lv = v["level"]
+        body = struct.pack("<BBxxff", v["count"], knob(lv["knob"]), lv["mul"], lv["add"])
+        for n, b in enumerate(v["bands"], 1):
+            f, g = b["f"], b["g"]
+            if f["knob"] is not None and f["add"]:
+                die(f"OS_VIEW band {n}: a frequency takes times() and within(), not plus()")
+            if f["knob"] is None and not 10 <= f["add"] <= 24000:
+                die(f"OS_VIEW band {n}: a frequency of 10 to 24000 Hz")
+            if g["knob"] is not None and (g["lo"], g["hi"]) != (0.0, 1e9):
+                die(f"OS_VIEW band {n}: a gain takes times() and plus(), not within()")
+            if not 0.05 <= b["q"] <= 20:
+                die(f"OS_VIEW band {n}: a Q of 0.05 to 20")
+            body += struct.pack("<BBBx7f", b["kind"], knob(f["knob"]), knob(g["knob"]),
+                                f["mul"] if f["knob"] is not None else f["add"], f["lo"], f["hi"],
+                                g["mul"], g["add"], b["q"], b["q_db"])
+    elif v["type"] == 2:
+        k = [knob(n) for n in v["mic"]]
+        if k[0] == 0xFF and k[1] == 0xFF:
+            die("OS_VIEW: a microphone view needs .x() or .y()")
+        body = struct.pack("<8BB3x", *k, v["flip"])
+    else:
+        die("OS_VIEW: os::View::eq() or os::View::microphone()")
+    return body + struct.pack("<HBBI", len(body), v["type"], 1, 0x31574956)
 
 
 def skin_bytes(inf):
@@ -776,6 +899,10 @@ def pack(elf_path, inf, stack, cost):
         text += bytes(-len(text) % 4)
         note_off = len(text)
         text += note + bytes(-len(note) % 4)
+    view = view_bytes(inf)                                     # (before the skin)
+    if view:
+        text += bytes(-len(text) % 4) + view
+        flags |= FLAG_VIEW
     skin = skin_bytes(inf)                                     # (the last bytes of `code`)
     if skin:
         text += bytes(-len(text) % 4) + skin
@@ -1123,6 +1250,7 @@ def main():
     q = sub.add_parser("build"); q.add_argument("effect"); q.add_argument("-o", "--output")
     q.add_argument("--stack", type=int, default=0, help="bytes of stack (default: measured, with room to spare)")
     q.add_argument("--unchecked", action="store_true", help=argparse.SUPPRESS)
+    q = sub.add_parser("curve"); q.add_argument("effect"); q.add_argument("knobs", nargs="*")
     q = sub.add_parser("run"); q.add_argument("effect"); q.add_argument("input"); q.add_argument("output")
     q.add_argument("knobs", nargs="*"); q.add_argument("--tail", type=float, default=0.0, help="seconds of silence added (to hear a tail)")
     q.add_argument("--mono", action="store_true", help="a stereo effect: play it as a mono block")
@@ -1133,7 +1261,7 @@ def main():
     q = sub.add_parser("bench"); q.add_argument("effect"); q.add_argument("knobs", nargs="*")
     q.add_argument("--input", help="a recording to play (default: plucks)"); q.add_argument("--seconds", type=float, default=3.0)
     a = p.parse_args()
-    {"new": cmd_new, "preview": cmd_preview, "info": cmd_info, "build": cmd_build, "run": cmd_run, "compare": cmd_compare, "bench": cmd_bench}[a.cmd](a)
+    {"new": cmd_new, "preview": cmd_preview, "info": cmd_info, "build": cmd_build, "run": cmd_run, "curve": cmd_curve, "compare": cmd_compare, "bench": cmd_bench}[a.cmd](a)
 
 
 if __name__ == "__main__":

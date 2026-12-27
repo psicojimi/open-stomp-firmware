@@ -37,7 +37,8 @@
 enum { OSFX_OP_START = 1, OSFX_OP_PROCESS = 2 };
 enum { OSFX_FLAG_RING_OUT = 1u,         /* its output rings on after its input stops (a delay, a reverb) */
        OSFX_FLAG_STEREO = 2u,           /* it plays left and right (x, y); without it, the pedal gives it mono */
-       OSFX_FLAG_SKIN = 4u };           /* build 194: the last bytes of `code` are a struct osfx_skin */
+       OSFX_FLAG_SKIN = 4u,             /* build 194: the last bytes of `code` are a struct osfx_skin */
+       OSFX_FLAG_VIEW = 8u };           /* build 202: a view sits at the end of `code`, before the skin if any */
 #define OSFX_ID_LEN     24              /* the id: [a-z0-9] then [a-z0-9._-], e.g. "jane.fuzz-face": a preset
                                            finds its module by it (by its number, osfx_number) */
 
@@ -111,6 +112,31 @@ struct osfx_skin {
     uint16_t art_compact[12];           /* the compact one's, 12x12, bit 11 the leftmost */
 };
 
+/* build 202: what the pedal and the Managers draw on the effect's page. Data only; older firmware ignores it. At the
+ * end of `code` (before the skin): the payload (4-byte aligned), then struct osfx_view_tail. Knobs are indices in the
+ * effect's order, OSFX_NO_KNOB: none. */
+#define OSFX_VIEW_MAGIC 0x31574956u     /* "VIW1" */
+#define OSFX_VIEW_EQ    1u
+#define OSFX_VIEW_MIC   2u
+#define OSFX_VIEW_BANDS 12u
+#define OSFX_NO_KNOB    0xFFu
+struct osfx_view_tail { uint16_t size; uint8_t type, version; uint32_t magic; };   /* size: the payload's; version 1 */
+struct osfx_view_eq {                   /* then bands x struct osfx_band. Level (dB) = knob x mul + add */
+    uint8_t bands, level_knob, reserved[2];
+    float level_mul, level_add;
+};
+struct osfx_band {
+    uint8_t kind;                       /* 0 peak, 1 low shelf, 2 high shelf, 3 low cut, 4 high cut */
+    uint8_t f_knob, g_knob, reserved;
+    float f, f_lo, f_hi;                /* Hz = clamp(knob x f, f_lo, f_hi); no knob: f */
+    float g_mul, g_add;                 /* dB = knob x g_mul + g_add; no knob: g_add */
+    float q, q_db;                      /* Q = q + q_db x |dB| (peaks) */
+};
+struct osfx_view_mic {
+    uint8_t x, y, z, tilt, floor, spot, dist, mic;   /* knobs */
+    uint8_t flip, reserved[3];          /* flip bit 0 x, 1 y, 2 z: the knob's high end is left / down / near */
+};
+
 /* a file's versions: ones this pedal loads (more than 8 knobs: ABI 3) */
 static inline int osfx_loads(uint32_t format, uint32_t abi, uint32_t nknobs)
 {
@@ -119,7 +145,8 @@ static inline int osfx_loads(uint32_t format, uint32_t abi, uint32_t nknobs)
 }
 
 #ifdef __cplusplus
-static_assert(sizeof(osfx_header) == 128 && sizeof(osfx_knob) == 32 && sizeof(osfx_skin) == 76, "osfx: file layout");
+static_assert(sizeof(osfx_header) == 128 && sizeof(osfx_knob) == 32 && sizeof(osfx_skin) == 76 &&
+              sizeof(osfx_view_tail) == 8 && sizeof(osfx_view_eq) == 12 && sizeof(osfx_band) == 32 && sizeof(osfx_view_mic) == 12, "osfx: file layout");
 #endif
 
 /* A module's number: how a preset stores it (a block's type value; exact in a float). The firmware's own types keep

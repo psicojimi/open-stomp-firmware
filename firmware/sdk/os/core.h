@@ -118,7 +118,67 @@ struct Info {
     constexpr bool is_stereo() const { return io_ != Io::Mono; }
 };
 
+/* ---- View: what the pedal and the Managers draw on the effect's page (sdk/README.md, "Views") -------------- */
+/* A value made from a knob: the knob (by its name) x mul + add, held within lo..hi; a plain number: that constant. */
+struct Ref {
+    const char *knob = nullptr;
+    float mul = 1.0f, add = 0.0f, lo = 0.0f, hi = 1.0e9f;
+    constexpr Ref(float v) : add(v) {}
+    constexpr Ref(const char *k, float m, float a, float l, float h) : knob(k), mul(m), add(a), lo(l), hi(h) {}
+    constexpr Ref times(float m) const { return Ref(knob, mul * m, add * m, lo, hi); }
+    constexpr Ref plus(float a) const { return Ref(knob, mul, add + a, lo, hi); }
+    constexpr Ref within(float l, float h) const { return Ref(knob, mul, add, l, h); }
+};
+constexpr Ref from(const char *knob) { return Ref(knob, 1.0f, 0.0f, 0.0f, 1.0e9f); }
+/* a band's Q: q + per_db * |its gain| */
+struct Q {
+    float q, per_db;
+    constexpr Q(float v, float p = 0.0f) : q(v), per_db(p) {}
+};
+enum class Band : uint8_t { Peak, LowShelf, HighShelf, LowCut, HighCut };
+
+constexpr int VIEW_BANDS = 12;
+struct View {
+    struct B { Band kind = Band::Peak; Ref f{0.0f}, g{0.0f}; Q q{0.707f}; };
+    uint8_t type = 0;                              /* 1 EQ, 2 microphone */
+    /* EQ */
+    B band[VIEW_BANDS]{};
+    int bands = 0;                                 /* (> VIEW_BANDS: tools/osfx.py refuses) */
+    Ref level_{0.0f};
+    /* microphone: the knobs' names (nullptr: none) */
+    const char *x_ = nullptr, *y_ = nullptr, *z_ = nullptr, *tilt_ = nullptr, *floor_ = nullptr, *spot_ = nullptr,
+               *dist_ = nullptr, *mic_ = nullptr;
+    uint8_t flip = 0;                              /* bit 0 x, 1 y, 2 z: the knob's high end is left / down / near */
+
+    static constexpr View eq() { View v; v.type = 1; return v; }
+    static constexpr View microphone() { View v; v.type = 2; return v; }
+
+    constexpr View add(Band k, Ref f, Q q, Ref g) const
+    { View v = *this; if (v.bands < VIEW_BANDS) v.band[v.bands] = B{k, f, g, q}; v.bands++; return v; }
+    constexpr View peak(Ref freq, Q q, Ref gain) const { return add(Band::Peak, freq, q, gain); }
+    constexpr View low_shelf(Ref freq, Ref gain) const { return add(Band::LowShelf, freq, Q(0.707f), gain); }
+    constexpr View high_shelf(Ref freq, Ref gain) const { return add(Band::HighShelf, freq, Q(0.707f), gain); }
+    constexpr View low_cut(Ref freq) const { return add(Band::LowCut, freq, Q(0.707f), Ref(0.0f)); }
+    constexpr View high_cut(Ref freq) const { return add(Band::HighCut, freq, Q(0.707f), Ref(0.0f)); }
+    constexpr View level(Ref db) const { View v = *this; v.level_ = db; return v; }
+
+    constexpr View x(const char *k, bool high_is_left = false) const { View v = *this; v.x_ = k; v.flip |= high_is_left ? 1 : 0; return v; }
+    constexpr View y(const char *k, bool high_is_down = false) const { View v = *this; v.y_ = k; v.flip |= high_is_down ? 2 : 0; return v; }
+    constexpr View z(const char *k, bool high_is_near = false) const { View v = *this; v.z_ = k; v.flip |= high_is_near ? 4 : 0; return v; }
+    constexpr View tilt(const char *k) const { View v = *this; v.tilt_ = k; return v; }
+    constexpr View floor(const char *k) const { View v = *this; v.floor_ = k; return v; }
+    constexpr View spot(const char *k) const { View v = *this; v.spot_ = k; return v; }
+    constexpr View distance(const char *k) const { View v = *this; v.dist_ = k; return v; }
+    constexpr View mic(const char *k) const { View v = *this; v.mic_ = k; return v; }
+};
+
 }                                  /* namespace os */
+/* The effect's view, at most one per file, at file scope (tools/osfx.py reads it; it is not part of the program) */
+#ifdef OSFX_NO_SKIN
+#define OS_VIEW(...) static_assert((__VA_ARGS__).type != 0, "OS_VIEW: os::View::eq() or os::View::microphone()")
+#else
+#define OS_VIEW(...) extern const os::View os_effect_view = (__VA_ARGS__)
+#endif
 /* The effect's skin, at most one per file, at file scope (tools/osfx.py reads it; it is not part of the program) */
 #ifdef OSFX_NO_SKIN                       /* (the module's build: the skin is data tools/osfx.py adds, not code) */
 #define OS_SKIN(...) static_assert((__VA_ARGS__).body <= 0xFFFFFFu, "OS_SKIN: a colour is 0xRRGGBB")

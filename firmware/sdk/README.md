@@ -291,6 +291,41 @@ tools/osfx.py build my_effect.h       # the .osfx, the skin in it (76 bytes, at 
 
 `preview` also needs `make` and a C compiler. File layout: `struct osfx_skin` in `os/osfx_abi.h`.
 
+## Views: an effect's curve or microphone on screen
+
+An effect may declare what its page draws: an EQ's response curve with its points, or a microphone in front of a
+speaker. Firmware build 202 and the Managers of that date draw it and edit the knobs from it; older ones ignore it.
+It is data in the `.osfx`: the sound and the knobs don't change, and a new effect needs no firmware update. At file
+scope, after `OS_EFFECT`, at most one `OS_VIEW` per file; knobs are named exactly as declared.
+
+```cpp
+OS_VIEW(os::View::eq()
+            .low_shelf(os::from("Low Freq"), os::from("Low"))
+            .peak(os::from("Low Freq").times(3.6f).within(120.0f, 700.0f), 0.65f, os::from("Dip").times(-1.0f))
+            .peak(os::from("Mid Freq"), os::Q(0.55f, 0.05f), os::from("Mid"))   // Q = 0.55 + 0.05 |dB|
+            .high_shelf(4200.0f, os::from("Air"))
+            .level(os::from("Level").plus(2.0f)));
+```
+
+* Bands (1 to 12): `peak(freq, q, gain)`, `low_shelf(freq, gain)`, `high_shelf(freq, gain)`, `low_cut(freq)`,
+  `high_cut(freq)`; then `level(dB)`. Shelves have slope 1, cuts are 12 dB/octave Butterworth (off at 20 Hz /
+  20 kHz): the RBJ cookbook filters, as in `os::Biquad`.
+* A value is a number, or `os::from("Knob")` with `.times()` / `.plus()` (gain, level) or `.times()` / `.within()`
+  (frequency). A band's point is draggable in the directions that come from a knob.
+* Declare what the code does: `tools/osfx.py curve effect.h [Knob=value ...]` measures the sound and compares
+  (within 0.5 dB). What isn't a filter (saturation, warmth) is left out: set such knobs to 0 to compare.
+
+```cpp
+OS_VIEW(os::View::microphone()
+            .x("X").y("Y").z("Z")          // across, up, distance; .z("Z", true): the knob's high end is the near one
+            .tilt("Tilt")                   // degrees
+            .floor("Floor")
+            .spot("IR Spot").distance("IR Dist").mic("IR Mic"));   // shown as selectors
+```
+
+Only `.x()` or `.y()` is required. Examples: `effects/view_eq.h`, `effects/view_mic.h`. Layout: `struct osfx_view_*`
+in `os/osfx_abi.h`.
+
 ## Status
 
 The library covers every effect block: eight of the firmware's effects are rewritten on it in `effects/`, at least
