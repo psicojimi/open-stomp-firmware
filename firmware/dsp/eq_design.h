@@ -22,6 +22,7 @@
 #define EQ_SECT   10              /* biquad sections (the largest type, 10-band) */
 #define EQ_TYPES  3
 enum { EQT_PARAM, EQT_G6, EQT_G10 };
+#define EQT_SLUX  EQ_TYPES        /* the global EQ's fixed SUPERLUX curve (not one of the EQ block's types) */
 enum { EQB_PEAK, EQB_LSHELF, EQB_HSHELF, EQB_LCUT, EQB_HCUT };
 #define EQ_LCUT_OFF 20.0f         /* a low cut at or below this is off */
 #define EQ_HCUT_OFF 20000.0f      /* a high cut at or above this is off */
@@ -35,6 +36,15 @@ static inline int eqd_layout(int t, const float *k, struct eq_band *b, float *le
 {
     static const float g6[6] = {100.0f, 220.0f, 500.0f, 1200.0f, 2500.0f, 6400.0f};
     static const float g10[10] = {31.25f, 62.5f, 125.0f, 250.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f, 8000.0f, 16000.0f};
+    if (t == EQT_SLUX) {                                   /* no knobs; its level keeps the peak (+8.4 dB) under 0 */
+        static const struct eq_band sl[9] = {
+            {EQB_PEAK, 0, 20.0f, 3.3f, 0.30f}, {EQB_PEAK, 0, 105.0f, 2.5f, 0.45f}, {EQB_LSHELF, 0, 109.0f, 4.4f, 0.70710678f},
+            {EQB_PEAK, 0, 182.0f, 1.5f, 0.98f}, {EQB_PEAK, 0, 752.0f, -1.7f, 3.14f}, {EQB_PEAK, 0, 988.0f, -2.9f, 2.07f},
+            {EQB_PEAK, 0, 2467.0f, -5.0f, 2.05f}, {EQB_PEAK, 0, 5095.0f, -8.0f, 5.00f}, {EQB_PEAK, 0, 6469.0f, -4.8f, 2.38f}};
+        memcpy(b, sl, sizeof sl);
+        *level_db = -8.5f;
+        return 9;
+    }
     if (t == EQT_G6 || t == EQT_G10) {
         int m = t == EQT_G6 ? 6 : 10;
         for (int i = 0; i < m; i++) {

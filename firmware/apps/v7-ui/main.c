@@ -106,7 +106,7 @@ static volatile float eq_on = 0, eq_type = 0;
 #define EQ_PAR_DEFAULT {20, 0, 100, 0, 250, 1, 0, 800, 0.9f, 0, 2500, 1, 0, 3000, 20000, 0}   /* flat, cuts off */
 static volatile float eq_par[EQ_K] = EQ_PAR_DEFAULT, eq_g6[7], eq_g10[11];
 /* the global EQ (Settings > Global EQ): Parametric, after the output level; a setting, not part of presets */
-static volatile float geq_on = 0, geq[EQ_K] = EQ_PAR_DEFAULT;
+static volatile float geq_on = 0, geq_slux = 0, geq[EQ_K] = EQ_PAR_DEFAULT;
 /* Mod / Delay / Reverb (dsp/fx_types.h): the type and each type's knobs in natural units, kept per type. The type-0
  * knobs (Chorus, Digital, Room) keep the v33 keys (mod_rate ..., delay_fb, delay_mix, rev_decay ...). */
 static volatile float mod_on = 0, mod_type = 0, rev_on = 0, rev_type = 0, delay_type = 0, delay_note = 1;
@@ -895,6 +895,7 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
         p.gate_type = gate_type;
         eq_knobs(et, p.eq_k);
         p.geq_on = geq_on;
+        p.geq_slux = geq_slux;
         for (int k = 0; k < EQ_K; k++) p.geq_k[k] = geq[k];
         int mt = (int)(mod_type + 0.5f), dt = (int)(delay_type + 0.5f), rt = (int)(rev_type + 0.5f);
         mt = mt < 0 || mt >= MOD_N ? 0 : mt; dt = dt < 0 || dt >= DLY_N ? 0 : dt; rt = rt < 0 || rt >= REV_N ? 0 : rt;
@@ -2887,7 +2888,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"geq_mid", &geq[6], -15, 15}, {"geq_mid_hz", &geq[7], 150, 5000}, {"geq_mid_q", &geq[8], 0.3f, 6},
     {"geq_hmid", &geq[9], -15, 15}, {"geq_hmid_hz", &geq[10], 800, 12000}, {"geq_hmid_q", &geq[11], 0.3f, 6},
     {"geq_treble", &geq[12], -15, 15}, {"geq_treble_hz", &geq[13], 1000, 10000}, {"geq_hcut", &geq[14], 1000, 20000},
-    {"geq_level", &geq[15], -12, 12},
+    {"geq_level", &geq[15], -12, 12}, {"geq_superlux", &geq_slux, 0, 1},
     {"tc_bg", &tc[0], 0, 16777215}, {"tc_panel", &tc[1], 0, 16777215}, {"tc_sel", &tc[2], 0, 16777215},
     {"tc_accent", &tc[3], 0, 16777215}, {"tc_text", &tc[4], 0, 16777215}, {"tc_dim", &tc[5], 0, 16777215},
     {"tc_off", &tc[6], 0, 16777215}, {"tc_track", &tc[7], 0, 16777215}, {"tc_gate", &tc[8], 0, 16777215},

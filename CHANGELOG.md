@@ -23,6 +23,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **SUPERLUX** switch on the Global EQ page: a fixed 9-filter correction curve (-8.5 dB preamp) that plays instead of your Global EQ settings, which are kept.
 - **Build 200. 152 installed effects** (63 before), for 150 NAM models and 150 IRs (200 before): the models and IRs
   in slots 151 to 200 are no longer there. Move the ones you want to keep below 151 before installing. A preset that
   used one of them plays another model.

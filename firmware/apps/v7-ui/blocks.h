@@ -278,12 +278,12 @@ static void geq_resp(const float *hz, int n, float *db)
 {
     float k[EQ_K];
     for (int i = 0; i < EQ_K; i++) k[i] = geq[i];
-    eqd_response(EQT_PARAM, k, 48000.0f, hz, n, db);
+    eqd_response(geq_slux > 0.5f ? EQT_SLUX : EQT_PARAM, k, 48000.0f, hz, n, db);
 }
-static int geq_band(int i, float *hz, uint8_t *p0, uint8_t *p1) { return par_band(i, geq, 1, hz, p0, p1); }
+static int geq_band(int i, float *hz, uint8_t *p0, uint8_t *p1) { return geq_slux > 0.5f ? 0 : par_band(i, geq, 2, hz, p0, p1); }   /* (after SUPERLUX, Preset) */
 static const struct ui_curve geq_curve = {geq_resp, geq_band};
-static const struct ui_param geq_params[] = {EQ_PRE_ROW(&geq_pre, NEQP(eqp_geq_n), eqp_lg), PAR_ROWS(geq)};
-static const struct ui_block geq_block = {"Global EQ", &geq_on, geq_params, 17, 0, 0, 0, &geq_curve, 0, 0, 0, 0};
+static const struct ui_param geq_params[] = {{"SUPERLUX", &geq_slux, 0, 1, 1, UI_ONOFF, 0, 0}, EQ_PRE_ROW(&geq_pre, NEQP(eqp_geq_n), eqp_lg), PAR_ROWS(geq)};
+static const struct ui_block geq_block = {"Global EQ", &geq_on, geq_params, 18, 0, 0, 0, &geq_curve, 0, 0, 0, 0};
 /* Mod / Delay / Reverb: a Type row, then that type's controls (dsp/fx_types.h; each type keeps its own settings) */
 #define PCT(name, v) {name, v, 0, 1, 0.02f, UI_PCT, 0, 0}
 #define TENTH(name, v) {name, v, 0, 1, 0.02f, UI_TENTH, 0, 0}

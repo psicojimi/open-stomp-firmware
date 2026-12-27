@@ -758,6 +758,7 @@ static inline __attribute__((always_inline)) float run_chain(const Ctx &c, float
     }
     return pk;
 }
+static int geq_type(const dsp_params *p) { return p->geq_slux > 0.5f ? EQT_SLUX : EQT_PARAM; }
 static void dsp_process_(const float *in, float *out, int n, const struct dsp_params *p)
 {
     if (n > DSP_MAX_BLOCK) n = DSP_MAX_BLOCK;
@@ -828,7 +829,7 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
     s_level = l1;
     s_duck = d1; s_duck_out = o1;
     geq_two = false;                                       /* (the global EQ's right side: not this block) */
-    geq.process(out, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);   /* the outputs only (not the tap) */
+    geq.process(out, n, p->geq_on > 0.5f, geq_type(p), p->geq_k, c.k_ctl);   /* the outputs only (not the tap) */
     limiter.process(out, n);
     if (p->out_r) for (int i = 0; i < n; i++) p->out_r[i] = out[i];
 }
@@ -859,7 +860,7 @@ static void stereo_end(float *out, int n, const dsp_params *p, const Ctx &c, flo
     s_duck = d1; s_duck_out = o1;
     if (!geq_two) osfx::copy_eq(X->geq_r, geq);
     geq_two = true;
-    geq.process(out, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);
-    X->geq_r.process(outr, n, p->geq_on > 0.5f, EQT_PARAM, p->geq_k, c.k_ctl);
+    geq.process(out, n, p->geq_on > 0.5f, geq_type(p), p->geq_k, c.k_ctl);
+    X->geq_r.process(outr, n, p->geq_on > 0.5f, geq_type(p), p->geq_k, c.k_ctl);
     limiter.process2(out, outr, n);
 }

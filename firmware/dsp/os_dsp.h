@@ -158,6 +158,7 @@ struct dsp_params {
      * it: untouched), [DSP_MTR_CHAIN] the chain's output with vol_db, before the level. The reader zeroes them. */
     float *meter;
     float gate_type;         /* build 178: 0 the gate above, or an installed module's number (its knobs: mk[5]) */
+    float geq_slux;          /* > 0.5: the global EQ plays its SUPERLUX curve instead of geq_k */
 };
 #define DSP_MTR_IN(i)  (2 * (i))
 #define DSP_MTR_OUT(i) (2 * (i) + 1)
