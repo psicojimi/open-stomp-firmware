@@ -12,7 +12,7 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 
 - CUSTOM screens: whole rows are copied to the framebuffer at once (a full redraw takes about a third of the
   instructions of builds 203 / 204, the picture unchanged).
-- Built with gcc 13.2 again (as build 203); build 204, with gcc 15.3, was slow on the screen and cut the audio.
+- Built with gcc 13.2 again, as build 203 (build 204 was built with 15.3).
 - Global EQ: SUPERLUX is one more entry of the Preset row (the bands keep the user's values) instead of a switch.
 - DSP and Overloads: "Overload Message" (on by default) shows or hides the "DSP overload" message.
 
