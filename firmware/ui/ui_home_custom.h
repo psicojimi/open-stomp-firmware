@@ -89,7 +89,8 @@ enum ui_custom_style_id {
     UI_CSTYLE_TAPES  = 25,
     UI_CSTYLE_MODULAR = 26,
     UI_CSTYLE_CUSTOM = 27,     /* build 196: BOARD with the effects' skins, on Home and in the Chain view */
-    UI_CSTYLE_COUNT  = 28
+    UI_CSTYLE_CUSTOM_COMPACT = 28, /* build 197: CUSTOM, its Home always in the compact view */
+    UI_CSTYLE_COUNT  = 29
 };
 
 enum ui_custom_icon_id {

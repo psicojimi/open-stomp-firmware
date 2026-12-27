@@ -15,6 +15,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 197. CUSTOM_COMPACT.** CUSTOM with Home's pedals 58 px high at most, on the cable's line: always each skin's
+  compact view (emblem and name, no knobs). The rest is CUSTOM.
 - **Build 196. CUSTOM, a style for the skins.** The skins (and the Amp's and Cab's own looks) move from BOARD to a new
   style, CUSTOM, and show in its Chain view too, each block a pedal in its compact look. BOARD is as in build 193.
 - **Build 195. Skins with relief and amp heads (BOARD).** Skinned pedals get a shaded lower half, a bevelled edge,

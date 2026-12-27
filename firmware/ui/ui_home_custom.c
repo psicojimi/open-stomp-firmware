@@ -172,11 +172,11 @@ static const ui_custom_theme_t UI_CUSTOM_RO custom_themes[UI_CTHEME_COUNT] = {
 };
 
 static uint8_t cur_style UI_CUSTOM_OCRAM;
-static uint8_t cur_skins UI_CUSTOM_OCRAM;             /* CUSTOM: drawn as BOARD (cur_style), plus the skins */
+static uint8_t cur_skins UI_CUSTOM_OCRAM;             /* 1 CUSTOM, 2 CUSTOM_COMPACT: drawn as BOARD (cur_style), plus the skins */
 UI_CUSTOM_COLD uint8_t ui_custom_get_style(void) { return cur_style; }
 UI_CUSTOM_COLD void ui_custom_set_style(uint8_t idx)
 {
-    cur_skins = idx == UI_CSTYLE_CUSTOM;
+    cur_skins = idx == UI_CSTYLE_CUSTOM ? 1 : idx == UI_CSTYLE_CUSTOM_COMPACT ? 2 : 0;
     cur_style = cur_skins ? UI_CSTYLE_BOARD : (idx < UI_CSTYLE_COUNT) ? idx : UI_CSTYLE_AEON;
 }
 

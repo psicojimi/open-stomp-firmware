@@ -789,7 +789,7 @@ int main(int argc, char **argv)
             {"noir", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN},
             {"tarot", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}, {"potions", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN},
             {"tapes", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}, {"modular", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN},
-            {"custom", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}};
+            {"custom", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}, {"compact", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}};
         static const int8_t c12[] = {0, 1, 8, 9, 2, 3, 4, 10, 13, 6, 14, 7}, c4[] = {1, 2, 3, 7};
         static const int8_t sp[] = {0, 1, 2, 3, 18, 5, 14, 6, 7}, spr[] = {0, 0, 0, 0, 0, 1, 2, 2, 0};
         static const int8_t sq[] = {2, 3, 18, 1, 8, 4, 5, 6, 14, 15, 7}, sqr[] = {0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 0};

@@ -277,7 +277,8 @@ OS_SKIN(os::Skin(0x2E7D32, 0xF4E7C1)          // body, accent: 0xRRGGBB
   knobs (the effect's first two continuous ones), the 16x16 emblem, the block's name (OD, MOD...; not the effect's),
   LED and footswitch.
 * **Compact view**: pedals under 60 px (44 to 59: a Split's rows while scenes or footswitches show, and the
-  Chain view from build 196). Emblem 12x12,
+  Chain view from build 196, and
+  always on the Home of CUSTOM_COMPACT, build 197). Emblem 12x12,
   name, LED; no knobs.
 * Give one view only and the other uses its shape, pattern, plate and emblem (scaled).
 * Without `OS_SKIN`, an installed effect gets a look made from its id. One installed over a factory effect's id without

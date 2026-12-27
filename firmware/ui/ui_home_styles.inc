@@ -518,6 +518,7 @@ static void home_board(uint16_t *fb, const ui_custom_home_state_t *st, const ui_
         fb_fill_rect(fb, 6, my - 1, 308, 3, cable);
     for (int i = 0; i < st->block_count; i++) {
         int ph = c[i].row ? h / 2 - 7 : h - 14 > 84 ? 84 : h - 14, cy = c[i].row == 1 ? y + h / 4 + 1 : c[i].row ? y + h * 3 / 4 - 1 : my;
+        if (cur_skins == 2 && ph > 58) ph = 58;              /* (CUSTOM_COMPACT: under 60 px, the compact view) */
         draw_pedal(fb, c[i].x - pw / 2, cy - ph / 2, pw, ph, &st->blocks[i], c[i].on, t);
     }
     if (st->perf_focus == 6u) draw_focus(fb, 6, y, 308, h, t->accent);
@@ -1989,7 +1990,7 @@ __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, cons
                                                  home_rack, home_pads, home_blueprint, home_stage,
                                                  home_punk, home_skate, home_valves, home_arcade, home_vu, home_bricks, home_noir,
                                                  home_tarot, home_potions, home_tapes, home_modular,
-                                                home_board};   /* (CUSTOM: set_style makes it BOARD) */
+                                                home_board, home_board};   /* (the CUSTOMs: set_style makes them BOARD) */
     _Static_assert(sizeof(homes) / sizeof(homes[0]) == UI_CSTYLE_COUNT - UI_CSTYLE_BOARD, "a Home for each style");
     ui_style_backdrop(fb, t);
     draw_perf_top(fb, st, t, 8);
