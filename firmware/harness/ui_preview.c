@@ -395,7 +395,7 @@ int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";
 #ifdef OPENSTOMP_CUSTOM_HOME
-    if (argc > 3 && !strcmp(argv[1], "--skin")) { ui_custom_force_style(UI_CSTYLE_BOARD); skin_shots(argv[2], argv[3]); return 0; }
+    if (argc > 3 && !strcmp(argv[1], "--skin")) { ui_custom_force_style(UI_CSTYLE_CUSTOM); skin_shots(argv[2], argv[3]); return 0; }
 #endif
     struct ui_power pw = {62, 3905, 1, 1, 1, 0, 1};      /* (v49: Bluetooth connected: its logo) */
     pnames[3] = "Fuzz Lead";
@@ -788,7 +788,8 @@ int main(int argc, char **argv)
             {"vu", UI_CTHEME_ABYSSAL_GOLD, UI_CTHEME_BRAUN_LAB}, {"bricks", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN},
             {"noir", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN},
             {"tarot", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}, {"potions", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN},
-            {"tapes", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}, {"modular", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}};
+            {"tapes", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN}, {"modular", UI_CTHEME_OBSIDIAN_CYAN, UI_CTHEME_PORCELAIN},
+            {"custom", UI_CTHEME_TOKYO_NIGHT, UI_CTHEME_PORCELAIN}};
         static const int8_t c12[] = {0, 1, 8, 9, 2, 3, 4, 10, 13, 6, 14, 7}, c4[] = {1, 2, 3, 7};
         static const int8_t sp[] = {0, 1, 2, 3, 18, 5, 14, 6, 7}, spr[] = {0, 0, 0, 0, 0, 1, 2, 2, 0};
         static const int8_t sq[] = {2, 3, 18, 1, 8, 4, 5, 6, 14, 15, 7}, sqr[] = {0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 0};

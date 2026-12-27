@@ -62,7 +62,7 @@ enum class Unit : uint8_t { None, Percent, dB, Hz, ms, Cents, Semitones, Ratio, 
 enum class Taper : uint8_t { Linear, Log };                       /* Log: the knob moves in ratios (Hz, ms) */
 enum class Glide : uint8_t { Smooth, None };
 
-/* ---- Skin: how the pedal draws the effect in the BOARD style (sdk/README.md, "Skins") --------------------- */
+/* ---- Skin: how the pedal draws the effect in the CUSTOM style (sdk/README.md, "Skins") --------------------- */
 enum class Shape : uint8_t { Round, Square, Chamfer, Arch, Head };
 enum class Pattern : uint8_t { Plain, Stripes, Pinstripes, Diagonal, Checks, Dots, TwoTone, Zigzag, Frame };
 enum class Cap : uint8_t { Black, Cream, Chrome, Accent };

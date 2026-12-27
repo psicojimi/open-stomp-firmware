@@ -90,7 +90,7 @@ struct osfx_knob {
     uint8_t unit, taper, nlabels, reserved;
 };
 
-/* build 194: how the pedal's BOARD style draws the effect. Data only, never run; older firmware loads it as part of the
+/* build 194: how the pedal's CUSTOM style (build 196) draws the effect. Data only, never run; older firmware loads it as part of the
  * code and ignores it. All fields little-endian; a value out of range draws as 0. */
 #define OSFX_SKIN_MAGIC 0x314E4B53u     /* "SKN1" */
 #define OSFX_SKIN_NORMAL  1u            /* views: */

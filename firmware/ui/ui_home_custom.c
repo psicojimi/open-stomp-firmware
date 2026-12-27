@@ -172,10 +172,12 @@ static const ui_custom_theme_t UI_CUSTOM_RO custom_themes[UI_CTHEME_COUNT] = {
 };
 
 static uint8_t cur_style UI_CUSTOM_OCRAM;
+static uint8_t cur_skins UI_CUSTOM_OCRAM;             /* CUSTOM: drawn as BOARD (cur_style), plus the skins */
 UI_CUSTOM_COLD uint8_t ui_custom_get_style(void) { return cur_style; }
 UI_CUSTOM_COLD void ui_custom_set_style(uint8_t idx)
 {
-    cur_style = (idx < UI_CSTYLE_COUNT) ? idx : UI_CSTYLE_AEON;
+    cur_skins = idx == UI_CSTYLE_CUSTOM;
+    cur_style = cur_skins ? UI_CSTYLE_BOARD : (idx < UI_CSTYLE_COUNT) ? idx : UI_CSTYLE_AEON;
 }
 
 bool ui_style_is(uint32_t set) { return (set >> cur_style) & 1u; }
@@ -2221,7 +2223,7 @@ UI_CUSTOM_FN static void draw_tile(uint16_t *fb, int x, int y, int w, int h, con
     bool solid = (gh || sty == UI_CSTYLE_BRUTAL || sty == UI_CSTYLE_GLASS) && act;
     int ring_r = 6;
 
-    if (sty == UI_CSTYLE_BOARD && b != &st->split_block) {   /* build 196: BOARD's Chain view: the pedals themselves */
+    if (cur_skins && b != &st->split_block) {                /* build 196: CUSTOM's Chain view: the pedals themselves */
         draw_pedal(fb, x, y, w, h, b, act, t);
         if (is_sel) {
             fb_draw_rrect(fb, x - 3, y - 3, w + 6, h + 6, 8, t->accent, 2);

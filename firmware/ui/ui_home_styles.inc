@@ -213,7 +213,7 @@ static void draw_fork(uint16_t *fb, int xs, int xm, int y, int d, int th, uint16
 }
 
 #define BLACK UI_RGB565(0x0C, 0x0C, 0x0E)
-/* ---- BOARD ---- an installed effect's skin (build 194, sdk/os/osfx_abi.h), and the Amp's and the Cab's own looks */
+/* ---- CUSTOM ---- an installed effect's skin (build 194, sdk/os/osfx_abi.h), and the Amp's and the Cab's own looks */
 static void draw_disc(uint16_t *fb, int cx, int cy, int r, uint16_t c);
 
 /* which face a pedal h px high shows: compact under 60 px, else normal; the other one if that view is missing */
@@ -468,9 +468,10 @@ static void draw_rig(uint16_t *fb, int x, int y, int w, int h, const ui_custom_b
 static void draw_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_custom_block_t *b, bool on, const ui_custom_theme_t *t)
 {
     uint16_t body = on ? b->color : t->surface, ink = on ? ink_over(body) : t->muted;
-    if (!b->skin || b->skin->face[skin_view(b->skin, h)].shape != 4) fb_tint_rect(fb, x + 2, y + h, w - 2, 2, 0, 120);
-    if (b->skin) { draw_skin_pedal(fb, x, y, w, h, b, on, t); return; }
-    if (b->icon == UI_CICON_NAM || b->icon == UI_CICON_CAB) { draw_rig(fb, x, y, w, h, b, on, t); return; }
+    const struct osfx_skin *sk = cur_skins ? b->skin : 0;   /* (BOARD itself: plain pedals) */
+    if (!sk || sk->face[skin_view(sk, h)].shape != 4) fb_tint_rect(fb, x + 2, y + h, w - 2, 2, 0, 120);
+    if (sk) { draw_skin_pedal(fb, x, y, w, h, b, on, t); return; }
+    if (cur_skins && (b->icon == UI_CICON_NAM || b->icon == UI_CICON_CAB)) { draw_rig(fb, x, y, w, h, b, on, t); return; }
     if (on) fb_rbox_aa(fb, x, y, w, h, 4, body);
     else fb_rframe_aa(fb, x, y, w, h, 4, 1, t->dim, body);
     fb_tint_rect(fb, x + 3, y + 1, w - 6, 1, 0xFFFF, on ? 110 : 30);
@@ -1987,7 +1988,8 @@ __attribute__((noinline)) static void render_styled_perf_home(uint16_t *fb, cons
     static const home_fn UI_CUSTOM_RO homes[] = {home_board, home_metro, home_terminal, home_vintage, home_neon, home_ink,
                                                  home_rack, home_pads, home_blueprint, home_stage,
                                                  home_punk, home_skate, home_valves, home_arcade, home_vu, home_bricks, home_noir,
-                                                 home_tarot, home_potions, home_tapes, home_modular};
+                                                 home_tarot, home_potions, home_tapes, home_modular,
+                                                home_board};   /* (CUSTOM: set_style makes it BOARD) */
     _Static_assert(sizeof(homes) / sizeof(homes[0]) == UI_CSTYLE_COUNT - UI_CSTYLE_BOARD, "a Home for each style");
     ui_style_backdrop(fb, t);
     draw_perf_top(fb, st, t, 8);

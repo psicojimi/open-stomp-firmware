@@ -250,9 +250,9 @@ effect not in the chain takes no RAM, no code space and no CPU time.
   instances leaving the chain. The two runs match sample for sample, both sides, with the output Mono and Stereo;
   Mono gives what build 76 gave, bit for bit.
 
-## Skins: how BOARD draws the effect
+## Skins: how CUSTOM draws the effect
 
-An effect may carry its own pedal look, shown by the screen style BOARD (firmware build 194 or later). It is data in
+An effect may carry its own pedal look, shown by the screen style CUSTOM (firmware build 196 or later). It is data in
 the `.osfx`: it changes neither the sound nor the knobs, older firmware ignores it, and a new one needs no firmware
 update. Declare it at file scope, after `OS_EFFECT`, at most one per file:
 

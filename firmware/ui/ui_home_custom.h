@@ -88,7 +88,8 @@ enum ui_custom_style_id {
     UI_CSTYLE_POTIONS = 24,
     UI_CSTYLE_TAPES  = 25,
     UI_CSTYLE_MODULAR = 26,
-    UI_CSTYLE_COUNT  = 27
+    UI_CSTYLE_CUSTOM = 27,     /* build 196: BOARD with the effects' skins, on Home and in the Chain view */
+    UI_CSTYLE_COUNT  = 28
 };
 
 enum ui_custom_icon_id {
@@ -145,7 +146,7 @@ typedef struct {
     bool empty;      /* an Amp with no model, a Cab with no IR (active is false then) */
     bool is_post;    /* true when placed after the Split block on the main lane */
     ui_custom_param_t params[3];
-    const struct osfx_skin *skin;  /* build 194: an installed effect's look in BOARD, or 0 */
+    const struct osfx_skin *skin;  /* build 194: an installed effect's look in CUSTOM, or 0 */
     uint32_t skin_key;             /* (its bytes, hashed: a new version of it draws again) */
 } ui_custom_block_t;
 

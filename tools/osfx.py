@@ -970,7 +970,7 @@ def read_png(p, w, h):
 
 
 def cmd_preview(a):
-    """the skin as the pedal draws it in BOARD: the firmware's own drawing code, built for this computer"""
+    """the skin as the pedal draws it in CUSTOM: the firmware's own drawing code, built for this computer"""
     import glob, tempfile
     inf = info(os.path.abspath(a.effect))
     skin = skin_bytes(inf)
