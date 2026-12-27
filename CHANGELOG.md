@@ -15,6 +15,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 196. Skins in the Chain view (BOARD).** Each block shows as a pedal in its compact look (the skin, the Amp's
+  and Cab's own, or the plain pedal with its name); the Split's tile is unchanged.
 - **Build 195. Skins with relief and amp heads (BOARD).** Skinned pedals get a shaded lower half, a bevelled edge,
   screws, jacks and a nutted footswitch; a new skin shape, `os::Shape::Head`, draws an amp's head.
 - **Build 194. Effect skins (BOARD).** An effect file can carry its own pedal look (`OS_SKIN`, firmware/sdk/README.md),

@@ -2221,6 +2221,17 @@ UI_CUSTOM_FN static void draw_tile(uint16_t *fb, int x, int y, int w, int h, con
     bool solid = (gh || sty == UI_CSTYLE_BRUTAL || sty == UI_CSTYLE_GLASS) && act;
     int ring_r = 6;
 
+    if (sty == UI_CSTYLE_BOARD && b != &st->split_block) {   /* build 196: BOARD's Chain view: the pedals themselves */
+        draw_pedal(fb, x, y, w, h, b, act, t);
+        if (is_sel) {
+            fb_draw_rrect(fb, x - 3, y - 3, w + 6, h + 6, 8, t->accent, 2);
+            if (st->moving_block) {
+                fb_draw_text(fb, x + 2, y - 10, "<", t->accent, 1);
+                fb_draw_text(fb, x + w - 7, y - 10, ">", t->accent, 1);
+            }
+        }
+        return;
+    }
     if (sty == UI_CSTYLE_GLASS) {
         uint16_t glass_tint = blend565(t->surface, t->text, 18);
         fb_glass_panel(fb, x, y, w, h, 10, act ? b->color : glass_tint,

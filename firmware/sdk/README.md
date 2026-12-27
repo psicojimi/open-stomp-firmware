@@ -276,7 +276,8 @@ OS_SKIN(os::Skin(0x2E7D32, 0xF4E7C1)          // body, accent: 0xRRGGBB
 * **Normal view**: pedals 71 to 84 px high and 44 px wide (up to 6 blocks), 33 (8), 26 (10), 21 (12). From the top:
   knobs (the effect's first two continuous ones), the 16x16 emblem, the block's name (OD, MOD...; not the effect's),
   LED and footswitch.
-* **Compact view**: pedals under 60 px (45 to 59: a Split's rows while scenes or footswitches show). Emblem 12x12,
+* **Compact view**: pedals under 60 px (44 to 59: a Split's rows while scenes or footswitches show, and the
+  Chain view from build 196). Emblem 12x12,
   name, LED; no knobs.
 * Give one view only and the other uses its shape, pattern, plate and emblem (scaled).
 * Without `OS_SKIN`, an installed effect gets a look made from its id. One installed over a factory effect's id without
