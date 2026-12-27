@@ -1,5 +1,6 @@
 #include "slots.h"
 #include "flash.h"
+#include "fxstore.h"
 #include "rt.h"
 
 #define NAM_BASE 0x00EE0000u
@@ -16,8 +17,8 @@ _Static_assert(NAM_BASE2 + 40 * NAM_SIZE <= IR_BASE2, "NAM slots run into the IR
 _Static_assert(IR_BASE2 + 40 * IR_SIZE <= 0x003E0000u, "IR slots run into the presets");
 _Static_assert(NAM_BASE3 + 50 * NAM_SIZE <= IR_BASE3, "NAM slots 51.. run into the IR slots");
 _Static_assert(IR_BASE3 + 50 * IR_SIZE <= FLASH_WRITABLE2_HI, "IR slots 51.. past the writable range");
-_Static_assert(NAM_BASE4 + (SLOT_COUNT - 100) * NAM_SIZE <= IR_BASE4, "NAM slots 101.. run into the IR slots");
-_Static_assert(IR_BASE4 + (SLOT_COUNT - 100) * IR_SIZE <= 0x00DB0000u, "IR slots 101.. run into the presets");
+_Static_assert(NAM_BASE4 + (SLOT_COUNT - 100) * NAM_SIZE <= FXSTORE_AREA2, "NAM slots 101.. run into the effects");
+_Static_assert(IR_BASE4 + (SLOT_COUNT - 100) * IR_SIZE <= FXSTORE_AREA3, "IR slots 101.. run into the effects");
 
 uint32_t slot_offset(int kind, int i)
 {

@@ -159,7 +159,18 @@ static void pack(void)                 /* once (the first registry build, at sta
     if (unlz(fxpack_z + 16, zn, fxpack_ram, n) == n && crc32_image(fxpack_ram, n, CRC_NO_SKIP) == crc &&
         rd32le(fxpack_ram) == PACK_MAGIC) fxpack = fxpack_ram;
 }
-static uint32_t place_off(int p) { return FXSTORE_BASE + (uint32_t)p * FXSTORE_PLACE; }
+_Static_assert(FXSTORE_AREA1 + 14u * FXSTORE_PLACE == FXSTORE_BASE, "places 64..77 end where the store begins");
+_Static_assert(FXSTORE_AREA2 + 25u * FXSTORE_PLACE == 0x00A90000u, "places 78..102 end at IR slot 101");
+_Static_assert(FXSTORE_AREA3 + 50u * FXSTORE_PLACE == 0x00DB0000u, "places 103..152 end at preset 101");
+_Static_assert(FXSTORE_PLACES == 63 + 14 + 25 + 50 && FXSTORE_PLACES < 256, "the places (fxreg.at: a byte)");
+static uint32_t place_off(int p)
+{
+    uint32_t i = (uint32_t)p;
+    if (i < 64u)  return FXSTORE_BASE  + i * FXSTORE_PLACE;
+    if (i < 78u)  return FXSTORE_AREA1 + (i - 64u) * FXSTORE_PLACE;
+    if (i < 103u) return FXSTORE_AREA2 + (i - 78u) * FXSTORE_PLACE;
+    return FXSTORE_AREA3 + (i - 103u) * FXSTORE_PLACE;
+}
 #define NO_KIND 255
 static int kind_of(const struct osfx_header *h)
 {

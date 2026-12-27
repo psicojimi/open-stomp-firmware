@@ -1,7 +1,8 @@
 /* v77: installed effect modules, and the list of every module the pedal knows (analysis/modules-install.md).
  *
- * The store, in flash (flash.h FLASH_WRITABLE3): 64 places of 32 KB from FXSTORE_BASE. Place 0's first sector holds
- * the hidden list (the ids of factory modules the owner deleted); places 1..63 one module each: a struct fxstore_rec
+ * The store, in flash (flash.h FLASH_WRITABLE3): 153 places of 32 KB in four areas (FXSTORE_AREA*; fxstore.c
+ * place_off). Place 0's first sector holds the hidden list (the ids of factory modules the owner deleted); places
+ * 1..152 one module each: a struct fxstore_rec
  * (64 bytes), then the .osfx file. Installing writes the file, then its record (the commit); deleting erases the
  * record's sector.
  *
@@ -15,10 +16,25 @@
 
 #define FXSTORE_BASE     0x00700000u
 #define FXSTORE_PLACE    0x8000u
-#define FXSTORE_PLACES   63                                /* places 1..63 */
+#define FXSTORE_PLACES   152                               /* places 1..152 (63 before build 200) */
+/* Places 0..63 stay where they were (from FXSTORE_BASE); the rest, filled after them, in this order: unused flash
+ * below the store, then what NAM slots 151..200 and IR slots 151..200 held before build 200 (slots.h). A place is in
+ * use only with a record (its magic) at its start, so what an old slot left there reads as free. */
+#define FXSTORE_AREA1    0x00690000u                       /* places  64..77  (.. 0x00700000) */
+#define FXSTORE_AREA2    0x009C8000u                       /* places  78..102 (.. 0x00A90000) */
+#define FXSTORE_AREA3    0x00C20000u                       /* places 103..152 (.. 0x00DB0000) */
 #define FXSTORE_FILE_MAX (FXSTORE_PLACE - 64u)
 #define FXREG_MAX        (64 + FXSTORE_PLACES)
 #define FXREG_LABELS     32                                /* list labels kept per module (the rest show "?") */
+
+/* 1: the range touches an effect area. USB "datawrite" refuses those (build 200): a data backup made when NAM / IR
+ * slots 151..200 were there would otherwise write over installed effects. */
+static inline int fxstore_touches(uint32_t off, uint32_t len)
+{
+    static const uint32_t a[3][2] = {{FXSTORE_AREA1, 0x00900000u}, {FXSTORE_AREA2, 0x00A90000u}, {FXSTORE_AREA3, 0x00DB0000u}};
+    for (int i = 0; i < 3; i++) if (off < a[i][1] && off + len > a[i][0]) return 1;
+    return 0;
+}
 
 enum { FXR_FACTORY, FXR_INSTALLED, FXR_HIDDEN, FXR_REPLACED };   /* REPLACED: a factory one an installed one replaces */
 
@@ -27,7 +43,7 @@ struct fxreg {
     int32_t val;                                           /* a block's type value for it */
     uint8_t kind;                                          /* the block kind: 1 OD/FX, 5 Mod, 6 Delay, 7 Reverb, 10 AMP, 11 Comp */
     uint8_t where;                                         /* FXR_* */
-    uint8_t at;                                            /* installed: its place (1..63); factory: its pack entry */
+    uint8_t at;                                            /* installed: its place (1..152); factory: its pack entry */
     uint8_t nknobs, nlabels;
     uint16_t version;
     uint32_t flags, size, cost;

@@ -348,7 +348,7 @@ def check(name, cond, detail=""):
 BUF, BUF2 = 0x20250000, 0x20258000     # (past the real OCRAM: the app's .ocram reaches 0x2023C000)
 LO, HI = 0x00EE0000, 0x01000000
 LO2, HI2 = 0x00200000, 0x00690000                       # v33: slots 11-50, presets 21-100; v38: slots 51-100 (flash.h)
-LO3, HI3 = 0x00700000, 0x00E7A000                       # v77: installed effect modules (flash.h, fxstore.h); build 193: folders
+LO3, HI3 = 0x00690000, 0x00E7A000                       # v77: installed effect modules (flash.h, fxstore.h; from 0x690000 since build 200); folders
 inside = lambda i: LO <= i < HI or LO2 <= i < HI2 or LO3 <= i < HI3
 
 # 1. init
@@ -416,20 +416,20 @@ st["ops"].clear()
 check("slot_save refuses a corrupted image before erasing", call("slot_save", 1, 4, BUF, len(img)) < 0 and not st["ops"])
 mu.mem_write(BUF, img)
 check("slot_save refuses an oversize image", call("slot_save", 1, 4, BUF, 0x4001) < 0)
-check("slot_save refuses slot 201 (index out of range)", call("slot_save", 1, 200, BUF, len(img)) < 0)
+check("slot_save refuses slot 151 (index out of range)", call("slot_save", 1, 150, BUF, len(img)) < 0)
 st["ops"].clear()
 r = call("slot_save", 1, 10, BUF, len(img)); call("slot_info", 1, 10, BUF2); u11 = rd(BUF2)
 ops11 = list(st["ops"]); call("slot_delete", 1, 10); call("slot_info", 1, 10, BUF2)
 check("slot 11 (index 10) lives at 0x200000 (v33): saved, read back, deleted",
       r == 0 and u11 == 1 and ops11 and all(LO2 <= a and a + n <= LO2 + 0x4000 for _, a, n, _w in ops11) and rd(BUF2) == 0,
       f"{r} {u11} {[(o[0], hex(o[1])) for o in ops11[:2]]}")
-check("IR slot 50 is at 0x2A0000 + 39 * 32 KB; slots 51-100 at 0x430000 (NAM) / 0x4F8000 (IR) (v38); 101-200 at 0x900000 / 0xA90000 (build 186); 201 is none",
+check("IR slot 50 is at 0x2A0000 + 39 * 32 KB; slots 51-100 at 0x430000 (NAM) / 0x4F8000 (IR) (v38); 101-150 at 0x900000 / 0xA90000; 151 is none (build 200)",
       call("slot_offset", 2, 49) == 0x2A0000 + 39 * 0x8000 and call("slot_offset", 1, 49) == 0x200000 + 39 * 0x4000
       and call("slot_offset", 1, 50) == 0x430000 and call("slot_offset", 1, 99) == 0x430000 + 49 * 0x4000
       and call("slot_offset", 2, 50) == 0x4F8000 and call("slot_offset", 2, 99) == 0x4F8000 + 49 * 0x8000
-      and call("slot_offset", 1, 100) == 0x900000 and call("slot_offset", 1, 199) == 0x900000 + 99 * 0x4000
-      and call("slot_offset", 2, 100) == 0xA90000 and call("slot_offset", 2, 199) == 0xA90000 + 99 * 0x8000
-      and call("slot_offset", 1, 200) == 0 and call("slot_offset", 2, 200) == 0)
+      and call("slot_offset", 1, 100) == 0x900000 and call("slot_offset", 1, 149) == 0x900000 + 49 * 0x4000
+      and call("slot_offset", 2, 100) == 0xA90000 and call("slot_offset", 2, 149) == 0xA90000 + 49 * 0x8000
+      and call("slot_offset", 1, 150) == 0 and call("slot_offset", 2, 150) == 0)
 st["ops"].clear()
 r = call("slot_save", 1, 99, BUF, len(img)); call("slot_info", 1, 99, BUF2); u100 = rd(BUF2)
 check("NAM slot 100 (the last) is saved in its own 16 KB at 0x4F4000, read back", r == 0 and u100 == 1 and st["ops"] and
@@ -439,7 +439,7 @@ check("presets 21 and 100 are at 0x3E0000 and 0x42F000, 101-300 at 0xDB0000 (bui
       and call("preset_offset", 99) == 0x42F000 and call("preset_offset", 100) == 0xDB0000 and call("preset_offset", 299) == 0xE77000
       and call("preset_offset", 300) == 0 and call("preset_offset", 19) == 0xF73000)
 check("the guard refuses the update loader, its staged copy, the app and the gap", all(
-      call("flash_writable", a, 0x1000) == 0 for a in (0x20000, 0x40000, 0x7F000, 0x180000, 0x1FF000, 0x690000, 0xEDF000))
+      call("flash_writable", a, 0x1000) == 0 for a in (0x20000, 0x40000, 0x7F000, 0x180000, 0x1FF000, 0xE7A000, 0xEDF000))
       and call("flash_writable", 0x200000, 0x1000) == 1 and call("flash_writable", 0x42F000, 0x1000) == 1
       and call("flash_writable", 0x68F000, 0x1000) == 1 and call("flash_writable", 0x68F000, 0x2000) == 0)
 r = call("slot_save", 2, 9, BUF, len(img))
@@ -4141,7 +4141,7 @@ if "command" in sym and "accept_upload" in sym:
     call("fxreg_build")                                                             # erased... the store reads its records)
     n0 = call("fxreg_count")
     l0 = fxcmd("fxlist")
-    check("app (v77): fxlist: the factory modules, an empty store", n0 == 37 and l0.startswith("fxlist n=37 store=0/63 "), l0)
+    check("app (v77): fxlist: the factory modules, an empty store", n0 == 37 and l0.startswith("fxlist n=37 store=0/152 "), l0)
     raw_ = open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "fxpack.bin"), "rb").read()
     check("app (v77): the compressed factory pack unpacks (into SDRAM) to the pack, byte for byte",
           bytes(mu.mem_read(sym["fxpack_ram"], len(raw_))) == raw_, len(raw_))
@@ -4182,7 +4182,7 @@ if "command" in sym and "accept_upload" in sym:
     check("app (build 131): fxlist's sum= changes when the list does, and stays the same while it doesn't",
           sum_(l0) and sum_(l1) and sum_(l0) != sum_(l1) and sum_(fxcmd("fxlist")) == sum_(l1), f"{l0} | {l1}")
     check("app (v77): fxlist / fxinfo show it (installed, its number, id, name, author, version)",
-          l1.startswith("fxlist n=38 store=1/63 ") and i29.get("where") == "installed" and i29.get("num") == str(num)
+          l1.startswith("fxlist n=38 store=1/152 ") and i29.get("where") == "installed" and i29.get("num") == str(num)
           and i29.get("id") == "test.chorus-two" and i29.get("name") == "Chorus%20Two" and i29.get("author") == "Test"
           and i29.get("ver") == "1" and i29.get("kind") == "5", str(i29)[:200])
     bad = bytearray(m2); bad[-1] ^= 1
@@ -4296,6 +4296,43 @@ if "command" in sym and "accept_upload" in sym:
               and rd(sym["tv_n"] + 4) == 9, f"{len(ids_)} {set(r_)} {n0_} {n1_} {add_} {ty_} {rd(sym['tv_n'] + 4)}")
     else:
         print("SKIP  app (v77): hiding a factory module (the pack has no ids yet: format 1)")
+    # build 200: 152 places in four areas; what old NAM / IR slots 151-200 left in two of them reads as free
+    cmd("fxrestore")
+    places = [0x700000 + p * 0x8000 for p in range(1, 64)] + [0x690000 + i * 0x8000 for i in range(14)] + \
+             [0x9C8000 + i * 0x8000 for i in range(25)] + [0xC20000 + i * 0x8000 for i in range(50)]
+    for a_ in range(LO3, HI3, 0x1000): flash[a_:a_ + 0x1000] = b"\xff" * 0x1000
+    stale = (b"OSSB" + bytes(range(256)) * 128)[:0x8000]
+    for a_ in places[63:]: flash[a_:a_ + 0x8000] = stale
+    keep = [(0x900000, 0x9C8000), (0xA90000, 0xC20000), (0xDB0000, 0xE7A000)]   # NAM / IR 101-150, presets, folders
+    for lo_, hi_ in keep: flash[lo_:hi_] = (stale * ((hi_ - lo_) // 0x8000 + 1))[:hi_ - lo_]
+    before_ = bytes(flash)
+    call("fxreg_build")
+    l_ = fxcmd("fxlist")
+    check("app (build 200): old NAM / IR data where effects now go reads as empty places", l_.startswith("fxlist n=37 store=0/152 "), l_)
+    st["ops"].clear()
+    got = [fxput(osfx2(chorus, f"test.fill{i:03}", f"Fill {i}")) for i in range(152)]
+    l_ = fxcmd("fxlist")
+    d_ = [fxcmd(f"datawrite {a_} 4096 0") for a_ in (0x690000, 0x700000, 0x8FF000, 0x9C8000, 0xA8F000, 0xC20000, 0xDAF000)]
+    check("app (build 200): datawrite refuses the effect areas (an old data backup can't write over effects)",
+          set(d_) == {"err datawrite range"}, str(d_))
+    check("app (build 200): 152 modules install, each at the start of its place", all(r.startswith("ok fxput") for r in got)
+          and l_.startswith("fxlist n=189 store=152/152 ") and all(flash[a_:a_ + 4] == b"FXST" for a_ in places),
+          f"{[r for r in got if not r.startswith('ok')][:2]} {l_}")
+    r_ = fxput(osfx2(chorus, "test.over"))
+    check("app (build 200): the 153rd is refused: full", r_ == "err fxput full", r_)
+    check("app (build 200): every erase / program inside an effect place", st["ops"] and
+          all(any(p_ <= a_ and a_ + n_ <= p_ + 0x8000 for p_ in places) for _, a_, n_, _w in st["ops"]), len(st["ops"]))
+    check("app (build 200): NAM / IR slots 101-150, presets 101-300 and folders untouched",
+          all(bytes(flash[lo_:hi_]) == before_[lo_:hi_] for lo_, hi_ in keep))
+    call("fxreg_build")                                    # (as at start-up)
+    last_ = fnv("test.fill151")
+    mu.mem_write(BUF2, struct.pack("<II", 0, 0))
+    call("fxreg_play", 5, last_, BUF2, BUF2 + 4)
+    fo_ = struct.unpack("<II", bytes(mu.mem_read(BUF2, 8)))[1]
+    check("app (build 200): after a restart all 152 are there; the last plays from its place",
+          call("fxreg_count") == 189 and fo_ == places[151] + 64, f"{call('fxreg_count')} {fo_:#x}")
+    r_ = [fxcmd(f"fxdel {fnv(f'test.fill{i:03}')}") for i in range(152)]
+    check("app (build 200): all 152 delete", set(r_) == {"ok fxdel"} and call("fxreg_count") == 37, f"{set(r_)}")
     setf("mod_type", 0); setf("mod_m0", 0.0); call("tv_poll")
     diff = [i for i in range(0, 0x1000000, 0x1000) if flash[i:i + 0x1000] != FLASH0[i:i + 0x1000]]
     check("app (v77): still nothing outside the writable ranges changed", all(inside(i) for i in diff))

@@ -16,7 +16,7 @@
 #define FLASH_WRITABLE2_HI 0x00690000u
 /* v77: installed effect modules (drivers/fxstore.h), in the stock app's old resources (0x00690000..0x00E9E000: unused by
  * this firmware and by the boot program; flashing the official file writes them back) */
-#define FLASH_WRITABLE3_LO 0x00700000u
+#define FLASH_WRITABLE3_LO 0x00690000u                          /* (0x00700000 before build 200) */
 /* build 186: ... and on to 0x00E78000 for NAM slots 101..200, IR slots 101..200 and presets 101..300 (slots.h,
  * presets.h), the same old resources */
 #define FLASH_WRITABLE3_HI 0x00E7A000u                          /* (build 193: the folder index, folders.h) */

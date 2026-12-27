@@ -37,6 +37,9 @@ limiter (linked) run on both sides.
 
 - `0x00700000..0x00900000` (2 MB, in the stock app's old resources, unused by this firmware and the boot program):
   64 places of 32 KB, one module each (largest factory module: 9.4 KB).
+- Build 200: 89 more places (152 in all), filled after those: `0x00690000..0x00700000` (14), `0x009C8000..0x00A90000`
+  (25, NAM slots 151..200 before) and `0x00C20000..0x00DB0000` (50, IR slots 151..200 before). USB `datawrite` refuses
+  every effect area.
 - A place: `struct fxstore_rec` (magic, state, size, crc, number, id) in its first 64 bytes, then the file.
 - Factory modules stay in the firmware (the resource-area pack). Deleting one hides it (a list of ids in place 0);
   `fxrestore` shows them again. An installed module with a factory module's id is used instead of it.

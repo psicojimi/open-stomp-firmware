@@ -19,6 +19,9 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 200. 152 installed effects** (63 before), for 150 NAM models and 150 IRs (200 before): the models and IRs
+  in slots 151 to 200 are no longer there. Move the ones you want to keep below 151 before installing. A preset that
+  used one of them plays another model.
 - **Build 199. Animated start-up screen.** Four pedals that light one by one over "OPEN STOMP", within the second the
   codecs take to settle (starting up takes no longer).
 - **Build 197. CUSTOM_COMPACT.** CUSTOM with Home's pedals 58 px high at most, on the cable's line: always each skin's
