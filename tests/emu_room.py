@@ -29,14 +29,14 @@ for name, val in (("modfx_start", 0), ("modfx_process", 1)):
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
     at = sym[name] & ~1
     mu.hook_add(UC_HOOK_CODE, answer, begin=at, end=at)
-# build 182: the pool is large enough for these chains now: here it ends 30 KB on, so that some of the five have no
+# build 182: the pool is large enough for these chains now: here it ends 30.5 KB on, so that some of the five have no
 # room. (Its end is a word in the code of each function of fxmods.c that asks for its size.)
 lo, hi, ends = sym["fxmods_code_size"] - 0x800, sym["fxmods_code_size"] + 0x800, 0
 for a in range(lo & ~3, hi, 4):
     if p.rd(a) == sym["__modcode_end"]:
-        mu.mem_write(a, struct.pack("<I", sym["__modcode_start"] + 0x7800)); ends += 1
+        mu.mem_write(a, struct.pack("<I", sym["__modcode_start"] + 0x7A00)); ends += 1
 size = p.call("fxmods_code_size")
-if ends < 3 or size != 0x7800:
+if ends < 3 or size != 0x7A00:
     sys.exit(f"FAIL  the pool made smaller for this test: {ends} places, {size} bytes")
 mu.reg_write(UC_ARM_REG_S0, struct.unpack("<I", struct.pack("<f", 48000.0))[0])
 p.call("dsp_init")
