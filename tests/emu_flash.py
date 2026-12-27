@@ -908,12 +908,12 @@ if "command" in sym and "accept_upload" in sym:
     call("ui_sys_button"); call("ui_input", 2, 0, 0); call("ui_input", 0, 1, 0); call("ui_input", 4, 0, 0)   # Sound > Global EQ (build 157: Input De-emphasis above it)
     call("ui_input", 0, 1, 0); g0 = ustr()
     call("ui_input", 0, 1, 0); gon = fl(gqon)                            # the card: on
-    call("ui_input", 9, 0, 0); call("ui_input", 0, 1, 0); ge = ustr()                     # Mid: +3 dB (3 detents,
+    call("ui_input", 8, 0, 0); call("ui_input", 0, 1, 0); ge = ustr()                     # Mid: +3 dB (3 detents,
     for _ in range(3): call("ui_input", 1, 0, 0)                                            # not one fast turn)
     call("ui_input", 0, 1, 0); call("ui_input", 0, 0, 1); gb = ustr(); gmid = fl(gq + 6 * 4)
     call("ui_input", 0, 0, 1); call("ui_input", 0, 0, 1); gc = ustr()
     check("app: Settings > Sound > Global EQ opens its page; the card switches it on; Mid edits geq[6]; HOME back to its row",
-          g0 == "Global EQ:0" and gon == 1.0 and ge == "Global EQ:9:edit" and gmid == 3.0 and gb == "settings:2.6"
+          g0 == "Global EQ:0" and gon == 1.0 and ge == "Global EQ:8:edit" and gmid == 3.0 and gb == "settings:2.6"
           and gc == "home:preset", f"{g0} {gon} {ge} {gmid} {gb} {gc}")
     # the G-EQ button: opens the global EQ page from Home, again switches it off, HOME back Home
     call("ui_page_button", sym["geq_block"]); b0 = ustr(); on0 = fl(gqon)
@@ -960,7 +960,13 @@ if "command" in sym and "accept_upload" in sym:
     wf(ep, 2.0); call("eq_presets_poll"); mid = fl(epar + 6 * 4); call("eq_presets_poll"); p2 = fl(ep)   # Mid scoop
     wf(epar + 7 * 4, 610.0); call("eq_presets_poll"); pc = fl(ep)          # edited: Custom
     wf(ep, 1.0); call("eq_presets_poll"); flat = [fl(epar + 4 * i) for i in range(16)]; call("eq_presets_poll"); p1 = fl(ep)
-    wf(gp, 3.0); call("eq_presets_poll"); gcut = (fl(gq), fl(gq + 14 * 4)); wf(gp, 1.0); call("eq_presets_poll")
+    wf(gp, 4.0); call("eq_presets_poll"); gcut = (fl(gq), fl(gq + 14 * 4))   # (1 is SUPERLUX)
+    sl = sym["geq_slux"]; wf(gp, 1.0); call("eq_presets_poll"); call("eq_presets_poll")
+    s1 = (fl(sl), fl(gp), fl(gq), fl(gq + 14 * 4)); wf(gp, 0.0); call("eq_presets_poll"); s0 = (fl(sl), fl(gp), fl(gq))
+    wf(sl, 1.0); call("eq_presets_poll"); wf(gq, 55.0); call("eq_presets_poll"); se = (fl(sl), fl(gp), fl(gq))   # edited
+    check("app: Global EQ's SUPERLUX preset keeps the user's bands; leaving it or editing a band turns it off",
+          s1 == (1.0, 1.0, 40.0, 10000.0) and s0 == (0.0, 4.0, 40.0) and se == (0.0, 0.0, 55.0), f"{s1} {s0} {se}")
+    wf(gp, 2.0); call("eq_presets_poll")
     call("ui_block_button", 4, 0); call("ui_input", 2, 0, 0); call("ui_hold"); pk = ustr()
     call("ui_input", 0, 0, 1); call("ui_input", 0, 0, 1); call("ui_input", -9, 0, 0)
     check("app: EQ presets: Flat recognised; Mid scoop applies (mid -6 dB) and shows; an edit shows Custom; Flat resets;"
@@ -3968,7 +3974,7 @@ if "command" in sym and "accept_upload" in sym:
     # drops the entry; both Amps playing the model follow; a double press resets it to 0; a model change or 30 s
     # without playing stops learning
     LVL = 0x00F5C000
-    LRN = sym["_ZN12_GLOBAL__N_1L5learnE"]                # (struct AmpLearn: on, two filters, e_in 36, e_out 40, n 44)
+    LRN = sym.get("_ZN12_GLOBAL__N_1L5learnE") or sym["_ZN12_GLOBAL__N_15learnE"]   # (gcc 15 / 13)               # (struct AmpLearn: on, two filters, e_in 36, e_out 40, n 44)
     NZ = sym["amp_nz"]
     nd_ = lambda: fl(sym["amp_norm_db"])
     eng_ = lambda: bytes(mu.mem_read(sym["lv_eng"], 1))[0]

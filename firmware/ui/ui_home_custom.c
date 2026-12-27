@@ -338,7 +338,7 @@ const char *ui_case(const char *s)
 }
 
 /* ---- Off-screen RGB565 backbuffer in SDRAM (supports in-place integer dimming) ----------------- */
-static uint16_t custom_fb[UI_CUSTOM_W * UI_CUSTOM_H] UI_CUSTOM_SDRAM;
+static uint16_t custom_fb[UI_CUSTOM_W * UI_CUSTOM_H] UI_CUSTOM_SDRAM __attribute__((aligned(4)));
 static uint32_t band_sums[UI_CUSTOM_H / LCD_BAND] UI_CUSTOM_OCRAM;
 
 /* ---- Tiny freestanding string & number helpers ------------------------------------------------- */
@@ -2908,9 +2908,7 @@ UI_CUSTOM_COLD void ui_custom_flush(bool force_full)
         uint32_t sum = hash_band(src);
         if (force_full || band_sums[b] != sum) {
             band_sums[b] = sum;
-            lcd_window(0, b * LCD_BAND, UI_CUSTOM_W, LCD_BAND);
-            for (int i = 0; i < LCD_BAND * UI_CUSTOM_W; i++)
-                lcd_put(src[i]);
+            lcd_blit_rows(b * LCD_BAND, LCD_BAND, src);
         }
     }
 }

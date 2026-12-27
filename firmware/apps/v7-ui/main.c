@@ -585,6 +585,7 @@ static volatile float s_ovl_guard = 1;                      /* Settings > Chain 
 static volatile float s_def_amp = 0, s_def_cab = 0;         /* v73: Settings > Amp and Cab: new blocks' Mode / Length */
 static volatile float s_ovl_grace = 1;                      /* v59g: Settings > Chain > Overload: wait after a switch */
 static volatile float s_ovl_lim = 4, s_grace_t = 2;         /* build 101: the guard's limit, the wait's length (indices) */
+static volatile float s_ovl_msg = 1;                        /* build 205: the "DSP overload" message on the screen */
 static volatile float s_ovl_delay = 0, s_warn_t = 1;        /* build 101: Overload protection: act after; warning: after */
 static const uint8_t ovl_lim_tab[] ITCM_RO = {80, 85, 88, 90, 92, 95};          /* % (92: as before) */
 static const uint16_t grace_tab[] = {500, 1000, 1500, 2000, 3000};      /* ms (1500: as before) */
@@ -605,7 +606,7 @@ static uint32_t note_n;
 static char note_t[80];
 UI_COLD static void dsp_message(const char *a, const char *b)
 {
-    ui_message(a, b);
+    if (s_ovl_msg > 0.5f || a[0] != 'D' || a[1] != 'S') ui_message(a, b);   /* (the Manager still hears of it) */
     int n = 0;
     for (const char *t = a; *t && n < 60; t++) note_t[n++] = *t == ' ' ? '_' : *t;
     if (*b) { note_t[n++] = ':'; note_t[n++] = '_'; }
@@ -2508,6 +2509,7 @@ static const struct ui_param g_dsp[] = {
     HEAD("Protection"), LST("Overload Protection", &s_ovl, 2, lab_ovl), DEP("Act After", &s_ovl_delay, 4, lab_ovl_delay),
     SW("Wait After Switch", &s_ovl_grace), DEP("Wait Length", &s_grace_t, 4, lab_grace_t),
     HEAD("Warning"), SW("DSP Limit Warning", &s_ovl_warn), DEP("Warn After", &s_warn_t, 4, lab_warn_t),
+    SW("Overload Message", &s_ovl_msg),
     HEAD("Guard"), SW("Overload Guard", &s_ovl_guard), DEP("Guard Limit", &s_ovl_lim, 5, lab_ovl_lim),
     HEAD("Display"), SW("DSP Load in Top Bar", &s_dsp),
 };
@@ -2515,6 +2517,7 @@ static const char *const h_dsp[] = {
     0, "Action when DSP load is too high.", "How long it waits before acting.", "No action just after a preset change.",
     "How long that wait is.",
     0, "A message when the load nears the limit.", "How long it stays near it first.",
+    "Show the message when the DSP overloads.",
     0, "Keeps blocks off that would go over the limit.", "The load the guard keeps under.",
     0, "The DSP load at the top of every page.",
 };
@@ -2896,7 +2899,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"geq_mid", &geq[6], -15, 15}, {"geq_mid_hz", &geq[7], 150, 5000}, {"geq_mid_q", &geq[8], 0.3f, 6},
     {"geq_hmid", &geq[9], -15, 15}, {"geq_hmid_hz", &geq[10], 800, 12000}, {"geq_hmid_q", &geq[11], 0.3f, 6},
     {"geq_treble", &geq[12], -15, 15}, {"geq_treble_hz", &geq[13], 1000, 10000}, {"geq_hcut", &geq[14], 1000, 20000},
-    {"geq_level", &geq[15], -12, 12}, {"geq_superlux", &geq_slux, 0, 1},
+    {"geq_level", &geq[15], -12, 12},
     {"tc_bg", &tc[0], 0, 16777215}, {"tc_panel", &tc[1], 0, 16777215}, {"tc_sel", &tc[2], 0, 16777215},
     {"tc_accent", &tc[3], 0, 16777215}, {"tc_text", &tc[4], 0, 16777215}, {"tc_dim", &tc[5], 0, 16777215},
     {"tc_off", &tc[6], 0, 16777215}, {"tc_track", &tc[7], 0, 16777215}, {"tc_gate", &tc[8], 0, 16777215},
@@ -2930,6 +2933,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"ui_style", &s_ui_style, 0, UI_CSTYLE_COUNT - 1},
 #endif
     {"nz_level", &s_nz_level, -12, 12},                    /* build 163 (#98): Normalize Level (levels.h) */
+    {"geq_superlux", &geq_slux, 0, 1}, {"ovl_msg", &s_ovl_msg, 0, 1},                          /* build 205 */
 };
 
 /* theme colours: RGB888 <-> the panel's RGB565 */

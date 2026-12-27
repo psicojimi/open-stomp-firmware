@@ -49,6 +49,11 @@ void lcd_put(uint16_t c)
     if (X >= 0 && X < LCD_W && Y >= 0 && Y < LCD_H) px_set(X, Y, c);
     wi++;
 }
+void lcd_blit_rows(int y, int h, const uint16_t *src)
+{
+    lcd_window(0, y, LCD_W, h);
+    for (int i = 0; i < LCD_W * h; i++) lcd_put(src[i]);
+}
 
 #ifdef OPENSTOMP_CUSTOM_HOME
 static uint32_t png_crc32(const uint8_t *p, size_t n)

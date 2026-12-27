@@ -296,6 +296,27 @@ void lcd_put(uint16_t c)
     if (++wcol == ww) { wcol = 0; wrow++; }
 }
 
+/* build 205: whole rows of a picture at once (the CUSTOM screens' own buffer, 4-byte aligned): the same as lcd_window +
+ * lcd_put per pixel, two pixels per compare and no cursor */
+void lcd_blit_rows(int y, int h, const uint16_t *src)
+{
+    if (!fbm) {
+        window(0, y, LCD_W, h);
+        for (int i = 0; i < h * LCD_W; i++) LCD_DATA16 = src[i];
+        return;
+    }
+    const uint32_t *s = (const uint32_t *)(const void *)src;
+    for (int j = y; j < y + h; j++, s += LCD_W / 2) {
+        volatile uint32_t *q = (volatile uint32_t *)(FB + j * LCD_W);
+        int x0 = -1, x1 = 0;
+        for (int i = 0; i < LCD_W / 2; i++) {
+            const uint32_t v = s[i];
+            if (!diff || q[i] != v) { q[i] = v; if (x0 < 0) x0 = i; x1 = i; }
+        }
+        if (x0 >= 0) mark_row(2 * x0, 2 * x1 + 1, j);
+    }
+}
+
 int lcd_framebuffer_on(void)
 {
     /* the SDRAM must hold what is written: a pattern over the whole buffer, read back */

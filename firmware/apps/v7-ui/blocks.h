@@ -185,7 +185,8 @@ static volatile float eq_pre[3], geq_pre;                  /* the Preset rows (n
 static const char *eqp_l0(int i) { return i >= 0 && i < NEQP(eqp_par_n) ? eqp_par_n[i] : "?"; }
 static const char *eqp_l1(int i) { return i >= 0 && i < NEQP(eqp_g6_n) ? eqp_g6_n[i] : "?"; }
 static const char *eqp_l2(int i) { return i >= 0 && i < NEQP(eqp_g10_n) ? eqp_g10_n[i] : "?"; }
-static const char *eqp_lg(int i) { return i >= 0 && i < NEQP(eqp_geq_n) ? eqp_geq_n[i] : "?"; }
+/* Global EQ's list: Custom, SUPERLUX (its own curve, geq_slux: the knobs keep the user's values), then eqp_geq[1..] */
+static const char *eqp_lg(int i) { return i == 1 ? "SUPERLUX" : i >= 0 && i <= NEQP(eqp_geq_n) ? eqp_geq_n[i > 1 ? i - 1 : 0] : "?"; }
 #define EQ_PRE_ROW(v, n, l) {"Preset", v, 1, (float)(n - 1), 1, UI_LIST, 0, l}
 static int eqp_match(const float (*t)[EQ_K], int n, const volatile float *a, int m)
 {
@@ -206,13 +207,34 @@ static void eqp_one(volatile float *pre, float *seen, const float (*t)[EQ_K], in
         *pre = (float)eqp_match(t, n, a, m);
     *seen = *pre;
 }
+static void eqp_geq_poll(void)
+{
+    static float seen = -1, kept[EQ_K];
+    static int was;
+    int p = (int)(geq_pre + 0.5f);
+    if (geq_pre != seen && (p >= 1 || seen >= 0)) {        /* the row moved */
+        geq_slux = p == 1;
+        if (p >= 2 && p <= NEQP(eqp_geq))
+            for (int j = 0; j < EQ_K; j++) geq[j] = eqp_geq[p - 1][j];
+        was = 0;
+    }
+    int on = geq_slux > 0.5f;
+    for (int j = 0; j < EQ_K; j++) {
+        if (on && was && geq[j] != kept[j]) geq_slux = 0;  /* a band edited: back to the user's curve */
+        kept[j] = geq[j];
+    }
+    was = geq_slux > 0.5f;
+    int m = was ? 0 : eqp_match(eqp_geq, NEQP(eqp_geq), geq, EQ_K);
+    geq_pre = (float)(was ? 1 : m ? m + 1 : 0);
+    seen = geq_pre;
+}
 __attribute__((noipa)) static void eq_presets_poll(void)   /* (noipa: tests call it) */
 {
     static float seen[4] = {-1, -1, -1, -1};
     eqp_one(&eq_pre[0], &seen[0], eqp_par, NEQP(eqp_par), eq_par, EQ_K);
     eqp_one(&eq_pre[1], &seen[1], eqp_g6, NEQP(eqp_g6), eq_g6, 7);
     eqp_one(&eq_pre[2], &seen[2], eqp_g10, NEQP(eqp_g10), eq_g10, 11);
-    eqp_one(&geq_pre, &seen[3], eqp_geq, NEQP(eqp_geq), geq, EQ_K);
+    eqp_geq_poll();
 }
 #define EQ_TYPE_ROW {"Type", &eq_type, 0, EQ_TYPES - 1, 1, UI_LIST, 0, eq_label}
 static const struct ui_param eq_params[] = {EQ_TYPE_ROW, EQ_PRE_ROW(&eq_pre[0], NEQP(eqp_par_n), eqp_l0), PAR_ROWS(eq_par)};
@@ -280,10 +302,10 @@ static void geq_resp(const float *hz, int n, float *db)
     for (int i = 0; i < EQ_K; i++) k[i] = geq[i];
     eqd_response(geq_slux > 0.5f ? EQT_SLUX : EQT_PARAM, k, 48000.0f, hz, n, db);
 }
-static int geq_band(int i, float *hz, uint8_t *p0, uint8_t *p1) { return geq_slux > 0.5f ? 0 : par_band(i, geq, 2, hz, p0, p1); }   /* (after SUPERLUX, Preset) */
+static int geq_band(int i, float *hz, uint8_t *p0, uint8_t *p1) { return geq_slux > 0.5f ? 0 : par_band(i, geq, 1, hz, p0, p1); }   /* (after Preset) */
 static const struct ui_curve geq_curve = {geq_resp, geq_band};
-static const struct ui_param geq_params[] = {{"SUPERLUX", &geq_slux, 0, 1, 1, UI_ONOFF, 0, 0}, EQ_PRE_ROW(&geq_pre, NEQP(eqp_geq_n), eqp_lg), PAR_ROWS(geq)};
-static const struct ui_block geq_block = {"Global EQ", &geq_on, geq_params, 18, 0, 0, 0, &geq_curve, 0, 0, 0, 0};
+static const struct ui_param geq_params[] = {EQ_PRE_ROW(&geq_pre, NEQP(eqp_geq_n) + 1, eqp_lg), PAR_ROWS(geq)};
+static const struct ui_block geq_block = {"Global EQ", &geq_on, geq_params, 17, 0, 0, 0, &geq_curve, 0, 0, 0, 0};
 /* Mod / Delay / Reverb: a Type row, then that type's controls (dsp/fx_types.h; each type keeps its own settings) */
 #define PCT(name, v) {name, v, 0, 1, 0.02f, UI_PCT, 0, 0}
 #define TENTH(name, v) {name, v, 0, 1, 0.02f, UI_TENTH, 0, 0}
