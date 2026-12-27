@@ -21,11 +21,11 @@ How to add a visual style (a skin) to the `CUSTOM_HOME=1` build without breaking
 
 - **Top bar**: 30 px (`y = 0..29`). Content starts at `y = 33`, or 34 if the style draws a shadow under the bar.
 - **Bottom line**: `y = 217..239`. It says what the knob does now (`cs_hint` in `ui_custom_snapshot.inc`), or a Settings row's help. Never an action the firmware doesn't do.
-- **Home**: AEON and LOFI have their own. BRUTAL, SOFT and GLASS share `render_polished_perf_home`; each only changes the boxes and the blocks. BOARD and later have one each in `ui_home_styles.inc`, between the same top bar, scenes and footswitches (`render_styled_perf_home`). `render_live_view` is common to all.
+- **Home**: AEON and LOFI have their own. BRUTAL and SOFT share `render_polished_perf_home`; each only changes the boxes and the blocks. BOARD and later have one each in `ui_home_styles.inc`, between the same top bar, scenes and footswitches (`render_styled_perf_home`). `render_live_view` is common to all.
 - **Preset Name Size, Edited Mark, Footswitch Bar and DSP Load** work in every style.
 - **Messages and holds**: a strip at the bottom (`ui_draw_strip`). `fb_dim_screen` only behind a dialog or the menu.
 - **Selection**: `sel_edge(t)`; while editing, the background is filled.
-- **Text**: write literals in capitals and pass them through `ui_case()`: BRUTAL, SOFT and GLASS show them in sentence case. Use the anti-aliased fonts and respect `t->is_light` and `t->is_mono` (`ink_on`).
+- **Text**: write literals in capitals and pass them through `ui_case()`: BRUTAL and SOFT show them in sentence case. Use the anti-aliased fonts and respect `t->is_light` and `t->is_mono` (`ink_on`).
 - **Colour themes**: `custom_themes`, saved by index in `scheme`, so new ones go last. Contrast on `bg`, `surface` and `surface2`: `text` 7:1; `muted`, `accent`, `amber`, `green` and `red` 4.5:1. `dim` (off): 3:1 on `bg` and `surface`. The blocks' colours (`block_cats`, `block_cats_light`): 4.5:1.
 
 ## 4. What to edit
@@ -50,16 +50,13 @@ How to add a visual style (a skin) to the `CUSTOM_HOME=1` build without breaking
 | 2 | Original (`UI_CSTYLE_STOCK`) | The usual Open Stomp Home, with its themes |
 | 3 | BRUTAL | Grid, square corners, strong borders |
 | 4 | SOFT | Rounded cards, soft accents |
-| 5 | GLASS | Translucent panels |
 | 6 | BOARD | The chain as pedals: two real knobs, a light, on a board; round-capped sliders |
 | 7 | METRO | The chain as an underground line, the Split's rows as two; a block that is off is a small stop |
-| 8 | TERMINAL | Outlines, a bitmap preset name with a cursor; each block with its model |
-| 9 | VINTAGE | Piping, grille cloth, lamps; the knobs of the Amp and of one pedal |
-| 10 | NEON | Glowing edges, a sun behind the name; four large scenes |
-| 11 | INK | No boxes: rules and type; what is off is struck out |
-| 12 | RACK | Units with screws; a fader per block with its first setting |
-| 13 | PADS | The blocks as large pads with their names |
-| 14 | BLUEPRINT | Squared paper; a circuit with values, the signal goes round what is off |
-| 15 | STAGE | Seven-segment number, the footswitches in their lights' colours |
+| 22 | NOIR | A rainy neon city, a sign per block |
+| 23 | TAROT | A card per block |
+| 27 | CUSTOM | BOARD with the effects\' own skins |
+| 28 | CUSTOM_COMPACT | CUSTOM, its Home in the compact view |
 
-The preview (`harness/ui_preview.c`) draws 6 to 15 in a dark and a light theme, with 0, 4, 8 and 12 blocks and a Split.
+The gaps in the numbers are styles taken out: a saved one shows AEON.
+
+The preview (`harness/ui_preview.c`) draws the styles from 6 on in a dark and a light theme, with 0, 4, 8 and 12 blocks and a Split.

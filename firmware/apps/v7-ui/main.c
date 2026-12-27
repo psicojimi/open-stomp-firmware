@@ -1861,19 +1861,14 @@ UI_COLD static float palette_migrate(float v, int n28)
 }
 static volatile float s_ui_style = UI_CSTYLE_AEON;         /* (saved: enum ui_custom_style_id, whatever the list's order) */
 static volatile float s_style_row = 1;                     /* its row in the list: style_rows (theme_apply) */
-static const uint8_t style_rows[UI_CSTYLE_COUNT] = {UI_CSTYLE_STOCK, UI_CSTYLE_AEON, UI_CSTYLE_GHIBLI, UI_CSTYLE_BRUTAL,
-                                                    UI_CSTYLE_SOFT, UI_CSTYLE_GLASS, UI_CSTYLE_BOARD, UI_CSTYLE_CUSTOM, UI_CSTYLE_CUSTOM_COMPACT, UI_CSTYLE_RACK, UI_CSTYLE_PADS,
-                                                    UI_CSTYLE_VINTAGE, UI_CSTYLE_METRO, UI_CSTYLE_BLUEPRINT, UI_CSTYLE_TERMINAL,
-                                                    UI_CSTYLE_NEON, UI_CSTYLE_INK, UI_CSTYLE_STAGE,
-                                                    UI_CSTYLE_PUNK, UI_CSTYLE_SKATE, UI_CSTYLE_VALVES, UI_CSTYLE_ARCADE,
-                                                    UI_CSTYLE_VU, UI_CSTYLE_BRICKS, UI_CSTYLE_NOIR,
-    UI_CSTYLE_TAROT, UI_CSTYLE_POTIONS, UI_CSTYLE_TAPES, UI_CSTYLE_MODULAR};
+static const uint8_t style_rows[UI_CSTYLE_ROWS] = {UI_CSTYLE_STOCK, UI_CSTYLE_AEON, UI_CSTYLE_GHIBLI, UI_CSTYLE_BRUTAL,
+                                                   UI_CSTYLE_SOFT, UI_CSTYLE_BOARD, UI_CSTYLE_CUSTOM, UI_CSTYLE_CUSTOM_COMPACT,
+                                                   UI_CSTYLE_METRO, UI_CSTYLE_NOIR, UI_CSTYLE_TAROT};
 static const char *lab_ui_style(int i)
 {
-    static const char *const nm[UI_CSTYLE_COUNT] = {"Original", "AEON", "LOFI", "BRUTAL", "SOFT", "GLASS", "BOARD", "CUSTOM", "CUSTOM_COMPACT", "RACK", "PADS",
-                                                    "VINTAGE", "METRO", "BLUEPRINT", "TERMINAL", "NEON", "INK", "STAGE",
-                                                    "PUNK", "SKATE", "VALVES", "ARCADE", "VU", "BRICKS", "NOIR", "TAROT", "POTIONS", "TAPES", "MODULAR"};
-    return (i >= 0 && i < UI_CSTYLE_COUNT) ? nm[i] : "?";
+    static const char *const nm[UI_CSTYLE_ROWS] = {"Original", "AEON", "LOFI", "BRUTAL", "SOFT", "BOARD", "CUSTOM",
+                                                   "CUSTOM_COMPACT", "METRO", "NOIR", "TAROT"};
+    return (i >= 0 && i < UI_CSTYLE_ROWS) ? nm[i] : "?";
 }
 #endif
 /* v62: Settings > Menu (the Tiny Stomp only: no HOME / SYS / SAVE / G-EQ). Holding the knob is Back there. Open the
@@ -2523,7 +2518,7 @@ static const char *const h_dsp[] = {
 };
 static const struct ui_param g_look[] = {
 #ifdef OPENSTOMP_CUSTOM_HOME
-    HEAD("Look"), LST("Style", &s_style_row, UI_CSTYLE_COUNT - 1, lab_ui_style),
+    HEAD("Look"), LST("Style", &s_style_row, UI_CSTYLE_ROWS - 1, lab_ui_style),
     {"Colours", &s_palette, 1, UI_CTHEME_COUNT, 1, UI_LIST, 0, lab_palette},
 #else
     HEAD("Look"), {"Theme", &set_theme, 0, UI_THEMES, 1, UI_LIST, 0, theme_label},
@@ -2970,11 +2965,13 @@ __attribute__((noipa)) static void theme_apply(void)       /* noipa: tests call 
         ui_custom_force_theme((int)(s_palette + 0.5f) - 1);
         changed = 1;
     }
-    int row = (int)(s_style_row + 0.5f) % UI_CSTYLE_COUNT;
+    int row = (int)(s_style_row + 0.5f) % UI_CSTYLE_ROWS;
     if (s_ui_style == last_style) s_ui_style = style_rows[row];   /* (the list was turned) */
     if (s_ui_style != last_style) {
+        int id = (int)(s_ui_style + 0.5f);
+        if (id < 0 || id >= UI_CSTYLE_COUNT || !(UI_CSTYLE_MASK >> id & 1u)) s_ui_style = UI_CSTYLE_AEON;   /* (a style taken out) */
         last_style = s_ui_style;
-        for (int i = 0; i < UI_CSTYLE_COUNT; i++) if (style_rows[i] == (int)(s_ui_style + 0.5f)) s_style_row = (float)i;
+        for (int i = 0; i < UI_CSTYLE_ROWS; i++) if (style_rows[i] == (int)(s_ui_style + 0.5f)) s_style_row = (float)i;
         ui_custom_force_style((int)(s_ui_style + 0.5f));
         changed = 1;
     }

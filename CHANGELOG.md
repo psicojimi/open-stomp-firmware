@@ -8,6 +8,11 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 [Betas](https://open-stomp.dev/firmware/install#betas)). This page lists what each stable version brings, and under
 **Betas** what came in which beta.
 
+## Build 206
+
+- Fewer styles: GLASS, TERMINAL, VINTAGE, NEON, SKATE, INK, RACK, PADS, BLUEPRINT, STAGE, PUNK, VALVES, ARCADE, VU,
+  BRICKS, POTIONS, TAPES and MODULAR are gone. If one of them was chosen, the pedal shows AEON.
+
 ## Build 205
 
 - CUSTOM screens: whole rows are copied to the framebuffer at once (a full redraw takes about a third of the
