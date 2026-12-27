@@ -217,7 +217,7 @@ UI_CUSTOM_FN static void fmt_compact_value(char *out, int cap, const struct ui_p
         a_put_d1(o, a_round(v * 100.0f));
         break;
     case UI_PCT:
-        o = a_put_u(o, (uint32_t)a_round(v * 100.0f));
+        o = a_put_i(o, a_round(v * 100.0f));
         *o++ = '%';
         *o = '\0';
         break;
@@ -241,7 +241,7 @@ UI_CUSTOM_FN static void fmt_compact_value(char *out, int cap, const struct ui_p
         break;
     }
     case UI_MS:
-        o = a_put_u(o, (uint32_t)a_round(v < 0.0f ? 0.0f : v));
+        o = a_put_i(o, a_round(v));
         a_put(o, "M");
         break;
     case UI_HZ:
@@ -270,7 +270,7 @@ UI_CUSTOM_FN static void fmt_compact_value(char *out, int cap, const struct ui_p
         }
         break;
     case UI_CENT:
-        o = a_put_u(o, (uint32_t)a_round(v < 0.0f ? 0.0f : v));
+        o = a_put_i(o, a_round(v));
         a_put(o, "C");
         break;
     case UI_SEMI: {

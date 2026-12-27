@@ -219,7 +219,7 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
 {
     switch (p->fmt) {
     case UI_TENTH: put_d1(o, iround(v * 100.0f)); break;
-    case UI_PCT:   o = put_u(o, (uint32_t)iround(v * 100.0f)); put(o, "%"); break;
+    case UI_PCT:   o = put_i(o, iround(v * 100.0f)); put(o, "%"); break;
     case UI_DB:    o = put_i(o, iround(v)); put(o, " dB"); break;
     case UI_DBOFF:                                         /* build 92: whole dB, Off at the bottom (the Mixer's Guitar) */
         if (v <= p->min + 0.5f) { put(o, "Off"); break; }
@@ -233,14 +233,14 @@ static void fmt_value(char *o, const struct ui_param *p, float v)
         put(o, " dB");
         break;
     }
-    case UI_MS:    o = put_u(o, (uint32_t)iround(v)); put(o, " ms"); break;
+    case UI_MS:    o = put_i(o, iround(v)); put(o, " ms"); break;
     case UI_HZ:
         if (v < 9.95f) put(put_d1(o, iround(v * 10.0f)), " Hz");
         else if (v < 999.5f) put(put_u(o, (uint32_t)iround(v)), " Hz");
         else put(put_d1(o, iround(v / 100.0f)), " kHz");
         break;
     case UI_ONOFF: if (p->label) { lab_cut(o, p->label(v > 0.5f)); break; } put(o, v > 0.5f ? "On" : "Off"); break;
-    case UI_CENT:  o = put_u(o, (uint32_t)iround(v < 0 ? 0 : v)); put(o, " cents"); break;
+    case UI_CENT:  o = put_i(o, iround(v)); put(o, " cents"); break;
     case UI_SEMI:  o = put_i(o, iround(v)); put(o, " st"); break;
     case UI_PAN: {                                         /* build 83: L 100 .. C .. R 100 */
         int t = iround(v * 100.0f);

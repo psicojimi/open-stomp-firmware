@@ -13,6 +13,10 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The earlier betas have some of them: see
 **Betas** below.
 
+### Fixed
+
+- **Build 198.** Negative values of percent, ms and cents knobs show as such (-15% showed as 4294967281%).
+
 ### Added
 
 - **Build 197. CUSTOM_COMPACT.** CUSTOM with Home's pedals 58 px high at most, on the cable's line: always each skin's
