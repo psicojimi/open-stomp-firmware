@@ -129,9 +129,11 @@ def pointers(elf, funcs):
     b = bounds(elf)
     end = int(next(x.split()[0] for x in subprocess.run(["arm-none-eabi-nm", elf], capture_output=True, text=True,
                                                          check=True).stdout.split("\n") if x.endswith(" __sdcode_load")), 16)
+    # (a word made of two instructions' halves is not a pointer: a literal disassembles as .word)
+    code = {at for f in funcs.values() for at, op, _ in f["ins"] if not op.startswith(".")}
     for a in range(0, min(end, len(img)) - 3, 4):
         v = int.from_bytes(img[a:a + 4], "little")
-        if SD_LO <= v < SD_HI and v & 1 and v < max(b) and a not in v_at:
+        if SD_LO <= v < SD_HI and v & 1 and v < max(b) and a not in v_at and a not in code and a + 2 not in code:
             out.append((a, v))
     return out
 
