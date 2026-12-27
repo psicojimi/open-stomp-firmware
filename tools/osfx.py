@@ -143,6 +143,7 @@ int main(int argc, char **argv)
         printf(", \"id\": "); if (D.info->id_) json_str(D.info->id_); else printf("null");
         printf(", \"author\": "); if (D.info->author_) json_str(D.info->author_); else printf("null");
         printf(", \"about\": "); if (D.info->about_) json_str(D.info->about_); else printf("null");
+        printf(", \"tags\": "); json_name(D.info->tags_);
         printf(", \"version\": %d, \"stereo\": %s", (int)D.info->version_, D.info->is_stereo() ? "true" : "false");
         printf(", \"kind\": \"%s\", \"ring_out\": %s, \"warm_ms\": %d, \"size\": %u, \"memory\": %u, \"ok\": %s, \"knobs\": [",
                kinds[(int)D.info->kind], D.info->tail == os::Tail::RingOut ? "true" : "false", D.info->warm_ms,
@@ -715,7 +716,7 @@ CALL_SIZE = 4 * (12 + 8 + 64 + 64 + 8)              # struct osfx_call (sdk/os/o
 HDR = "<IHHIIIIIIIIIIIBBBB24s24s16sHHI"                # struct osfx_header, format 2: 128 bytes
 HDR_SIZE, FORMAT = 128, 2
 ABI, ABI_MIN = 3, 2                                 # a file says 3 only when it needs it (more than 8 knobs)
-FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN, FLAG_VIEW, FLAG_ART = 1, 2, 4, 8, 16
+FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN, FLAG_VIEW, FLAG_ART, FLAG_TAGS = 1, 2, 4, 8, 16, 32
 SKIN = "<IBBHHH4B4B16H12H"                            # struct osfx_skin: 76 bytes, at the end of `code`
 ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
 
@@ -733,7 +734,20 @@ def identity(inf):
     if not 1 <= int(v) <= 65535:
         die(f"version {v}: 1 .. 65535")
     about(inf)
+    tags_bytes(inf)
     return i.encode(), au.encode(), int(v)
+
+
+def tags_bytes(inf):
+    """the search words and their tail, checked: b"" when the effect has none"""
+    t = inf.get("tags")
+    if not t:
+        return b""
+    if len(t) > 120 or any(not 32 <= ord(c) < 127 for c in t):
+        die("tags: plain ASCII, at most 120 characters, commas between the words")
+    w = t.encode()
+    w += bytes(-len(w) % 4)
+    return w + struct.pack("<HBBI", len(w), 1, 1, 0x31474154)
 
 
 def about(inf):
@@ -946,6 +960,10 @@ def pack(elf_path, inf, stack, cost):
         text += bytes(-len(text) % 4)
         note_off = len(text)
         text += note + bytes(-len(note) % 4)
+    tags = tags_bytes(inf)                                     # (before the art, the view and the skin)
+    if tags:
+        text += bytes(-len(text) % 4) + tags
+        flags |= FLAG_TAGS
     art = art_bytes(inf)                                       # (before the view and the skin)
     if art:
         text += bytes(-len(text) % 4) + art

@@ -54,6 +54,8 @@ struct fxreg {
     char about[OSFX_ABOUT_MAX + 1];                        /* build 186: a short description, "" none */
     struct osfx_skin skin;                                 /* build 194: how BOARD draws it (magic 0: as before) */
     uint32_t art_at;                                       /* build 204: its struct osfx_art in flash (0: none) */
+    uint32_t tags_at;                                      /* build 204: its search words in flash (0: none) */
+    uint16_t tags_len;
     struct osfx_knob knob[OSFX_MAX_KNOBS];
     char label[FXREG_LABELS][12];
 };

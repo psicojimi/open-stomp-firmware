@@ -115,6 +115,10 @@ struct Info {
     constexpr Info author(const char *v) const { Info i = *this; i.author_ = v; return i; }
     constexpr Info version(uint16_t v) const { Info i = *this; i.version_ = v; return i; }
     constexpr Info about(const char *v) const { Info i = *this; i.about_ = v; return i; }
+    /* build 204: words the Managers' search finds it by (the pedal it is after, its style): plain ASCII, commas
+     * between them, at most 120 characters */
+    const char *tags_ = nullptr;
+    constexpr Info tags(const char *v) const { Info i = *this; i.tags_ = v; return i; }
     constexpr bool is_stereo() const { return io_ != Io::Mono; }
 };
 

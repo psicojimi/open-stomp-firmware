@@ -291,6 +291,16 @@ tools/osfx.py build my_effect.h       # the .osfx, the skin in it (76 bytes, at 
 
 `preview` also needs `make` and a C compiler. File layout: `struct osfx_skin` in `os/osfx_abi.h`.
 
+## Search words: `os::Info`'s `tags`
+
+What the Managers' effect search finds the effect by, besides its name and kind: the pedal it is modelled on and its
+style. Plain ASCII, commas between them, at most 120 characters. Firmware build 204 or later sends them.
+
+```cpp
+static constexpr os::Info info = os::Info{"Green Drive", os::Kind::Drive}.id("jane.green").author("Jane")
+    .tags("overdrive, Tube Screamer, TS808, blues");
+```
+
 ## Art: a colour picture on the pedal
 
 Firmware build 204's CUSTOM and CUSTOM_COMPACT print colour art on each pedal, between the knobs and the name plate.

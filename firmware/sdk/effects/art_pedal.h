@@ -3,7 +3,8 @@
 #include "../os/osfx.h"
 
 struct ArtPedal : os::Effect<ArtPedal> {
-    static constexpr os::Info info = os::Info{"Art Pedal", os::Kind::Drive}.id("sdk.art-pedal").author("Open Stomp");
+    static constexpr os::Info info = os::Info{"Art Pedal", os::Kind::Drive}.id("sdk.art-pedal").author("Open Stomp")
+        .tags("overdrive, Tube Screamer, TS808, blues");
     os::Knob drive{"Drive", 0.0f, 1.0f, 0.5f};
     os::Knob tone{"Tone", 0.0f, 1.0f, 0.5f};
     os::Knob level{"Level", 0.0f, 1.0f, 0.5f};

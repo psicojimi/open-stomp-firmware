@@ -223,6 +223,7 @@ static void fill(struct fxreg *r, const uint8_t *f, uint32_t size)
     r->skin.magic = 0;
     r->view_type = 0; r->view_len = 0; r->view_at = 0;
     r->art_at = 0;
+    r->tags_at = 0; r->tags_len = 0;
 }
 
 /* build 194: where the skin is in the file (0: none): the last bytes of `code` */
@@ -266,6 +267,22 @@ static void art_read(struct fxreg *r, const struct osfx_header *h, uint32_t off,
     if (flash_read(off + end, &t, sizeof t)) return;
     if (t.magic != OSFX_ART_MAGIC || t.version != 1 || t.type != 1 || t.size != sizeof(struct osfx_art)) return;
     r->art_at = off + end - (uint32_t)sizeof(struct osfx_art);
+}
+
+/* build 204: the search words, before whatever else sits at the end of `code`; call after view_read and art_read */
+static void tags_read(struct fxreg *r, const struct osfx_header *h, uint32_t off, uint32_t size)
+{
+    struct osfx_view_tail t;
+    if (h->format < 2 || !(h->flags & OSFX_FLAG_TAGS) || h->code_size > size) return;
+    uint32_t end = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels + h->code_size;
+    if (h->flags & OSFX_FLAG_ART) { if (!r->art_at) return; end = r->art_at - off; }
+    else if (h->flags & OSFX_FLAG_VIEW) { if (!r->view_type) return; end = r->view_at - off; }
+    else if (h->flags & OSFX_FLAG_SKIN) end -= (uint32_t)sizeof(struct osfx_skin);
+    if (end < sizeof t || end > size) return;
+    end -= (uint32_t)sizeof t;
+    if (flash_read(off + end, &t, sizeof t)) return;
+    if (t.magic != OSFX_TAGS_MAGIC || t.version != 1 || t.type != 1 || t.size > OSFX_TAGS_MAX || t.size > end) return;
+    r->tags_at = off + end - t.size; r->tags_len = t.size;
 }
 
 /* a module without a skin of its own: one made up from its number, the same each time */
@@ -380,6 +397,7 @@ COLD int fxreg_build(void)
         skin_read(r, h, place_off(p) + 64u, rec.size);
         view_read(r, h, place_off(p) + 64u, rec.size);
         art_read(r, h, place_off(p) + 64u, rec.size);
+        tags_read(r, h, place_off(p) + 64u, rec.size);
         nreg++;
     }
     gen++;

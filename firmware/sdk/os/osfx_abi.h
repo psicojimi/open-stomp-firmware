@@ -39,7 +39,8 @@ enum { OSFX_FLAG_RING_OUT = 1u,         /* its output rings on after its input s
        OSFX_FLAG_STEREO = 2u,           /* it plays left and right (x, y); without it, the pedal gives it mono */
        OSFX_FLAG_SKIN = 4u,             /* build 194: the last bytes of `code` are a struct osfx_skin */
        OSFX_FLAG_VIEW = 8u,           /* build 202: a view sits at the end of `code`, before the skin if any */
-       OSFX_FLAG_ART = 16u };           /* build 204: colour art in `code`, before the view and the skin */
+       OSFX_FLAG_ART = 16u,             /* build 204: colour art in `code`, before the view and the skin */
+       OSFX_FLAG_TAGS = 32u };          /* build 204: search words in `code`, before the art, view and skin */
 #define OSFX_ID_LEN     24              /* the id: [a-z0-9] then [a-z0-9._-], e.g. "jane.fuzz-face": a preset
                                            finds its module by it (by its number, osfx_number) */
 
@@ -119,6 +120,9 @@ struct osfx_skin {
 /* build 204: the colour art CUSTOM prints on the pedal. Data only; older firmware ignores it. At the end of `code`,
  * before the view and the skin: struct osfx_art (4-byte aligned), then a struct osfx_view_tail (size = the art's, type
  * 1, version 1, magic OSFX_ART_MAGIC). Pixels are 4 bits, the left one in the high half: indices into pal. */
+#define OSFX_TAGS_MAGIC 0x31474154u     /* "TAG1": the words (ASCII, zero-padded to 4 bytes), then a struct
+                                           osfx_view_tail (size = the padded words', type 1, version 1) */
+#define OSFX_TAGS_MAX   120u
 #define OSFX_ART_MAGIC  0x31545241u     /* "ART1" */
 struct osfx_art {
     uint16_t pal[16];                   /* RGB565; [0]: the skin's body colour (see-through in pic and mini) */

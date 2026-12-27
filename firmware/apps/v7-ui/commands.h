@@ -3,6 +3,47 @@
  * chain.h, btn_usb: buttons.h, fsl_usb: lights.h). */
 
 
+/* build 204: the factory effects' search words (an installed one declares its own: os::Info's tags) */
+static const struct { const char *id, *words; } FX_TAGS[] = {
+    {"os.drive", "overdrive, drive"},
+    {"os.yellow-dist", "distortion, Boss DS-1, MXR Distortion+, yellow"},
+    {"os.boost-rc", "boost, clean boost, Xotic RC Booster"},
+    {"os.boost-ac", "boost, Xotic AC Booster, Vox AC30"},
+    {"os.red-drive", "overdrive, amp-like, mid hump"},
+    {"os.cruncher", "overdrive, crunch, amp in a box, Marshall"},
+    {"os.face-fuzz", "fuzz, Fuzz Face, Dallas Arbiter, Hendrix"},
+    {"os.st-drive", "overdrive, transparent"},
+    {"os.chorus", "chorus, modulation, Boss CE-2"},
+    {"os.vibrato", "vibrato, modulation, Boss VB-2"},
+    {"os.flanger", "flanger, modulation, Electric Mistress"},
+    {"os.phaser", "phaser, modulation, MXR Phase 90"},
+    {"os.uni-vibe", "vibe, Uni-Vibe, modulation, Hendrix, Gilmour"},
+    {"os.tremolo", "tremolo, modulation"},
+    {"os.rotary", "rotary, Leslie, modulation"},
+    {"os.env-filter", "envelope filter, auto-wah, funk, Mu-Tron"},
+    {"os.detune", "detune, doubler, chorus"},
+    {"os.digital-delay", "delay, digital, echo"},
+    {"os.analog-delay", "delay, analog, BBD, Memory Man, echo"},
+    {"os.tape-delay", "delay, tape, echo, Echoplex, Space Echo"},
+    {"os.mod-delay", "delay, modulated, chorus, echo"},
+    {"os.reverse-delay", "delay, reverse"},
+    {"os.room", "reverb, room"},
+    {"os.hall", "reverb, hall"},
+    {"os.plate", "reverb, plate"},
+    {"os.spring", "reverb, spring, Fender, surf"},
+    {"os.shimmer", "reverb, shimmer, ambient, octave"},
+    {"os.red-comp", "compressor, comp, MXR Dyna Comp, Ross"},
+    {"os.rs-comp", "compressor, comp, studio"},
+    {"os.parametric", "eq, equalizer, parametric"},
+    {"os.graphic-6", "eq, equalizer, graphic, MXR"},
+    {"os.graphic-10", "eq, equalizer, graphic, MXR, Boss GE-7"},
+    {"os.wah-classic", "wah, Cry Baby"},
+    {"os.wah-vintage", "wah, vintage, Vox"},
+    {"os.wah-vocal", "wah, vocal"},
+    {"os.wah-wide", "wah, wide"},
+    {"os.wah-bass", "wah, bass"},
+};
+
 /* build 131 (#70): a checksum (FNV-1a) of what fxinfo tells about every module, for fxlist's sum= */
 static uint32_t fx_h(uint32_t h, uint32_t v) { for (int i = 0; i < 4; i++) { h ^= v >> (8 * i) & 255u; h *= 16777619u; } return h; }
 static uint32_t fx_hs(uint32_t h, const char *t) { for (; t && *t; t++) { h ^= (uint8_t)*t; h *= 16777619u; } return fx_h(h, 0); }
@@ -400,6 +441,24 @@ UI_COLD static void command(const char *c)
         if (g->about[0]) {
             if (o > buf + CMD_BUF - 220) { out_write(buf); o = buf; }   /* (60 characters, each up to %XX) */
             o = put(o, " about="); o = put_pct(o, g->about);
+        }
+        {                                                  /* build 204: tags=<words the Managers' search finds> */
+            char tg[OSFX_TAGS_MAX + 1];
+            const char *w = "";
+            tg[0] = 0;
+            if (g->tags_at) {
+                if (g->tags_len <= OSFX_TAGS_MAX && !flash_read(g->tags_at, tg, g->tags_len)) {
+                    tg[g->tags_len] = 0;
+                    for (char *p = tg; *p; p++) if (*p < 32 || *p > 126) *p = ' ';
+                    w = tg;
+                }
+            } else if (g->where == FXR_FACTORY || g->where == FXR_HIDDEN)
+                for (unsigned j = 0; j < sizeof FX_TAGS / sizeof FX_TAGS[0]; j++)
+                    if (keyeq(g->id, FX_TAGS[j].id)) w = FX_TAGS[j].words;
+            if (w[0]) {
+                if (o > buf + CMD_BUF - 400) { out_write(buf); o = buf; }
+                o = put(o, " tags="); o = put_pct(o, w);
+            }
         }
         if (g->view_type) {                                /* build 202: view=<type>,<payload in hex> */
             uint8_t v[sizeof(struct osfx_view_eq) + OSFX_VIEW_BANDS * sizeof(struct osfx_band)];
