@@ -285,6 +285,8 @@ void ui_custom_set_skin_hook(const struct osfx_skin *(*of)(const volatile float 
 /* build 204: the app's: the art at art_at, valid until the next call, or 0 */
 void ui_custom_set_art_hook(const struct osfx_art *(*get)(uint32_t at));
 const struct osfx_art *ui_custom_art(uint32_t at);
+/* build 206: factory art k (0..10, the order of ui_art.inc) for fxskin, or 0 */
+const struct osfx_art *ui_custom_factory_art(uint32_t k);
 void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_render_chain_view(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);

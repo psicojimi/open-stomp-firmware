@@ -73,6 +73,52 @@ static uint32_t fx_sum(void)
     return h;
 }
 
+#ifdef OPENSTOMP_CUSTOM_HOME
+/* build 206: "fxskin <i>" (module i) or "fxskin f<k>" (factory art k) [<sum>]: what CUSTOM draws it with, for the
+ * Managers. sum=: FNV-1a of those bytes; "same" instead of them when the one given matches. skin=/art=: the bytes of
+ * struct osfx_skin / osfx_art in hex, "-" none. */
+static char *fx_hex(char *buf, char *o, const void *p, unsigned n)
+{
+    for (const uint8_t *b = p; n; n--, b++) {
+        o = out_room(buf, o);
+        *o++ = "0123456789abcdef"[*b >> 4]; *o++ = "0123456789abcdef"[*b & 15];
+    }
+    return o;
+}
+UI_COLD static char *fx_skin(const char *r, char *buf, char *o)
+{
+    static struct osfx_art a OCRAM_BUF;
+    const struct osfx_art *art = 0;
+    const struct osfx_skin *skin = 0;
+    uint32_t i = 0, have = 0, h = 2166136261u;
+    while (*r == ' ') r++;
+    const int factory = *r == 'f';
+    r += factory;
+    if (!(*r >= '0' && *r <= '9')) return put(o, "err fxskin <i>|f<k> [sum]");
+    r = parse_u(r, &i);
+    if (factory) {
+        if (!(art = ui_custom_factory_art(i))) return put(o, "err fxskin");
+    } else {
+        const struct fxreg *g = fxreg_at((int)i);
+        if (!g) return put(o, "err fxskin");
+        if (g->where == FXR_INSTALLED && g->skin.magic) {     /* (as app_skin: factory ones look as before) */
+            skin = &g->skin;
+            if (g->art_at && !flash_read(g->art_at, &a, sizeof a)) art = &a;
+        }
+    }
+    for (unsigned k = 0; skin && k < sizeof *skin; k++) h = (h ^ ((const uint8_t *)skin)[k]) * 16777619u;
+    for (unsigned k = 0; art && k < sizeof *art; k++) h = (h ^ ((const uint8_t *)art)[k]) * 16777619u;
+    o = put(o, "fxskin "); if (factory) *o++ = 'f';
+    o = fmt_u(o, i); o = put(o, " sum="); o = fmt_u(o, h);
+    while (*r == ' ') r++;
+    if (*r >= '0' && *r <= '9') { parse_u(r, &have); if (have == h) return put(o, " same"); }
+    o = put(o, " skin="); if (skin) o = fx_hex(buf, o, skin, sizeof *skin); else *o++ = '-';
+    o = out_room(buf, o);
+    o = put(o, " art="); if (art) o = fx_hex(buf, o, art, sizeof *art); else *o++ = '-';
+    return o;
+}
+#endif
+
 UI_COLD static void command(const char *c)
 {
     char buf[CMD_BUF], *o = buf;                          /* (long replies go out in pieces: ROOM) */
@@ -415,6 +461,9 @@ UI_COLD static void command(const char *c)
     }
     if (word(c, "mem")) { mem_usb(); o = buf; *o = 0; goto done; }   /* (memstat.h) */
     if ((r = word(c, "desc"))) { desc_usb(r); o = buf; *o = 0; goto done; }   /* (desc.h) */
+#ifdef OPENSTOMP_CUSTOM_HOME
+    if ((r = word(c, "fxskin"))) { o = fx_skin(r, buf, o); goto done; }
+#endif
     if (word(c, "fxlist")) {                               /* v77: the modules the pedal knows (fxinfo: each one) */
         o = put(o, "fxlist n="); o = fmt_u(o, (uint32_t)fxreg_count());
         o = put(o, " store="); o = fmt_u(o, (uint32_t)fxstore_used()); *o++ = '/'; o = fmt_u(o, FXSTORE_PLACES);

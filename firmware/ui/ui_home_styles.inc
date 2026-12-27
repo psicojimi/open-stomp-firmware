@@ -436,6 +436,10 @@ static void draw_skin_pedal(uint16_t *fb, int x, int y, int w, int h, const ui_c
 
 /* ---- build 204: colour art on the pedals (struct osfx_art: the factory's below, an installed effect's its own) ---- */
 #include "ui_art.inc"
+UI_CUSTOM_COLD const struct osfx_art *ui_custom_factory_art(uint32_t k)
+{
+    return k < sizeof ui_factory_art / sizeof ui_factory_art[0] ? &ui_factory_art[k] : 0;
+}
 
 /* art's palette as drawn: off, grey and dim */
 UI_CUSTOM_FN static void art_pal(uint16_t *p, const struct osfx_art *a, bool on)
