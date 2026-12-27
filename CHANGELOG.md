@@ -23,6 +23,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 204.** Factory effects carry search words and an effect can declare its own (`tags`), for the Managers' effect search.
 - **Build 204.** CUSTOM and CUSTOM_COMPACT print colour art on every pedal; an effect may carry its own (SDK: `OS_ART`), and one without keeps its emblem.
 - **SUPERLUX** switch on the Global EQ page: a fixed 9-filter correction curve (-8.5 dB preamp) that plays instead of your Global EQ settings, which are kept.
 - **Build 200. 152 installed effects** (63 before), for 150 NAM models and 150 IRs (200 before): the models and IRs
