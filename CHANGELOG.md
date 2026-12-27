@@ -10,6 +10,8 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 
 ## Build 206
 
+- **`fxskin`**: the pedal tells the Managers what CUSTOM draws each effect with (its skin and colour art, and the factory
+  art), so the web and iPhone/iPad Manager show the same pedals.
 - Fewer styles: GLASS, TERMINAL, VINTAGE, NEON, SKATE, INK, RACK, PADS, BLUEPRINT, STAGE, PUNK, VALVES, ARCADE, VU,
   BRICKS, POTIONS, TAPES and MODULAR are gone. If one of them was chosen, the pedal shows AEON.
 
