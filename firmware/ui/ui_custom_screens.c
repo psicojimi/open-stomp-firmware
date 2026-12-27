@@ -26,13 +26,11 @@ UI_CUSTOM_COLD static void fb_draw_pill_hl(uint16_t *fb, int x, int y, int w, in
 {
     uint8_t sty = ui_custom_get_style();
     s = ui_case(s);
-    int r = (sty == UI_CSTYLE_BRUTAL) ? 0 : (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? (h / 2) : (sty == UI_CSTYLE_STOCK ? 5 : 3);
+    int r = (sty == UI_CSTYLE_BRUTAL) ? 0 : sty == UI_CSTYLE_SOFT ? (h / 2) : (sty == UI_CSTYLE_STOCK ? 5 : 3);
     if (hl || edge != fill)
         fb_card_box(fb, x, y, w, h, r, fill, edge, hl ? 2 : 1);
     else if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT)
         fb_rbox_aa(fb, x, y, w, h, r, fill);
-    else if (sty == UI_CSTYLE_GLASS)
-        fb_glass_panel(fb, x, y, w, h, r, fill, 235, true, false, fill);
     else
         fb_fill_rrect(fb, x, y, w, h, r, fill);
     if (h >= 15 && fb_measure_aa(s, &font_small) <= w - 4)
@@ -61,36 +59,7 @@ __attribute__((noinline)) static void draw_bar_styled(uint16_t *fb, int x, int y
         fb_rbox_aa(fb, hx - 1, y - 1, h + 2, h + 2, h / 2 + 1, fg);
         if (ui_custom_get_style() == UI_CSTYLE_METRO) fb_rbox_aa(fb, hx + 1, y + 1, h - 2, h - 2, h / 2 - 1, bg);
         break;
-    case UI_CSTYLE_TERMINAL:                               /* blocks, dots where it is empty */
-    case UI_CSTYLE_RACK: {                                 /* a row of LEDs */
-        const int step = ui_custom_get_style() == UI_CSTYLE_RACK ? 5 : 7, n = (w + 1) / step;
-        int lit = (n * p + 50) / 100;
-        if (p > 0 && lit < 1) lit = 1;
-        for (int i = 0; i < n; i++)
-            if (i < lit || step == 5) fb_fill_rect(fb, x + i * step, y, step - 1 - (step == 5), h, i < lit ? fg : bg);
-            else fb_fill_rect(fb, x + i * step + 2, my - 1, 2, 2, fg);
-        break;
-    }
-    case UI_CSTYLE_VINTAGE:                                /* a meter's scale and its needle */
-        fb_fill_rect(fb, x, y + h - 1, w, 1, fg);
-        for (int i = 0; i <= 10; i++) fb_fill_rect(fb, x + i * (w - 1) / 10, i % 5 ? y + h - 3 : y + h - 5, 1, i % 5 ? 2 : 4, fg);
-        fb_fill_rect(fb, x + (w - 3) * p / 100, y - 2, 3, h + 2, fg);
-        break;
-    case UI_CSTYLE_NEON:
-        fb_fill_rect(fb, x, my, w, 1, bg);
-        fb_tint_rect(fb, x, my - 2, fw, 5, fg, 90);
-        fb_fill_rect(fb, x, my - 1, fw, 3, fg);
-        fb_tint_rect(fb, x, my, fw, 1, 0xFFFF, 150);
-        break;
-    case UI_CSTYLE_INK:
-    case UI_CSTYLE_BLUEPRINT:                              /* a hairline; blueprint: a dimension, with its end marks */
-        fb_fill_rect(fb, x, my, w, 1, fg);
-        if (ui_custom_get_style() == UI_CSTYLE_INK) { fb_fill_rect(fb, x, my - 1, fw, 4, fg); break; }
-        fb_fill_rect(fb, x, y, 1, h, fg);
-        fb_fill_rect(fb, x + w - 1, y, 1, h, fg);
-        fb_fill_rect(fb, hx, y, h, h, fg);
-        break;
-    default:                                               /* PADS, STAGE: solid */
+    default:                                               /* NOIR, TAROT: solid */
         fb_rbox_aa(fb, x, y, w, h, 2, bg);
         if (fw > 0) fb_rbox_aa(fb, x, y, fw < 3 ? 3 : fw, h, 2, fg);
     }
@@ -128,15 +97,13 @@ UI_CUSTOM_COLD static void draw_bar_pct(uint16_t *fb, int x, int y, int w, int h
         return;
     }
     if (sty >= UI_CSTYLE_BOARD && w >= 12) { draw_bar_styled(fb, x, y, w, h, p, fg, bg); return; }
-    int r = (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? (h / 2) : 2;
+    int r = sty == UI_CSTYLE_SOFT ? (h / 2) : 2;
     int fw = (w * p + 50) / 100;
     if (p > 0 && fw < 2) fw = 2;
-    if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) {
+    if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT) {
         fb_rbox_aa(fb, x, y, w, h, r, bg);
         if (fw > 0) {
             fb_rbox_aa(fb, x, y, fw, h, r, fg);
-            if (sty == UI_CSTYLE_GLASS && fw >= 6 && h >= 4)
-                fb_hline(fb, x + 2, y + 1, fw - 4, UI_RGB565(0xFF, 0xFF, 0xFF));
         }
         return;
     }
@@ -178,11 +145,9 @@ UI_CUSTOM_FN static void draw_top_bar(uint16_t *fb, const ui_scr_t *s, const ui_
     int pw = fb_measure_aa(pill_txt, &font_small) + 12;
     if (pw < 26) pw = 26;
     uint8_t sty = ui_custom_get_style();
-    int pr = (sty == UI_CSTYLE_BRUTAL) ? 0 : (sty == UI_CSTYLE_SOFT || sty == UI_CSTYLE_GLASS) ? 9 : (sty == UI_CSTYLE_STOCK ? 5 : 3);
+    int pr = (sty == UI_CSTYLE_BRUTAL) ? 0 : sty == UI_CSTYLE_SOFT ? 9 : (sty == UI_CSTYLE_STOCK ? 5 : 3);
     if (sty == UI_CSTYLE_STOCK || sty == UI_CSTYLE_SOFT)
         fb_rbox_aa(fb, px, 5, pw, 19, pr, pill_col);
-    else if (sty == UI_CSTYLE_GLASS)
-        fb_glass_panel(fb, px, 5, pw, 19, pr, pill_col, 240, true, false, pill_col);
     else
         fb_fill_rrect(fb, px, 5, pw, 19, pr, pill_col);
     fb_draw_aa_centered(fb, px + pw / 2, fb_aa_vcenter_y(5, 19, &font_small), pill_txt,

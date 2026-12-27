@@ -66,32 +66,17 @@ enum ui_custom_style_id {
     UI_CSTYLE_STOCK  = 2,
     UI_CSTYLE_BRUTAL = 3,
     UI_CSTYLE_SOFT   = 4,
-    UI_CSTYLE_GLASS  = 5,
     UI_CSTYLE_BOARD  = 6,      /* (6 and later: ui_home_styles.inc) */
     UI_CSTYLE_METRO  = 7,
-    UI_CSTYLE_TERMINAL = 8,
-    UI_CSTYLE_VINTAGE = 9,
-    UI_CSTYLE_NEON   = 10,
-    UI_CSTYLE_INK    = 11,
-    UI_CSTYLE_RACK   = 12,
-    UI_CSTYLE_PADS   = 13,
-    UI_CSTYLE_BLUEPRINT = 14,
-    UI_CSTYLE_STAGE  = 15,
-    UI_CSTYLE_PUNK   = 16,
-    UI_CSTYLE_SKATE  = 17,
-    UI_CSTYLE_VALVES = 18,
-    UI_CSTYLE_ARCADE = 19,
-    UI_CSTYLE_VU     = 20,
-    UI_CSTYLE_BRICKS = 21,
     UI_CSTYLE_NOIR   = 22,
     UI_CSTYLE_TAROT  = 23,
-    UI_CSTYLE_POTIONS = 24,
-    UI_CSTYLE_TAPES  = 25,
-    UI_CSTYLE_MODULAR = 26,
     UI_CSTYLE_CUSTOM = 27,     /* build 196: BOARD with the effects' skins, on Home and in the Chain view */
     UI_CSTYLE_CUSTOM_COMPACT = 28, /* build 197: CUSTOM, its Home always in the compact view */
-    UI_CSTYLE_COUNT  = 29
+    UI_CSTYLE_COUNT  = 29   /* one past the highest saved number: the gaps are styles taken out */
 };
+#define UI_CSTYLE_ROWS 11            /* the styles there are */
+#define UI_CSTYLE_MASK 0x18C000DFu   /* a bit per saved number there is; any other shows AEON */
+
 
 enum ui_custom_icon_id {
     UI_CICON_GAT = 0,
@@ -274,7 +259,7 @@ typedef struct {
     uint8_t has_preset_page;
 } ui_fw_view_t;
 
-/* The styles' own words: "PRESS: OPEN" as it is in AEON, LOFI and Stock; "Press: open" in BRUTAL, SOFT and GLASS (text
+/* The styles' own words: "PRESS: OPEN" as it is in AEON, LOFI and Stock; "Press: open" in BRUTAL and SOFT (text
  * with a small letter in it is left alone). One of a few buffers in turn: copy or draw it at once. */
 const char *ui_case(const char *s);
 

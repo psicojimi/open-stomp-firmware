@@ -190,8 +190,7 @@ int c_strlen(const char *s);
 /* What the styles share (a bit per style: enum ui_custom_style_id) */
 #define STY(x) (1u << UI_CSTYLE_##x)
 enum {
-    STY_SQUARE = STY(BRUTAL) | STY(TERMINAL) | STY(INK) | STY(BLUEPRINT) | STY(PUNK),       /* no round corners */
-    STY_OPEN = STY(TERMINAL) | STY(NEON) | STY(INK) | STY(BLUEPRINT)            /* the page shows through its boxes and bars */
+    STY_SQUARE = STY(BRUTAL)                                /* no round corners */
 };
 bool ui_style_is(uint32_t set);
 void fb_px(uint16_t *fb, int x, int y, uint16_t c);
@@ -204,8 +203,6 @@ void fb_tint_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c, int a);
 void fb_rbox_aa(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t c);
 void fb_rframe_aa(uint16_t *fb, int x, int y, int w, int h, int r, int thick, uint16_t edge, uint16_t bg);
 uint16_t blend565(uint16_t dst, uint16_t src, int alpha256);
-void fb_glass_panel(uint16_t *fb, int x, int y, int w, int h, int r,
-                    uint16_t tint, int alpha, bool bright_rim, bool focus_ring, uint16_t acc);
 void ui_style_backdrop(uint16_t *fb, const ui_custom_theme_t *t);
 void fb_card_box(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t fill, uint16_t edge, int thick);
 void fb_draw_text_max(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale, int max_px);

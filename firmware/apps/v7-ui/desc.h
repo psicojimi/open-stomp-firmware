@@ -77,7 +77,7 @@ static void d_setting(unsigned j)
     if (v == &s_style_row) {                                /* by the saved value, not the list's order */
         for (int id = 0; id < UI_CSTYLE_COUNT; id++) {
             if (id) d_raw(";");
-            for (int r = 0; r < UI_CSTYLE_COUNT; r++) if (style_rows[r] == id) d_text(lab_ui_style(r));
+            for (int r = 0; r < UI_CSTYLE_ROWS; r++) if (style_rows[r] == id) d_text(lab_ui_style(r));
         }
         return;
     }
