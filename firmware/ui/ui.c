@@ -3623,6 +3623,16 @@ void ui_splash(const char *line)
     need_full = 1;
 }
 
+void ui_splash_step(int lit)
+{
+#ifdef OPENSTOMP_CUSTOM_HOME
+    void ui_custom_splash_step(int lit);
+    ui_custom_splash_step(lit);
+#else
+    (void)lit;
+#endif
+}
+
 void ui_page_button(const struct ui_block *b)
 {
     if (suspended) return;

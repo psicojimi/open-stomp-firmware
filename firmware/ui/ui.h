@@ -147,6 +147,7 @@ int ui_param_text(volatile float *v, char *name, char *value);
 void ui_settings_changed(void);
 /* The start-up screen: the Open Stomp logo, "Open Stomp", and a line under it (e.g. the build). Drawn at once. */
 void ui_splash(const char *line);
+void ui_splash_step(int lit);     /* the start-up screen's animation: the first `lit` pedals on (1..4) */
 /* Redraw whatever changed (parameters may change from footswitches, knobs or USB). */
 void ui_refresh(void);
 /* Status bar data, about every 100 ms: DSP load (tenths of a percent; red from 90 %).

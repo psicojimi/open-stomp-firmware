@@ -4488,7 +4488,12 @@ int main(void)
     ble_init();
     irq_start();
     uint32_t t0 = DWT_CYCCNT;
-    while ((uint32_t)(DWT_CYCCNT - t0) < 1000u * CYCLES_PER_MS) { main_beat++; usb_task(); }   /* codecs settle, outputs off */
+    for (int lit = 0; (uint32_t)(DWT_CYCCNT - t0) < 1000u * CYCLES_PER_MS; ) {   /* codecs settle, outputs off */
+        main_beat++;
+        usb_task();
+        if (lit < 4 && (uint32_t)(DWT_CYCCNT - t0) >= (100u + 200u * (unsigned)lit) * CYCLES_PER_MS)
+        {   ui_splash_step(++lit); lcd_flush_sync(); }      /* the start-up screen's pedals, one by one */
+    }
     if (!tiny) GPIO_DR_SET(OUT_EN_PORT) = OUT_EN_BITS;     /* (the Tiny Stomp's outputs: tiny_setup) */
     ui_input(0, 0, 0);                                      /* the first screen, after the start-up screen */
     ui_footer(0);

@@ -19,6 +19,8 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Added
 
+- **Build 199. Animated start-up screen.** Four pedals that light one by one over "OPEN STOMP", within the second the
+  codecs take to settle (starting up takes no longer).
 - **Build 197. CUSTOM_COMPACT.** CUSTOM with Home's pedals 58 px high at most, on the cable's line: always each skin's
   compact view (emblem and name, no knobs). The rest is CUSTOM.
 - **Build 196. CUSTOM, a style for the skins.** The skins (and the Amp's and Cab's own looks) move from BOARD to a new

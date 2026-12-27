@@ -166,6 +166,7 @@ void ui_render_splash(uint16_t *fb, const char *line, const ui_custom_theme_t *t
 void ui_custom_screen_present(const ui_scr_t *s, bool force_full);
 void ui_custom_tuner_present(const ui_custom_tuner_t *tn, bool force_full);
 void ui_custom_splash_present(const char *line, uint8_t theme_idx);
+void ui_custom_splash_step(int lit);
 void ui_custom_qsave_present(uint8_t sel, int n, int slot, const char *name, uint8_t theme_idx);
 
 /* Adapter helpers (ui_home_custom_adapter.c) */

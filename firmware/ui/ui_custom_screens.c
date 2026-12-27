@@ -821,21 +821,46 @@ UI_CUSTOM_COLD void ui_custom_tuner_present(const ui_custom_tuner_t *tn, bool fo
     ui_custom_flush(force_full);
 }
 
+/* the start-up screen's pedals, the first `lit` of them switched on (they light one by one) */
+static void splash_pedals(uint16_t *fb, int lit, const ui_custom_theme_t *t)
+{
+    for (int i = 0; i < 4; i++) {
+        int x = 30 + i * 68;
+        uint16_t c = i < lit ? t->accent : t->dim;
+        fb_fill_rrect(fb, x, 42, 56, 96, 6, c);
+        fb_fill_rrect(fb, x + 2, 44, 52, 92, 5, t->bg);
+        fb_fill_rrect(fb, x + 10, 52, 14, 14, 7, t->text);
+        fb_fill_rrect(fb, x + 32, 52, 14, 14, 7, t->text);
+        fb_fill_rrect(fb, x + 24, 80, 8, 8, 4, c);
+        fb_fill_rrect(fb, x + 17, 102, 22, 22, 11, t->muted);
+        if (i < 3) fb_fill_rect(fb, x + 56, 89, 12, 2, t->muted);
+    }
+}
+
 void ui_render_splash(uint16_t *fb, const char *line, const ui_custom_theme_t *t)
 {
     fb_fill_rect(fb, 0, 0, UI_CUSTOM_W, UI_CUSTOM_H, t->bg);
+    splash_pedals(fb, 0, t);
     const char *name = "OPEN STOMP";
     int w = fb_measure_text(name, 4), x = (UI_CUSTOM_W - w) / 2;
-    fb_draw_text(fb, x, 92, name, t->text, 4);
-    fb_draw_text(fb, x, 92, "OPEN", t->accent, 4);
-    fb_fill_rrect(fb, UI_CUSTOM_W / 2 - 30, 132, 60, 3, 1, t->accent);
-    if (line) fb_draw_text_centered(fb, UI_CUSTOM_W / 2, 150, line, t->muted, 1);
-    fb_draw_text_centered(fb, UI_CUSTOM_W / 2, 216, "FREE FIRMWARE  GPL-3.0", t->dim, 1);
+    fb_draw_text(fb, x, 166, name, t->text, 4);
+    fb_draw_text(fb, x, 166, "OPEN", t->accent, 4);
+    fb_draw_text_centered(fb, UI_CUSTOM_W / 2, 206, "FREE FIRMWARE  GPL-3.0", t->dim, 1);
+    if (line) fb_draw_text_centered(fb, UI_CUSTOM_W / 2, 222, line, t->muted, 1);
+}
+
+static uint8_t splash_theme;   /* (the settings aren't applied yet: the steps keep the first frame's colours) */
+
+void ui_custom_splash_step(int lit)
+{
+    splash_pedals(ui_custom_framebuffer(), lit, ui_custom_get_theme(splash_theme));
+    ui_custom_flush(false);
 }
 
 void ui_custom_splash_present(const char *line, uint8_t theme_idx)
 {
     uint16_t *fb = ui_custom_framebuffer();
+    splash_theme = theme_idx;
     ui_render_splash(fb, line, ui_custom_get_theme(theme_idx));
     ui_custom_flush(true);
 }
