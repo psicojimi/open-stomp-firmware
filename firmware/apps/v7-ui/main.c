@@ -1818,6 +1818,7 @@ static const struct osfx_skin *app_skin(const volatile float *v)
 }
 #endif
 #include "chain.h"                                         /* v58: the free chain */
+#include "views.h"                                         /* build 202: installed effects' views */
 
 /* ---- pedal settings (SYS page): not part of presets; saved by name in their own flash sector -------
  * charge_usb: charge while a computer is connected. Off = stock's rule (a computer pauses charging,
@@ -2130,7 +2131,7 @@ static const struct ui_param p_looper[] = {
     {"Half speed", &s_loop_half, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Reverse", &s_loop_rev, 0, 1, 1, UI_ONOFF, 0, 0},
 };
-static const struct ui_block looper_page = {"Looper", &s_loop_on, p_looper, 12, RGB565(110, 220, 140), 0, 0, 0, UI_PANEL_LOOPER, 0, 0};
+static const struct ui_block looper_page = {"Looper", &s_loop_on, p_looper, 12, RGB565(110, 220, 140), 0, 0, 0, UI_PANEL_LOOPER, 0, 0, 0};
 static const struct ui_param p_drums[] = {
     {"Pattern", &s_dr_pat, 0, DRUMS_PATTERNS - 1, 1, UI_LIST, 0, lab_dr_pat},
     {"Tempo", &s_dr_bpm, 40, 240, 1, UI_LIST, 0, lab_bpm},
@@ -2138,7 +2139,7 @@ static const struct ui_param p_drums[] = {
     {"Tempo follows tap", &s_dr_tap, 0, 1, 1, UI_ONOFF, 0, 0},
     {"Start on opening", &s_dr_start, 0, 1, 1, UI_ONOFF, 0, 0},   /* (build 104: from Settings > Drums) */
 };
-static const struct ui_block drums_page = {"Drums", &s_dr_run, p_drums, 5, RGB565(250, 120, 190), 0, 0, 0, UI_PANEL_DRUMS, 0, 0};
+static const struct ui_block drums_page = {"Drums", &s_dr_run, p_drums, 5, RGB565(250, 120, 190), 0, 0, 0, UI_PANEL_DRUMS, 0, 0, 0};
 /* build 92 (#19): the Mixer: a page (Settings > Mixer, a button, the Tiny Stomp's menu) of the levels that are not the
  * master knob's, each with a meter (Level meters on: mixer_mtr). This preset is a preset key, the rest settings; the
  * others stay in their own groups too. */
@@ -2151,7 +2152,7 @@ static const struct ui_param p_mixer[] = {
     {"Level meters", &s_meters, 0, 1, 1, UI_ONOFF, 0, 0},
 };
 static const int8_t mixer_mtr[] = {UI_MTR_OUT, UI_MTR_OUT, UI_MTR_PLAY, UI_MTR_LOOP, UI_MTR_DRUMS, -1};
-static const struct ui_block mixer_page = {"Mixer", 0, p_mixer, 6, 0, 0, 0, 0, 0, 0, 0};
+static const struct ui_block mixer_page = {"Mixer", 0, p_mixer, 6, 0, 0, 0, 0, 0, 0, 0, 0};
 /* v55: Settings > MIDI CCs: MIDI learn, Learn into, then the assignments (ccmap.h fills them in) */
 static volatile float s_cc_into = 0;
 LABELS(lab_cc_into, "Global", "This preset")
@@ -4562,6 +4563,7 @@ int main(void)
         if (preset_hold) { preset_hold = 0; audio_dsp_pause(0); }   /* v76: a preset load: the model / IR are in */
         cab_len_rows();
         tv_poll();                                         /* v77: the effect blocks' Type rows (fxtypes.h) */
+        views_poll();                                      /* build 202 */
         dly_sync_poll();                                   /* build 86: the delays on Tempo */
         pk_rows_out(&pk_nam); pk_rows_out(&pk_ir);
         pk_rows_out(&pk_nam2); pk_rows_out(&pk_ir2);

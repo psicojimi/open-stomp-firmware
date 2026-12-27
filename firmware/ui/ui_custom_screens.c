@@ -360,6 +360,30 @@ UI_CUSTOM_COLD static void render_page(uint16_t *fb, const ui_scr_t *s, const ui
     draw_bottom_hint(fb, t, s->hint);
 }
 
+UI_CUSTOM_FN static void v_disc(uint16_t *fb, int cx, int cy, int r, uint16_t c) { fb_rbox_aa(fb, cx - r, cy - r, 2 * r + 1, 2 * r + 1, r, c); }
+/* a round-ended stroke from (x0, y0) to (x1, y1), 2r + 1 thick */
+UI_CUSTOM_FN static void v_stroke(uint16_t *fb, int x0, int y0, int x1, int y1, int r, uint16_t c)
+{
+    int n = i_abs(x1 - x0) > i_abs(y1 - y0) ? i_abs(x1 - x0) : i_abs(y1 - y0);
+    for (int i = 0; i <= n; i++) v_disc(fb, x0 + (n ? (x1 - x0) * i / n : 0), y0 + (n ? (y1 - y0) * i / n : 0), r, c);
+}
+UI_CUSTOM_FN static int v_sin(int d) { return 4000 * d * (180 - d) / (40500 - d * (180 - d)); }   /* x 1000, 0..180 */
+
+/* a curve's point: round, the chosen one ringed and lit (the square styles: square) */
+UI_CUSTOM_COLD static void v_handle(uint16_t *fb, int x, int y, bool on, uint16_t c, const ui_custom_theme_t *t)
+{
+    if (ui_style_is(STY_SQUARE)) {
+        if (on) fb_fill_rect(fb, x - 5, y - 5, 11, 11, t->text);
+        fb_fill_rect(fb, x - 3, y - 3, 7, 7, on ? t->accent : c);
+    } else if (on) {
+        v_disc(fb, x, y, 8, blend565(t->surface, c, 90));
+        v_disc(fb, x, y, 5, t->text);
+    } else {
+        v_disc(fb, x, y, 4, c);
+        v_disc(fb, x, y, 2, t->surface);
+    }
+}
+
 /* ---- An EQ --------------------------------------------------------------------------------------- */
 /* Under an EQ: the help line, or Remove (the knob's last place, so at the bottom) */
 UI_CUSTOM_COLD static void draw_eq_foot(uint16_t *fb, const ui_scr_t *s, const ui_custom_theme_t *t)
@@ -398,13 +422,16 @@ UI_CUSTOM_COLD static void render_eq(uint16_t *fb, const ui_scr_t *s, const ui_c
         const int y = 59, h = 154, bw = 296 / (s->eq_n + s->ntail), top = y + 18, bh = h - 38, mid = top + bh / 2;
         draw_card_box(fb, 6, y, 308, h, 5, t->surface, t->border, 1);
         fb_hline(fb, 12, mid, 296, t->border);
+        for (int i = 1; i < s->eq_n; i++)                  /* the shape the sliders make */
+            v_stroke(fb, 12 + (i - 1) * bw + bw / 2, top + bh - bh * s->eq_pct[i - 1] / 100,
+                     12 + i * bw + bw / 2, top + bh - bh * s->eq_pct[i] / 100, 1, blend565(t->surface, c, 128));
         for (int i = 0; i < s->eq_n; i++) {
             int cx = 12 + i * bw + bw / 2, ky = top + bh - bh * s->eq_pct[i] / 100;
             bool on = s->eq_in && i == s->eq_band;
             fb_fill_rect(fb, cx - 2, top, 4, bh, t->surface2);
             fb_fill_rect(fb, cx - 2, ky < mid ? ky : mid, 4, i_abs(ky - mid), c);
             if (on) draw_card_box(fb, cx - bw / 2 + 1, y + 3, bw - 2, 12, 2, s->params[0].editing ? t->accent : t->surface2, sel_edge(t), 1);
-            fb_rbox_aa(fb, cx - 8, ky - 4, 16, 8, ui_style_is(STY_SQUARE) ? 0 : 3, on ? t->accent : t->text);
+            v_handle(fb, cx, ky, on, c, t);
             fb_draw_text_centered(fb, cx, y + 6, s->eq_val[i], on && s->params[0].editing ? ink_on(t) : on ? t->text : t->muted, 1);
             fb_draw_text_centered(fb, cx, y + h - 13, s->eq_tag[i], on ? t->text : t->muted, 1);
         }
@@ -440,19 +467,17 @@ UI_CUSTOM_COLD static void render_eq(uint16_t *fb, const ui_scr_t *s, const ui_c
         fb_draw_text_centered(fb, fx[i], gy + gh - 9, fl[i], t->muted, 1);
     }
     fb_hline(fb, gx + 4, mid_y, gw - 8, t->border);
-    int py = s->eq_curve_y[0];
     for (int i = 0; i < UI_SCR_EQ_PTS; i++) {
         int x = gx + 8 + i * 2 - (i > 145 ? (i - 145) * 2 : 0), y = s->eq_curve_y[i];
         if (i > 145) break;
-        if (active && y != mid_y) fb_vline(fb, x, y < mid_y ? y : mid_y, i_abs(y - mid_y), s->cat_bg);
-        fb_draw_line(fb, i ? x - 2 : x, py, x, y, c);
-        py = y;
+        if (active && y != mid_y)                          /* (2 px a sample: the area under it, unbroken) */
+            fb_fill_rect(fb, x - 1, y < mid_y ? y : mid_y, 2, i_abs(y - mid_y), blend565(t->surface, c, 48));
     }
+    for (int i = 0; i < 145; i++)
+        v_stroke(fb, gx + 8 + 2 * i, s->eq_curve_y[i], gx + 10 + 2 * i, s->eq_curve_y[i + 1], 1, c);
     for (int i = 0; i < s->eq_n; i++) {
         int x = s->eq_x[i], y = s->eq_curve_y[(x - gx - 8) / 2];
-        bool on = i == s->eq_band;
-        if (on) fb_fill_rect(fb, x - 5, y - 5, 11, 11, t->text);
-        fb_fill_rect(fb, x - 3, y - 3, 7, 7, on ? t->accent : c);
+        v_handle(fb, x, y, i == s->eq_band, c, t);
     }
 
     /* its bands, then the controls of the one chosen */
@@ -777,6 +802,92 @@ UI_CUSTOM_FN static void render_name_screen(uint16_t *fb, const ui_scr_t *s, con
                                               : "TURN: LETTER    PRESS: NEXT    HOME: BACK");
 }
 
+/* ---- build 202: an installed effect's view ----------------------------------------------------- */
+UI_CUSTOM_COLD static void draw_view_curve(uint16_t *fb, const ui_scr_t *s, bool active, const ui_custom_theme_t *t)
+{
+    const uint16_t c = active ? s->cat_fg : t->dim, fill = blend565(t->surface, c, 48);
+    const int mid = 100;
+    draw_card_box(fb, 6, 33, 308, 126, 6, t->surface, t->border, 1);
+    static const int UI_CUSTOM_RO fx[3] = {82, 179, 276};
+    static const char *const UI_CUSTOM_RO fl[3] = {"100", "1K", "10K"};
+    for (int i = 0; i < 3; i++) {
+        fb_vline(fb, fx[i], 50, 106, t->surface2);
+        fb_draw_text(fb, fx[i] + 3, 149, fl[i], t->muted, 1);
+    }
+    for (int d = -12; d <= 12; d += 6) fb_hline(fb, 10, mid - d * 28 / 10, 300, d ? t->surface2 : t->border);
+    for (int x = 14; x <= 304; x++) {
+        int y = s->eq_curve_y[(x - 14) / 2], n = s->eq_curve_y[(x - 14) / 2 + 1], a = y + (n - y) * ((x - 14) & 1) / 2;
+        if (active && a != mid) fb_vline(fb, x, a < mid ? a : mid, i_abs(a - mid), fill);
+    }
+    for (int i = 0; i < 145; i++)
+        v_stroke(fb, 14 + 2 * i, s->eq_curve_y[i], 16 + 2 * i, s->eq_curve_y[i + 1], 1, c);
+    for (int i = 0; i < s->eq_n; i++) {
+        int x = s->eq_x[i], y = s->eq_curve_y[(x - 14) / 2];
+        v_handle(fb, x, y, i == s->eq_band, c, t);
+    }
+    fb_draw_aa(fb, 14, 36, s->view_l, c, &font_small);
+    fb_draw_aa(fb, 306 - fb_measure_aa(s->view_r, &font_small), 36, s->view_r, t->text, &font_small);
+}
+
+UI_CUSTOM_COLD static void draw_view_mic(uint16_t *fb, const ui_scr_t *s, bool active, const ui_custom_theme_t *t)
+{
+    const uint16_t c = active ? s->cat_fg : t->dim, cone = blend565(t->surface, t->muted, 40), dome = blend565(t->surface, t->muted, 96);
+    draw_card_box(fb, 6, 33, 152, 126, 6, t->surface, t->border, 1);
+    draw_card_box(fb, 162, 33, 152, 126, 6, t->surface, t->border, 1);
+    fb_draw_aa(fb, 14, 36, "FRONT", t->muted, &font_small);
+    fb_draw_aa(fb, 150 - fb_measure_aa(s->view_l, &font_small), 36, s->view_l, c, &font_small);
+    fb_draw_aa(fb, 170, 36, "SIDE", t->muted, &font_small);
+    fb_draw_aa(fb, 306 - fb_measure_aa(s->view_r, &font_small), 36, s->view_r, c, &font_small);
+
+    const int cx = 82, cy = 104, R = 50;                   /* the speaker */
+    v_disc(fb, cx, cy, R, t->border);
+    v_disc(fb, cx, cy, R - 3, t->bg);
+    v_disc(fb, cx, cy, R - 7, t->surface2);
+    v_disc(fb, cx, cy, R - 13, blend565(t->surface2, cone, 128));
+    v_disc(fb, cx, cy, R - 22, cone);
+    v_disc(fb, cx, cy, 15, dome);
+    v_disc(fb, cx - 3, cy - 4, 5, blend565(dome, t->text, 40));
+    const int mx = cx + s->mic_x * 40 / 100, my = cy - s->mic_y * 40 / 100;
+    for (int i = -43; i <= 43; i += 5) {                   /* crosshair */
+        fb_fill_rect(fb, cx + i, my, 2, 1, blend565(t->surface, c, 140));
+        fb_fill_rect(fb, mx, cy + i, 1, 2, blend565(t->surface, c, 140));
+    }
+    v_disc(fb, mx, my, 9, blend565(cone, c, 90));
+    v_disc(fb, mx, my, 6, c);
+    v_disc(fb, mx, my, 3, t->bg);
+
+    const int sy = 100;                                    /* from the side: the speaker's profile, the microphone */
+    v_stroke(fb, 272, sy - 46, 298, sy - 14, 1, t->muted);
+    v_stroke(fb, 272, sy + 46, 298, sy + 14, 1, t->muted);
+    fb_rbox_aa(fb, 297, sy - 16, 11, 33, 3, dome);
+    v_disc(fb, 297, sy, 7, dome);
+    for (int x = 170; x < 270; x += 6) fb_fill_rect(fb, x, sy, 3, 1, t->border);
+    const int tip = 214 + (100 - s->mic_z) * 48 / 200;     /* farther: to the left */
+    const int co = v_sin(s->mic_tilt + 90), si = v_sin(s->mic_tilt);
+#define AT_X(d) (tip - (d) * co / 1000)
+#define AT_Y(d) (sy + (d) * si / 1000)
+    v_stroke(fb, AT_X(16), AT_Y(16), AT_X(38), AT_Y(38), 4, t->text);
+    v_stroke(fb, AT_X(5), AT_Y(5), AT_X(13), AT_Y(13), 7, c);
+#undef AT_X
+#undef AT_Y
+    fb_hline(fb, tip, 143, 272 - tip, c);
+    fb_vline(fb, tip, 139, 9, c);
+    fb_vline(fb, 272, 139, 9, c);
+    fb_draw_text(fb, 170, 149, "FAR", t->muted, 1);
+    fb_draw_text(fb, 284, 149, "NEAR", t->muted, 1);
+}
+
+UI_CUSTOM_COLD static void render_view(uint16_t *fb, const ui_scr_t *s, const ui_custom_theme_t *t)
+{
+    bool active = !s->has_on || s->block_active;
+    draw_top_bar(fb, s, t, s->top_pill, s->cat_fg, s->top_sub);
+    if (s->view == 2) draw_view_mic(fb, s, active, t);
+    else draw_view_curve(fb, s, active, t);
+    for (int i = 0; i < s->nparams; i++)
+        draw_param_card(fb, &s->params[i], 6 + i * 78, 162, 74, 51, s->cat_fg, active, t);
+    draw_eq_foot(fb, s, t);
+}
+
 /* ---- Dispatch ---------------------------------------------------------------------------------- */
 UI_CUSTOM_COLD void ui_render_screen(uint16_t *fb, const ui_scr_t *s, const ui_custom_theme_t *t)
 {
@@ -784,6 +895,7 @@ UI_CUSTOM_COLD void ui_render_screen(uint16_t *fb, const ui_scr_t *s, const ui_c
     switch (s->kind) {
     case UI_SCR_BLOCK:       render_page(fb, s, t); break;
     case UI_SCR_EQ:          render_eq(fb, s, t); break;
+    case UI_SCR_VIEW:        render_view(fb, s, t); break;
     case UI_SCR_NAME_PAGE:   render_name_screen(fb, s, t); break;
     default:                 render_rows_screen(fb, s, t); break;
     }

@@ -110,12 +110,10 @@ static inline float eqd_mag2(const struct eq_band *b, float A, float W)
 }
 static inline float eqd_tan(float x) { return osm_sin(x) / osm_sin(x + 1.57079633f); }
 
-/* the settled response of type t with knobs k (level included), in dB, at n frequencies */
-static inline void eqd_response(int t, const float *k, float fs, const float *hz, int n, float *db)
+/* the settled response of m bands (at most 12) and a level, in dB, at n frequencies */
+static inline void eqd_response_bands(const struct eq_band *b, int m, float lvl, float fs, const float *hz, int n, float *db)
 {
-    struct eq_band b[EQ_SECT];
-    float A[EQ_SECT], t0[EQ_SECT], lvl;
-    int m = eqd_layout(t, k, b, &lvl);
+    float A[12], t0[12];
     for (int i = 0; i < m; i++) {                          /* the same clamps as eqd_coef */
         float f = eqd_clamp(b[i].hz, 10.0f, b[i].kind == EQB_HCUT ? 0.4995f * fs : 0.45f * fs);
         t0[i] = eqd_tan(3.14159265f * f / fs);
@@ -130,4 +128,12 @@ static inline void eqd_response(int t, const float *k, float fs, const float *hz
         }
         db[j] = 3.01029996f * osm_log2(g) + lvl;            /* 10 log10 */
     }
+}
+/* the settled response of type t with knobs k (level included), in dB, at n frequencies */
+static inline void eqd_response(int t, const float *k, float fs, const float *hz, int n, float *db)
+{
+    struct eq_band b[EQ_SECT];
+    float lvl;
+    int m = eqd_layout(t, k, b, &lvl);
+    eqd_response_bands(b, m, lvl, fs, hz, n, db);
 }

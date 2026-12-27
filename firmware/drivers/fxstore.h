@@ -45,6 +45,9 @@ struct fxreg {
     uint8_t where;                                         /* FXR_* */
     uint8_t at;                                            /* installed: its place (1..152); factory: its pack entry */
     uint8_t nknobs, nlabels;
+    uint8_t view_type;                                     /* build 202: OSFX_VIEW_* (0: none) */
+    uint16_t view_len;                                     /* its payload, at flash view_at */
+    uint32_t view_at;
     uint16_t version;
     uint32_t flags, size, cost;
     char id[OSFX_ID_LEN + 1], name[25], author[17];

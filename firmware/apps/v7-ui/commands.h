@@ -401,6 +401,16 @@ UI_COLD static void command(const char *c)
             if (o > buf + CMD_BUF - 220) { out_write(buf); o = buf; }   /* (60 characters, each up to %XX) */
             o = put(o, " about="); o = put_pct(o, g->about);
         }
+        if (g->view_type) {                                /* build 202: view=<type>,<payload in hex> */
+            uint8_t v[sizeof(struct osfx_view_eq) + OSFX_VIEW_BANDS * sizeof(struct osfx_band)];
+            if (g->view_len <= sizeof v && !flash_read(g->view_at, v, g->view_len)) {
+                if (o > buf + CMD_BUF - 100) { out_write(buf); o = buf; }
+                o = put(o, " view="); o = fmt_u(o, g->view_type); *o++ = ',';
+                for (int j = 0; j < g->view_len; j++) {
+                    ROOM(); *o++ = "0123456789abcdef"[v[j] >> 4]; *o++ = "0123456789abcdef"[v[j] & 15];
+                }
+            }
+        }
         o = put(o, " knobs="); o = fmt_u(o, g->nknobs);
         for (int k = 0; k < g->nknobs; k++) {
             const struct osfx_knob *kn = &g->knob[k];

@@ -131,12 +131,69 @@ UI_COLD static void cs_card(ui_scr_param_t *d, const struct ui_param *p, bool se
     d->readonly = (p->readonly & UI_RO) != 0;
 }
 
+/* build 202: an installed effect's view: the drawing, then its knobs, four to a page (Type: the top bar) */
+UI_COLD static int cs_knob01(const struct ui_param *p) { return iround((frac(p, *p->v) * 2.0f - 1.0f) * 100.0f); }
+UI_COLD static void cs_fill_view(ui_scr_t *s, int b, const struct ui_param *prm, int np, int sp)
+{
+    static const float range = 18.0f;
+    const struct ui_view *v = B[b].view;
+    s->kind = UI_SCR_VIEW;
+    s->view = v->type;
+    s->sub_sel = sp == 0;
+    if (np > 0) { char n[36]; fmt_value(n, &prm[0], *prm[0].v); cs_copy_up(s->top_sub, (int)sizeof(s->top_sub), n); }
+    int first = sp > 0 && sp < np ? (sp - 1) / 4 * 4 + 1 : 1;
+    if (sp >= np && np > 1) first = (np - 2) / 4 * 4 + 1;
+    for (int i = first; i < np && i < first + 4; i++) {
+        ui_scr_param_t *d = &s->params[s->nparams++];
+        cs_card(d, &prm[i], sp == i);
+        if (prm[i].readonly & UI_LINK) put(d->value, "MIDI");
+    }
+    if (v->type == 1) {
+        const struct ui_curve *c = B[b].curve;
+        cv_init();
+        ui_curve_b = (uint8_t)b;
+        c->response(cv_hz, CV_W, cv_db);
+        for (int i = 0; i < UI_SCR_EQ_PTS; i++) {
+            float db = cv_db[i < 146 ? i * (CV_W - 1) / 145 : CV_W - 1];
+            s->eq_curve_y[i] = (int16_t)(100 - iround((db > range ? range : db < -range ? -range : db) * 2.8f));
+        }
+        float hz;
+        uint8_t p0, p1, n = 0;
+        s->eq_band = 255;
+        for (; n < UI_SCR_EQ_BANDS && c->band(n, &hz, &p0, &p1); n++) {
+            int x = 14 + iround(cv_x(hz) / (float)(CV_W - 1) * 290.0f);
+            s->eq_x[n] = (int16_t)(x < 14 ? 14 : x > 304 ? 304 : x);
+            if (sp >= p0 && sp <= p1) s->eq_band = n;
+        }
+        s->eq_n = n;
+        if (sp > 0 && sp < np) {
+            cs_copy_up(s->view_l, (int)sizeof(s->view_l), prm[sp].name);
+            cs_fmt_param_val(s->view_r, (int)sizeof(s->view_r), &prm[sp], *prm[sp].v);
+        }
+        return;
+    }
+    const uint8_t *r = v->row;
+    #define MR(j) (r[j] && r[j] - 1 < np ? &prm[r[j] - 1] : 0)
+    const struct ui_param *x = MR(0), *y = MR(1), *z = MR(2), *tl = MR(3), *mc = MR(7);
+    int mx = x ? cs_knob01(x) : 0, my = y ? cs_knob01(y) : 0, mz = z ? cs_knob01(z) : 0;
+    s->mic_x = (int8_t)(v->flip & 1 ? -mx : mx);
+    s->mic_y = (int8_t)(v->flip & 2 ? -my : my);
+    s->mic_z = (int8_t)(v->flip & 4 ? -mz : mz);
+    int t = tl ? iround(*tl->v) : 0;
+    s->mic_tilt = (uint8_t)(t < 0 ? 0 : t > 90 ? 90 : t);
+    int d2 = mx * mx + my * my;
+    put(s->view_l, d2 < 20 * 20 ? "CENTRE" : d2 < 50 * 50 ? "CAP EDGE" : d2 < 80 * 80 ? "CONE" : "EDGE");
+    if (mc) { char n[36]; fmt_value(n, mc, *mc->v); cs_copy_up(s->view_r, (int)sizeof(s->view_r), n); }
+    #undef MR
+}
+
 UI_COLD static void cs_fill_eq(ui_scr_t *s, int b, const struct ui_param *prm, int np, int sp)
 {
     static uint8_t last;                                   /* the band shown while the knob is on Type, Preset or Level */
     const struct ui_curve *c = B[b].curve;
     s->kind = UI_SCR_EQ;
     cv_init();
+    ui_curve_b = (uint8_t)b;
     c->response(cv_hz, CV_W, cv_db);
     for (int i = 0; i < UI_SCR_EQ_PTS; i++) {
         float db = cv_db[i < 146 ? i * (CV_W - 1) / 145 : CV_W - 1];
@@ -214,6 +271,11 @@ UI_COLD static void cs_fill_block(ui_scr_t *s)
     s->on_sel = s->has_on && sp < 0 && !s->back_sel;
     s->rm_sel = has_rm(b) && sp == np;
     const char *verb = s->back_sel ? "BACK" : s->on_sel ? "SWITCH" : s->rm_sel ? "REMOVE" : sp >= 0 && sp < np ? cs_verb(&prm[sp]) : "EDIT";
+    if (B[b].view) {
+        cs_fill_view(s, b, prm, np, sp);
+        cs_hint(s, verb, editing != 0);
+        return;
+    }
     if (has_curve(b)) {
         cs_fill_eq(s, b, prm, np, sp);
         cs_hint(s, verb, editing != 0);

@@ -315,7 +315,7 @@ __attribute__((noipa)) static void ublk_build(void)
                                                  inst_ab[DSP_BLOCKS + i], xvar[i], kind == 4 ? &xeq_curve[i - 2] : 0, 0,
                                                  (uint8_t)(w ? 0 : kind + 1),
                                                  (uint8_t)(kind == 9 ? UI_IC_SPLIT : kind == 10 ? UI_IC_AMPSIM : kind == 11 ? UI_IC_COMP :
-                                                           w ? UI_IC_WAH : 0)};   /* (#79) */
+                                                           w ? UI_IC_WAH : 0), 0};   /* (#79) */
     }
     names_update();
 }

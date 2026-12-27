@@ -76,6 +76,7 @@ static struct ui_theme T = {"Midnight", C565(12, 14, 18), C565(26, 30, 37), C565
 
 static struct ui_block BB[UI_MAXB + 1];   /* the chain's blocks (a copy), then [XP]: a page opened from Settings (global EQ) */
 static const struct ui_block *B = BB;
+uint8_t ui_curve_b;
 static int NB;                  /* the module buttons' blocks (footswitch jobs count these) */
 static int NI;                  /* v58: all the blocks (the eight and the copies) */
 #define XP NI                   /* the page opened from Settings or a page button */
@@ -1222,7 +1223,7 @@ static void draw_curve(void)
     static uint32_t resp_h;                                /* the response, again only when the values change */
     static int resp_b = -1;                                /* (not when the selected row moves: scrolling) */
     uint32_t h = curve_hash(b);
-    if (b != resp_b || h != resp_h) { cv->response(cv_hz, CV_W, cv_db); resp_b = b; resp_h = h; }
+    if (b != resp_b || h != resp_h) { ui_curve_b = (uint8_t)b; cv->response(cv_hz, CV_W, cv_db); resp_b = b; resp_h = h; }
     plot(CV_X, CV_Y, CV_W, CV_H, cv_db, CV_DB, lc, fc, PANEL, 2.0f, cv_ys);
     if (!cv->band) return;
     float hz;
@@ -1258,6 +1259,7 @@ static void tile_curve(int b, int x, int y, int w, int h)
     if (w > 64) w = 64;
     cv_init();
     for (int i = 0; i < w; i++) hz[i] = cv_hz[i * (CV_W - 1) / (w - 1)];
+    ui_curve_b = (uint8_t)b;
     B[b].curve->response(hz, w, db);
     lcd_fill(x, y + (h - 1) / 2, w, 1, mix(PANEL, DIM, 4));
     plot(x, y, w, h, db, 15.0f, bcol(b), PANEL, PANEL, 1.5f, ys);
@@ -2726,6 +2728,11 @@ void ui_init(const struct ui_block *blocks, int n)
     NB = NI > 8 ? 8 : NI;
     for (int i = 0; i < NI; i++) BB[i] = blocks[i];
     page = -1; sel = 0; editing = 0; need_full = 1; on_preset = 1; rtop = 0;
+}
+
+void ui_set_view(int b, const struct ui_curve *curve, const struct ui_view *view)
+{
+    if (b >= 0 && b < NI) { BB[b].curve = curve; BB[b].view = view; }
 }
 
 static void list_open(int m)

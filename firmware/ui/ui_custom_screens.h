@@ -23,7 +23,8 @@ enum ui_scr_kind {
     UI_SCR_SETTINGS,    /* Screen 6: 4 tabs + 6 rows + 2px scrollbar */
     UI_SCR_LIST,        /* Preset Load / Save list (6 crisp rows) */
     UI_SCR_PICK,        /* Picker list (6 crisp rows) */
-    UI_SCR_NAME_PAGE    /* Preset Name editor */
+    UI_SCR_NAME_PAGE,   /* Preset Name editor */
+    UI_SCR_VIEW         /* build 202: a curve or a microphone, cards under it */
 };
 
 enum ui_scr_panel { UI_SCR_P_NONE, UI_SCR_P_CAB, UI_SCR_P_LOOPER, UI_SCR_P_DRUMS, UI_SCR_P_MIXER };
@@ -106,6 +107,12 @@ typedef struct {
     char eq_tag[UI_SCR_EQ_BANDS][8];
     char eq_val[UI_SCR_EQ_BANDS][8];   /* graphic: its dB */
     uint8_t eq_pct[UI_SCR_EQ_BANDS];
+
+    /* build 202: the view (UI_SCR_VIEW; the curve's points: eq_x, eq_n, eq_band, eq_curve_y) */
+    uint8_t view;               /* 1 a curve, 2 a microphone */
+    int8_t mic_x, mic_y, mic_z; /* -100..100: right, up, farther */
+    uint8_t mic_tilt;           /* degrees */
+    char view_l[20], view_r[20];   /* the readouts over the drawing */
 
     /* the looper, the drums */
     uint8_t lp_state;           /* 0 empty, 1 rec, 2 play, 3 dub, 4 stopped, 5 armed */

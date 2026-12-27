@@ -317,6 +317,8 @@ class Pedal:
             self.call("pk_rows_out", s[pk])
         if "tv_poll" in s:
             self.call("tv_poll")                              # v77: the effect blocks' Type rows
+        if "views_poll" in s:
+            self.call("views_poll")
         self.mu.mem_write(SCR, struct.pack("<BBBxHHH", *self.looper))
         self.call("ui_set_looper", SCR)
         run, beat, bpm, pat, steps, per_beat, now = self.drums

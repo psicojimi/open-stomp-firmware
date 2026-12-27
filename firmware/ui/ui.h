@@ -82,6 +82,11 @@ struct ui_curve {
     void (*response)(const float *hz, int n, float *db);
     int (*band)(int i, float *hz, uint8_t *p0, uint8_t *p1);
 };
+/* build 202: an installed effect's view (sdk/README.md, "Views"). type 1: an EQ (its curve is .curve); 2: a
+ * microphone: row[] = 1 + the row of X, Y, Z, Tilt, Floor, IR Spot, IR Dist, IR Mic (0: none); flip bit 0 x, 1 y,
+ * 2 z */
+struct ui_view { uint8_t type, flip, row[8]; };
+extern uint8_t ui_curve_b;   /* the block whose curve's response / band is being asked */
 struct ui_block {
     const char *name;
     volatile float *on;       /* NULL: always on, no on/off row */
@@ -96,7 +101,10 @@ struct ui_block {
     uint8_t panel;            /* v52: a status panel under the header card (as the curve: then 3 rows show): UI_PANEL_* */
     uint8_t kind;             /* v58: 1 + the block it is a copy of (theme colour, module button); 0: itself */
     uint8_t icon;             /* #79: its icon on Home (UI_IC_*; 0: the eight's, by kind; none for the rest) */
+    const struct ui_view *view; /* build 202 (0: none) */
 };
+/* build 202: block b's curve and view from now on (ui_init copies the blocks) */
+void ui_set_view(int b, const struct ui_curve *curve, const struct ui_view *view);
 /* #79: the blocks' icons (the chain view's tiles): the eight in blocks.h order, then the Wah and the Split */
 enum { UI_IC_NONE, UI_IC_GATE, UI_IC_OD, UI_IC_AMP, UI_IC_CAB, UI_IC_EQ, UI_IC_MOD, UI_IC_DELAY, UI_IC_REV, UI_IC_WAH,
        UI_IC_SPLIT, UI_IC_AMPSIM, UI_IC_COMP };
