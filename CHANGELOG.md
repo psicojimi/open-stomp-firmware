@@ -15,6 +15,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Fixed
 
+- Build 203: the pedal no longer stops with a HANG screen when a program has its USB port open but stops reading it.
 - An installed EQ can show its response curve and points, and an installed effect can show a microphone in front of a
   speaker (SDK: `OS_VIEW`). The EQ screens have a thicker curve and round points.
 - Build 201: the fonts' area grows from 256 KB to 512 KB (to 0x60140000), and CUSTOM_COMPACT shows the preset much bigger. Installing it needs a Manager built with this flasher.

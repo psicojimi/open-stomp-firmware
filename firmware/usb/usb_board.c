@@ -124,12 +124,17 @@ int usb_host_present(void)
 
 /* v57b: all of it: a reply longer than the free part of the 2 KB TX FIFO (v56's "settings": ~3 KB) goes out in
  * pieces, the USB task running while the host reads, for at most 100 ms (a host that stopped reading loses the rest,
- * as before v57b it lost all past the FIFO) */
+ * as before v57b it lost all past the FIFO)
+ * Build 203: that wait is paid once. A host that has the port open but stopped reading made every write wait its own
+ * 100 ms; 20 in one main-loop pass (events, a long reply's pieces) passed the hang watch's 2 s. Until the host has
+ * emptied the FIFO, or a write fits whole, what does not fit is dropped at once. */
 void usb_write(const char *s)
 {
     if (!tud_cdc_connected()) return;
     uint32_t n = 0;
     while (s[n]) n++;
+    static int stalled;
+    if (tud_cdc_write_available() == CFG_TUD_CDC_TX_BUFSIZE) stalled = 0;
     uint32_t t0 = DWT_CYCCNT;
     while (n) {
         uint32_t avail = tud_cdc_write_available();
@@ -140,9 +145,10 @@ void usb_write(const char *s)
             s += k; n -= k;
             continue;
         }
-        if (DWT_CYCCNT - t0 > 100u * CYCLES_PER_MS || !tud_cdc_connected()) break;
+        if (stalled || DWT_CYCCNT - t0 > 100u * CYCLES_PER_MS || !tud_cdc_connected()) break;
         tud_task();
     }
+    stalled = n != 0;
 }
 
 int usb_read_line(char *buf, int cap)
