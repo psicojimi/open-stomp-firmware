@@ -15,6 +15,7 @@ Not a stable release yet: these changes are in 1.2.2-beta.3 (build 171). The ear
 
 ### Fixed
 
+- Build 201: the fonts' area grows from 256 KB to 512 KB (to 0x60140000), and CUSTOM_COMPACT shows the preset much bigger. Installing it needs a Manager built with this flasher.
 - **Build 198.** Negative values of percent, ms and cents knobs show as such (-15% showed as 4294967281%).
 
 ### Added

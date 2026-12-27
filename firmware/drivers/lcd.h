@@ -23,7 +23,7 @@ void lcd_text(int x, int y, const char *s, uint16_t fg, uint16_t bg, int scale);
  * fg and bg. y is the top of the line; the line is font->height pixels tall and fully painted. */
 struct lcd_glyph { uint16_t off; uint8_t w, h; int8_t x0, y0; uint8_t adv; };
 struct lcd_font { const struct lcd_glyph *g; const uint8_t *px; uint8_t height, base, rle; };   /* rle: tools/mkfont.py */
-extern const struct lcd_font font_note, font_huge, font_big, font_title, font_body, font_small;   /* font_note: A-G and "-" only (the tuner) */
+extern const struct lcd_font font_note, font_giant, font_huge, font_big, font_title, font_body, font_small;   /* font_note: A-G and "-" only (the tuner) */
 int lcd_text_width(const char *s, const struct lcd_font *f);
 int res_ok(void);              /* v48: the fonts' flash area is the one this app was built with (lcd_text.c) */
 /* Returns the x after the text. */

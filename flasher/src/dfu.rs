@@ -50,9 +50,10 @@ pub const CONFIG: u32 = 0x6001_0000;
 /// The version page m_dfu rewrites at the end of every update.
 pub const VERSION: u32 = 0x6003_E000;
 pub const DTCM: (u32, u32) = (0x2000_0000, 0x2004_0000);
-/// An Open Stomp update owns 0x60040000..0x60100000 (build 68 on: one file for every model): the app at 0x60040000
-/// and again at 0x60080000 (each model's boot program copies one), then its resources (fonts) at 0x600C0000.
-pub const WINDOW: (u32, u32) = (APP_BASE, APP_BASE + 0xC0000);
+/// An Open Stomp update owns 0x60040000..0x60140000 (build 68 on: one file for every model): the app at 0x60040000
+/// and again at 0x60080000 (each model's boot program copies one), then its resources (fonts) at 0x600C0000
+/// (to 0x60140000 since build 201; older files end at 0x60100000).
+pub const WINDOW: (u32, u32) = (APP_BASE, APP_BASE + 0x100000);
 /// The second app slot (the Tiny Stomp boots it), and where the resources start.
 pub const SLOT2: u32 = APP_BASE + 0x40000;
 pub const RES_AT: u32 = APP_BASE + 0x80000;

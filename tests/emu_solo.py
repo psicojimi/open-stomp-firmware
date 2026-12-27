@@ -67,7 +67,7 @@ work = Path(tempfile.mkdtemp(prefix="emu_solo-"))                 # (its own: th
 boot_bin = work / "boot-copy.bin"
 boot_bin.write_bytes(copy)
 r0 = res_at - nd.FLASH_BASE                                       # v48: the resource area as the update leaves it
-(work / "boot-copy-res.bin").write_bytes(p[r0:r0 + 0x40000])
+(work / "boot-copy-res.bin").write_bytes(p[r0:r0 + 0x80000])
 shutil.copyfile(build / "v7-ui.elf", work / "boot-copy.elf")      # emu_lcd's IT-block workaround needs the ELF
 args = ["none", "--audio", "--usb", "--lights=Gate,OD/FX,Amp,Cab"]
 env = dict(os.environ)

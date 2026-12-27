@@ -15,7 +15,7 @@
         copies 0x3F000 bytes from (analysis/boot/README.md), so no selector and up to 0x3F000 bytes of app.
         v68 on: one file for every model, like SORAN's: the app at 0x60040000 (the Dual Stomp / Lite boot it) and
         the same bytes again at 0x60080000 (the Tiny Stomp boots it), the app's resources (fonts) at 0x600C0000,
-        written as 0x60040000..0x60100000 (unused space 0xFF). Everything else stays as it is, including the update
+        written as 0x60040000..0x60140000 (unused space 0xFF). Everything else stays as it is, including the update
         loader and its staged copy (0x60180000); flashing the official file brings stock back.
 
 Every file carries the official info record (rebuilt from constants in nuxdfu.py) and only type-4 records, so
@@ -156,8 +156,8 @@ def cmd_build(args, full: bool):
 
 SOLO_MAX = 0x3F000                         # what the boot program copies
 SLOT = 0x40000                             # v68: the app in both slots: 0x60040000 (Dual / Lite), 0x60080000 (Tiny)
-RES_ADDR, RES_MAX = 0x600C0000, 0x40000    # v48: the app's resources (fonts), read in place; v68: after both slots
-SOLO_END = RES_ADDR + RES_MAX              # solo updates rewrite 0x60040000..0x60100000
+RES_ADDR, RES_MAX = 0x600C0000, 0x80000    # v48: the app's resources (fonts), read in place; v68: after both slots
+SOLO_END = RES_ADDR + RES_MAX              # solo updates rewrite 0x60040000..0x60140000
 RES_MAGIC = 0x5352534F                     # "OSRS" (firmware/drivers/lcd_text.c res_hdr)
 
 

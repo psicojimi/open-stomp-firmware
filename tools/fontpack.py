@@ -15,7 +15,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-FONTS = ("font_note", "font_huge", "font_big", "font_title", "font_body", "font_small")
+FONTS = ("font_note", "font_giant", "font_huge", "font_big", "font_title", "font_body", "font_small")
 UNUSED = ("font_note",)                     # not drawn by the custom UI (the linker drops it): not counted for the codes
 BITS = 7                                    # the longest code
 

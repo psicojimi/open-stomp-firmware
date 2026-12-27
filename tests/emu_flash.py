@@ -56,7 +56,7 @@ for base, size in ((0, 0x40000), (0x20000000, 0x40000), (0x20200000, 0x80000), (
                    (0xE0000000, 0x100000), (0x9C000000, 0x100000),   # the LCD's DBI window (ui_message)
                    (0x80000000, 0x200000), (0x80400000, 0x1C00000)):   # SDRAM (v34: the delay line; v45: the looper)
     mu.mem_map(base, size)
-mu.mem_map(0x600C0000, 0x40000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
+mu.mem_map(0x600C0000, 0x80000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
 mu.mem_map(0x80200000, 0x100000)                        # v48: the tuner's SDRAM (also the Bluetooth rings)
 for seg in elf.iter_segments():
     if seg["p_type"] == "PT_LOAD" and seg["p_filesz"]:
@@ -3748,7 +3748,7 @@ if "command" in sym and "accept_upload" in sym:
     wr(G2, 0)                                              # (the Lite's knob pin: low, as it floats on the Tiny)
     xip_ = []                                              # build 180: nothing read from the flash (in place) meanwhile
     hx_ = mu.hook_add(UC_HOOK_MEM_READ, lambda uc, acc, a, size, v, d: rd(sym["flash_busy"]) and xip_.append(hex(a)),
-                      begin=0x600C0000, end=0x600FFFFF)
+                      begin=0x600C0000, end=0x6013FFFF)
     call("crash_show_saved")
     mu.hook_del(hk_); mu.hook_del(hx_)
     check("app (build 180): a crash marked as seen reads nothing from the flash while it is written", not xip_, str(xip_[:4]))
@@ -4343,7 +4343,7 @@ if "command" in sym and "accept_upload" in sym:
     import math
     hits = []
     hres = mu.hook_add(UC_HOOK_MEM_READ, lambda uc, acc, a, size, v, d: hits.append(uc.reg_read(UC_ARM_REG_PC)),
-                       begin=0x600C0000, end=0x600FFFFF)
+                       begin=0x600C0000, end=0x6013FFFF)
     sym["app_proc"] = next(x["st_value"] & ~1 for x in elf.get_section_by_name(".symtab").iter_symbols()
                            if x.name == "proc" and x["st_info"]["type"] == "STT_FUNC")   # (main.c's; audio.c has a proc too)
     IOB = 0x81F00000

@@ -153,6 +153,19 @@ static void draw_preset(uint16_t *fb, int x, int y, int w, int h, const ui_custo
     if (gr) draw_perf_gear_btn(fb, x + w - GEAR_BTN, y + (h - GEAR_BTN) / 2, GEAR_BTN, st->perf_focus == 4u, t);
     w -= gr;
     int size = h < 38 ? 2 : h < 50 ? 1 : 0;                /* (one line of the largest font this height holds) */
+    if (cur_skins == 2 && h >= 66 && !st->name_size) {     /* (build 201: CUSTOM_COMPACT, a short name: bigger still) */
+        char s[32];
+        char *e = c_put(s, preset_name(st));
+        const bool star = st->preset_edited && !word;
+        if (star) c_put(e, "*");
+        if (fb_measure_aa(s, &font_giant) <= w) {
+            const int ty = fb_aa_vcenter_y(y, h, &font_giant);
+            *e = '\0';
+            fb_draw_aa(fb, x, ty, s, t->text, &font_giant);
+            if (star) fb_draw_aa(fb, x + fb_measure_aa(s, &font_giant), ty, "*", t->accent, &font_giant);
+            return;
+        }
+    }
     draw_name_fit(fb, x, y - (size == 1 && h < 44 ? 2 : 0), w, h, preset_name(st), st->preset_edited && !word, st->name_size > size ? st->name_size : size, t);
 }
 
@@ -501,9 +514,10 @@ static void home_board(uint16_t *fb, const ui_custom_home_state_t *st, const ui_
 {
     cell_t c[UI_CUSTOM_MAX_BLOCKS];
     int xs, xm;
-    fb_card_box(fb, 6, y, 308, 42, 4, t->surface, st->perf_focus == 1u ? t->accent : t->border, st->perf_focus == 1u ? 2 : 1);
-    draw_preset(fb, 12, y + 2, 296, 38, st, t);
-    y += 46;
+    const int ch = cur_skins != 2 ? 42 : st->has_split ? 46 : 72; /* (CUSTOM_COMPACT: the pedals leave room for the preset) */
+    fb_card_box(fb, 6, y, 308, ch, 4, t->surface, st->perf_focus == 1u ? t->accent : t->border, st->perf_focus == 1u ? 2 : 1);
+    draw_preset(fb, 12, y + 2, 296, ch - 4, st, t);
+    y += ch + 4;
     const int h = end - y, my = y + h / 2;
     fb_rbox_aa(fb, 6, y, 308, h, 5, t->surface2);          /* the board: its rails, its edge */
     for (int k = 0; k < 4; k++) fb_fill_rect(fb, 12, y + 8 + k * (h - 20) / 3, 296, 4, t->bg);
@@ -517,7 +531,7 @@ static void home_board(uint16_t *fb, const ui_custom_home_state_t *st, const ui_
     } else
         fb_fill_rect(fb, 6, my - 1, 308, 3, cable);
     for (int i = 0; i < st->block_count; i++) {
-        int ph = c[i].row ? h / 2 - 7 : h - 14 > 84 ? 84 : h - 14, cy = c[i].row == 1 ? y + h / 4 + 1 : c[i].row ? y + h * 3 / 4 - 1 : my;
+        int ph = c[i].row ? h / 2 - (cur_skins == 2 ? 5 : 7) : h - 14 > 84 ? 84 : h - 14, cy = c[i].row == 1 ? y + h / 4 + 1 : c[i].row ? y + h * 3 / 4 - 1 : my;
         if (cur_skins == 2 && ph > 58) ph = 58;              /* (CUSTOM_COMPACT: under 60 px, the compact view) */
         draw_pedal(fb, c[i].x - pw / 2, cy - ph / 2, pw, ph, &st->blocks[i], c[i].on, t);
     }

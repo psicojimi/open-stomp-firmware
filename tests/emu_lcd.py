@@ -82,7 +82,7 @@ res_bin = app[:-4] + "-res.bin" if app.endswith(".bin") else None   # v48: the r
 # the app's slots and its resource area as a solo update leaves them (v68: one layout for every model): the app at
 # 0x60040000 and again at 0x60080000, the fonts at 0x600C0000
 RES_AT = 0x600C0000
-mu.mem_map(0x60040000, 0xC0000)
+mu.mem_map(0x60040000, 0x100000)
 for at in (0x60040000, 0x60080000):
     mu.mem_write(at, img)
 mu.mem_map(0x60010000, 0x1000)                          # v60: the unit config ("BOOT JME=n": which pedal)

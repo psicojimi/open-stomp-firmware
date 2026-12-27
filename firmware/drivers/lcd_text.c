@@ -26,7 +26,7 @@ static int res_valid(const volatile uint32_t *h)
     if (h[0] != 0x5352534Fu) return 0;
     if (!h[1] && !h[2] && !h[3]) return 1;
     extern const void *const vectors[];                /* (apps/common/startup.c: word 9, the app's CRC) */
-    return h[1] >= 16u && h[1] <= 0x40000u && h[3] == (uint32_t)vectors[9]
+    return h[1] >= 16u && h[1] <= 0x80000u && h[3] == (uint32_t)vectors[9]
         && crc32_image((const volatile uint8_t *)h, h[1], 8u) == h[2];
 }
 /* Whether the fonts are there and made for this app (v68: one place on every model; before, the Tiny Stomp's file

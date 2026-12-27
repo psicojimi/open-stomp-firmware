@@ -7,7 +7,7 @@
 //! copy must have sane vectors. Then the file must be one of three things, or it is refused:
 //!
 //! * an Open Stomp update (`mkupdate.py solo`, build 68 on: one file for every model): its app in both app slots and
-//!   its resources, made for each other, in the window 0x60040000..0x60100000, and nothing outside that window
+//!   its resources, made for each other, in the window 0x60040000..0x60140000, and nothing outside that window
 //!   changes;
 //! * SORAN's official update file (V1.1.1), recognised by its SHA-256 ([`OFFICIAL_SHA256`]): nothing else passes as it;
 //! * a restore of this pedal's backup (`dfu::restore_file`): the predicted flash equals the backup, and no record goes
@@ -64,7 +64,7 @@ pub const REGIONS: [(u32, u32, &str); 15] = [
     (0x6008_0000, 0x600A_F162, "app slot 'jme3' (the Tiny Stomp starts it)"),
     (0x600A_F162, 0x600C_0000, "DSP / data tables"),
     (0x600C_0000, 0x6010_0000, "DSP / data tables (Open Stomp: its fonts)"),
-    (0x6010_0000, 0x6014_0000, "DSP / data tables"),
+    (0x6010_0000, 0x6014_0000, "DSP / data tables (Open Stomp, build 201: more fonts)"),
     (0x6014_0000, 0x6018_0000, "factory presets"),
     (0x6018_0000, 0x6019_0000, "staged update loader"),
     (0x6019_0000, 0x60E4_0000, "tables / built-in data"),
@@ -145,7 +145,7 @@ fn all_ff(b: &[u8]) -> bool {
 /// erased; at 0x600C0000 its resources, made for this very app (magic "OSRS", size, CRC, the app's CRC); nothing
 /// changes outside the window but the version page. Files from before build 68 (one per model) are refused. Returns
 /// the app's version.
-fn check_solo(p: &[u8], backup: &[u8], fail: &mut Vec<String>, notes: &mut Vec<String>) -> Option<String> {
+fn check_solo(p: &[u8], backup: &[u8], end: usize, fail: &mut Vec<String>, notes: &mut Vec<String>) -> Option<String> {
     let (lo, hi) = (off(WINDOW.0), off(WINDOW.1));
     let (s2, r0) = (off(SLOT2), off(RES_AT));
     if p[lo..s2] != p[s2..r0] {
@@ -176,7 +176,7 @@ fn check_solo(p: &[u8], backup: &[u8], fail: &mut Vec<String>, notes: &mut Vec<S
         fail.push(format!("data in the app slot past the boot program's {APP_COPY:#x}-byte copy"));
     }
     let (magic, rsize, rcrc, rapp) = (u32_le(p, r0), u32_le(p, r0 + 4) as usize, u32_le(p, r0 + 8), u32_le(p, r0 + 12));
-    let body_ok = (16..=hi - r0).contains(&rsize) && {
+    let body_ok = (16..=end.saturating_sub(r0)).contains(&rsize) && {
         let mut body = p[r0..r0 + rsize].to_vec();
         body[8..12].fill(0);
         crc32(&body) == rcrc
@@ -185,7 +185,7 @@ fn check_solo(p: &[u8], backup: &[u8], fail: &mut Vec<String>, notes: &mut Vec<S
         fail.push(format!("no valid resource area (fonts) at {RES_AT:#x}: header / CRC"));
     } else if rapp != crc {
         fail.push(format!("the resource area at {RES_AT:#x} was made for another app build (app CRC differs)"));
-    } else if !all_ff(&p[r0 + rsize..hi]) {
+    } else if !all_ff(&p[r0 + rsize..end]) {
         fail.push(format!("the resource area at {RES_AT:#x} has data past its size"));
     } else {
         notes.push(format!("resources (fonts): {rsize} bytes at {RES_AT:#x}, made for this app, CRC holds"));
@@ -193,11 +193,11 @@ fn check_solo(p: &[u8], backup: &[u8], fail: &mut Vec<String>, notes: &mut Vec<S
     let vs = off(VERSION);
     for (x, y) in [(0, vs), (vs + 0x1000, lo), (hi, backup.len())] {
         if let Some(i) = (x..y).find(|&i| p[i] != backup[i]) {
-            fail.push(format!("the update changes flash outside 0x60040000..0x60100000 (at {:#x})", FLASH_BASE as usize + i));
+            fail.push(format!("the update changes flash outside 0x60040000..0x60140000 (at {:#x})", FLASH_BASE as usize + i));
         }
     }
     if fail.is_empty() {    // (as the Python gate: only when nothing failed at all)
-        notes.push("invariant: nothing outside 0x60040000..0x60100000 changes (version page aside)".into());
+        notes.push("invariant: nothing outside 0x60040000..0x60140000 changes (version page aside)".into());
     }
     version
 }
@@ -308,7 +308,7 @@ pub fn check(f: &DfuFile, backup: &[u8]) -> Verdict {
     let mut version = None;
     if [APP_BASE, SLOT2].iter().any(|&a| u32_le(&p, off(a) + 28) == OSFW) {
         kind = Kind::OpenStomp;
-        version = check_solo(&p, backup, &mut fail, &mut notes);
+        version = check_solo(&p, backup, (end - FLASH_BASE as usize).min(off(WINDOW.1)), &mut fail, &mut notes);
     } else if hex(&sha256(&f.buf)) == OFFICIAL_SHA256 {
         kind = Kind::Official;
         notes.push("SORAN's official update file V1.1.1 (SHA-256 matches)".into());
@@ -360,7 +360,7 @@ fn stand_in(f: &DfuFile, boot: u32) -> Vec<u8> {
 
 /// The check when the user skipped the backup: against the model they chose (`boot`: 0x60040000 Dual Stomp / Lite,
 /// 0x60080000 Tiny Stomp) instead of the pedal's own flash. Only an Open Stomp update (which writes nothing outside
-/// 0x60040000..0x60100000 and suits every model) or SORAN's official file (by its SHA-256, every model) can pass;
+/// 0x60040000..0x60140000 and suits every model) or SORAN's official file (by its SHA-256, every model) can pass;
 /// never a restore. `predicted` and `changes` are left empty: there is no flash to predict.
 pub fn check_unbacked(f: &DfuFile, boot: u32) -> Verdict {
     let mut v = if boot == APP_BASE || boot == APP_BASE + 0x40000 {

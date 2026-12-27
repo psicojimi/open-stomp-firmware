@@ -27,7 +27,7 @@ mu.ctl_set_cpu_model(UC_CPU_ARM_MAX)
 for base, size in ((0, 0x40000), (0x20000000, 0x40000), (0x20200000, 0x80000), (0xE0000000, 0x100000),
                    (0x80000000, 0x400000)):                     # SDRAM: framebuffer, .sdram, .tuner (0x80200000)
     mu.mem_map(base, size)
-mu.mem_map(0x600C0000, 0x40000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
+mu.mem_map(0x600C0000, 0x80000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
 for seg in elf.iter_segments():
     if seg['p_type'] == 'PT_LOAD' and seg['p_filesz']:
         mu.mem_write(seg['p_paddr'], seg.data())

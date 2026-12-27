@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 GF = Path("/nix/store/rwd5rrjlhlaa7mi932bgws8q9c59jsky-google-fonts-0-unstable-2026-11-08/share/fonts/truetype")
 FONTS = [                                   # (C name, file, pixel size, rle[, only these characters])
     ("font_note", "Barlow-SemiBold.ttf", 132, 1, "ABCDEFG-"),   # the tuner's note name (other characters empty)
+    ("font_giant", "Barlow-SemiBold.ttf", 66, 1),      # CUSTOM_COMPACT: a short preset name
     ("font_huge", "Barlow-SemiBold.ttf", 54, 1),       # the preset name on Home: readable from the floor
     ("font_big", "Barlow-SemiBold.ttf", 40, 1),        # ... a long one
     ("font_title", "Barlow-SemiBold.ttf", 24, 0),

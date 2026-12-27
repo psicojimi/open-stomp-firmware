@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 
-RES_LO, RES_HI = 0x600C0000, 0x60100000
+RES_LO, RES_HI = 0x600C0000, 0x60140000
 # build 182: the screens' code (183: all the main loop's own) runs from the SDRAM (app.ld .sdcode): main loop only, and not even the crash screen's
 SD_LO, SD_HI = 0x801C0000, 0x80200000
 # what main.c hands to interrupt code (audio.c's processor, tick and watch)

@@ -71,7 +71,7 @@ REGIONS = [
     (0x60080000, 0x600AF162, "app 'jme3' slot (boots on the Tiny Stomp)"),
     (0x600AF162, 0x600C0000, "DSP/data tables"),
     (0x600C0000, 0x60100000, "DSP/data tables (Open Stomp: its fonts)"),
-    (0x60100000, 0x60140000, "DSP/data tables"),
+    (0x60100000, 0x60140000, "DSP/data tables (Open Stomp, build 201: more fonts)"),
     (0x60140000, 0x60180000, "factory presets"),
     (0x60180000, 0x60190000, "staged m_dfu copy"),
     (0x60190000, 0x60E40000, "tables / built-in data"),
@@ -382,7 +382,7 @@ def gate(f: DfuFile, backup: bytes, stock: DfuFile | None = None) -> GateResult:
     solo = any(struct.unpack_from("<I", p, a - FLASH_BASE + 28)[0] == 0x5746534F   # "OSFW" in either app slot
                for a in (APP_BASE, APP_BASE + SOLO_SLOT))
     if solo:
-        s_fail, s_notes = check_solo(p, backup)
+        s_fail, s_notes = check_solo(p, backup, min(end - FLASH_BASE, SOLO_WINDOW[1] - FLASH_BASE))
         fail += s_fail
         notes += s_notes
     elif boot != APP_BASE:
@@ -461,15 +461,15 @@ def app_version(img: bytes) -> str | None:
 
 
 SOLO_SLOT = 0x40000                    # v68: the app in both slots (0x60040000 Dual / Lite, 0x60080000 Tiny)
-SOLO_WINDOW = (APP_BASE, APP_BASE + 0xC0000)   # what a solo update owns: both slots, then the fonts at 0x600C0000
+SOLO_WINDOW = (APP_BASE, APP_BASE + 0x100000)  # what a solo update owns: both slots, then the fonts at 0x600C0000
 
 
-def check_solo(p: bytes, backup: bytes):
+def check_solo(p: bytes, backup: bytes, end: int):
     """Custom firmware only (mkupdate solo, v68 layout: one file for every model): the Open Stomp app at 0x60040000,
     where the Dual Stomp / Lite boot program copies from, and the same 256 KB again at 0x60080000, where the Tiny
     Stomp's does. Its header (size, CRC) must hold within the 0x3F000-byte copy, the rest of the slot erased. At
     0x600C0000 its resource area (fonts): magic "OSRS", size, CRC, made for this very app (its CRC). Nothing outside
-    0x60040000..0x60100000 may change apart from the version sector m_dfu always rewrites. Files from before build
+    0x60040000..0x60140000 may change apart from the version sector m_dfu always rewrites. Files from before build
     68 (one per model) are refused."""
     import zlib
     fail, notes = [], []
@@ -495,7 +495,7 @@ def check_solo(p: bytes, backup: bytes):
     if p[lo + APP_COPY:s2] != b"\xff" * (SOLO_SLOT - APP_COPY):
         fail.append(f"data in the app slot past the boot program's {APP_COPY:#x}-byte copy")
     magic, rsize, rcrc, rapp = struct.unpack_from("<4I", p, r0)
-    ok_size = 16 <= rsize <= hi - r0
+    ok_size = 16 <= rsize <= end - r0
     body = bytearray(p[r0:r0 + rsize]) if ok_size else bytearray()
     if ok_size:
         body[8:12] = bytes(4)
@@ -503,7 +503,7 @@ def check_solo(p: bytes, backup: bytes):
         fail.append(f"no valid resource area (fonts) at {ra:#x}: header / CRC")
     elif rapp != crc:
         fail.append(f"the resource area at {ra:#x} was made for another app build (app CRC differs)")
-    elif p[r0 + rsize:hi] != b"\xff" * (hi - r0 - rsize):
+    elif p[r0 + rsize:end] != b"\xff" * (end - r0 - rsize):
         fail.append(f"the resource area at {ra:#x} has data past its size")
     else:
         notes.append(f"resources (fonts): {rsize} bytes at {ra:#x}, made for this app, CRC holds")
@@ -511,9 +511,9 @@ def check_solo(p: bytes, backup: bytes):
     for x, y in ((0, vs), (vs + 0x1000, lo), (hi, len(backup))):
         if p[x:y] != backup[x:y]:
             first = next(i for i in range(x, y) if p[i] != backup[i])
-            fail.append(f"custom-only update changes flash outside 0x60040000..0x60100000 (at {FLASH_BASE + first:#x})")
+            fail.append(f"custom-only update changes flash outside 0x60040000..0x60140000 (at {FLASH_BASE + first:#x})")
     if not fail:
-        notes.append("invariant: nothing outside 0x60040000..0x60100000 changes (version sector aside)")
+        notes.append("invariant: nothing outside 0x60040000..0x60140000 changes (version sector aside)")
     return fail, notes
 
 

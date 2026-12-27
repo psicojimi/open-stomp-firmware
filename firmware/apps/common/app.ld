@@ -7,9 +7,11 @@ MEMORY
     OCRAM (rw) : ORIGIN = 0x20200000, LENGTH = 0x40000
     SDCODE (rx) : ORIGIN = 0x801C0000, LENGTH = 0x40000    /* build 182: the screens' code (.sdcode), the end of .sdram's 1 MB */
     SDRAM (rw) : ORIGIN = 0x80100000, LENGTH = 0x01F00000  /* 32 MB at 0x80000000 (BR0); the first 1 MB: framebuffer */
-    RES (r)    : ORIGIN = 0x600C0000, LENGTH = 0x40000     /* v48: read in place (XIP). v68: after both app slots (the
+    RES (r)    : ORIGIN = 0x600C0000, LENGTH = 0x80000     /* v48: read in place (XIP). v68: after both app slots (the
                                                              one file for every model holds the app at 0x60040000 and
-                                                             again at 0x60080000, mkupdate solo); stock tables there */
+                                                             again at 0x60080000, mkupdate solo); stock tables there.
+                                                             Build 201: 512 KB, to 0x60140000 (stock tables too: nothing
+                                                             else reads them; the factory presets above stay) */
 }
 ENTRY(reset_handler)
 SECTIONS

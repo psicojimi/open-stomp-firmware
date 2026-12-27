@@ -27,7 +27,7 @@ def run(regions, ctrl=0x5, fn="mpu_fix_tcm", pre=None, post=None):
     mu.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M7)
     for base, size in ((0, 0x40000), (0x20000000, 0x40000), (0xE0000000, 0x100000)):
         mu.mem_map(base, size)
-    mu.mem_map(0x600C0000, 0x40000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
+    mu.mem_map(0x600C0000, 0x80000)                         # v48: the resource area (fonts), read in place (v68: 0x600C0000)
     mu.mem_map(0x80200000, 0x100000)                        # v48: the tuner's SDRAM (also the Bluetooth rings)
     mu.mem_map(0x80100000, 0x100000)                        # .sdram and (build 182) .sdcode
     mu.mem_map(0x80400000, 0x1C00000)                       # v58: .looper (the looper; the extra delays' lines)

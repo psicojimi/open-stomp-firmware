@@ -140,7 +140,7 @@ if len(sys.argv) > 1:   # v68: one solo file for every model (the app at 0x60040
             print(f"{'PASS' if not g.ok else 'FAIL'}  refuses{unit}: {name}  -> {g.failures[:1]}")
     # the files of build 67 and before (one per model: app in one slot, fonts in the other): refused on both models
     window = b"".join(r.data for r in solo.records[1:])
-    app, res = window[:0x40000], window[0x80000:0xC0000]
+    app, res = window[:0x40000], window[0x80000:0x100000]
     for name, img in (("an old Dual / Lite-layout file", app + res), ("an old Tiny-layout file", res + app)):
         old = load(mk.build_file(img, mk.notes_text(None, "old layout")))
         for unit, bk in (("", backup), (" (Tiny Stomp)", tiny)):
