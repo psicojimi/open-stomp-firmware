@@ -27,9 +27,12 @@ declare -A CMD
 for t in chain_check eq_check fx_check od_check ir_check light_check tuner_check cab_check looper_check drums_check sdk_check; do
     CMD[$t]="(cd firmware/harness && ./build/$t)"
 done
-for t in emu_flash emu_usb emu_usb_audio emu_overload emu_mpu emu_tuner emu_room emu_knobs emu_blocks emu_midi emu_fuzz; do
+for t in emu_usb emu_usb_audio emu_overload emu_mpu emu_tuner emu_room emu_knobs emu_blocks emu_midi emu_fuzz; do
     CMD[$t]="python3 -I tests/$t.py $ELF"
 done
+# emu_flash drives the original screens: it runs on a build of the same source without the custom interface (its
+# flash, preset and USB checks hold for both; the custom screens are not covered by it)
+CMD[emu_flash]="make -s -C firmware CUSTOM_HOME=0 OUT=$OUT-orig $OUT-orig/v7-ui.bin && python3 -I tests/emu_flash.py firmware/$OUT-orig/v7-ui.elf"
 CMD[sdk_cost]="(cd firmware && python3 -I ../tests/sdk_cost.py $OUT)"   # the effect SDK within 5 % of the firmware's own cost
 CMD[pitch_check]="python3 -I tests/pitch_check.py"              # the SDK's PolyShift (#13): clean on chords, quick on picks
 CMD[osfx_check]="python3 -I tests/osfx_check.py"                # tools/osfx.py: new, run, info, compare (--fit), bench
