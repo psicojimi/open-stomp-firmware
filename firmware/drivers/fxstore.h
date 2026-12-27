@@ -53,6 +53,7 @@ struct fxreg {
     char id[OSFX_ID_LEN + 1], name[25], author[17];
     char about[OSFX_ABOUT_MAX + 1];                        /* build 186: a short description, "" none */
     struct osfx_skin skin;                                 /* build 194: how BOARD draws it (magic 0: as before) */
+    uint32_t art_at;                                       /* build 204: its struct osfx_art in flash (0: none) */
     struct osfx_knob knob[OSFX_MAX_KNOBS];
     char label[FXREG_LABELS][12];
 };

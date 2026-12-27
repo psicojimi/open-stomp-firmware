@@ -149,6 +149,7 @@ typedef struct {
     ui_custom_param_t params[3];
     const struct osfx_skin *skin;  /* build 194: an installed effect's look in CUSTOM, or 0 */
     uint32_t skin_key;             /* (its bytes, hashed: a new version of it draws again) */
+    uint32_t art_at;               /* build 204: where its colour art is (0: none) */
 } ui_custom_block_t;
 
 typedef struct {
@@ -280,7 +281,10 @@ const char *ui_case(const char *s);
 /* Pure RGB565 rendering routines (ui_home_custom.c) */
 const ui_custom_theme_t *ui_custom_get_theme(uint8_t idx);
 /* build 194: the app's: the skin of the block whose Type row holds v, or 0 */
-void ui_custom_set_skin_hook(const struct osfx_skin *(*of)(const volatile float *v));
+void ui_custom_set_skin_hook(const struct osfx_skin *(*of)(const volatile float *v, uint32_t *art_at));
+/* build 204: the app's: the art at art_at, valid until the next call, or 0 */
+void ui_custom_set_art_hook(const struct osfx_art *(*get)(uint32_t at));
+const struct osfx_art *ui_custom_art(uint32_t at);
 void ui_render_performance_home(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_render_chain_view(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);
 void ui_draw_floating_menu(uint16_t *fb, const ui_custom_home_state_t *st, const ui_custom_theme_t *t);

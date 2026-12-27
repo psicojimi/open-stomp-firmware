@@ -313,6 +313,8 @@ Each character is a pixel: `1`..`9`, `a`..`f` pick a colour of the palette; `.` 
 background and see-through in the pictures. Off pedals are drawn grey. The knobs, plate, LED and footswitch are drawn
 over the paint, so keep the subject inside the picture. `tools/osfx.py build` checks the sizes.
 
+Style references: `art/referencias.png`, Atlas (`art/atlas.h`), Ares (`art/ares.h`) and the factory pedals (`art/factory_*.h`).
+
 ## Views: an effect's curve or microphone on screen
 
 An effect may declare what its page draws: an EQ's response curve with its points, or a microphone in front of a

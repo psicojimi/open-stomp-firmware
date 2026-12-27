@@ -1808,12 +1808,20 @@ static int xslot(int kind, const volatile float *v);
 #include "fxtypes.h"                                       /* v77: Type rows from the registry */
 #ifdef OPENSTOMP_CUSTOM_HOME
 /* build 194: CUSTOM draws an installed effect with its skin (factory ones as before) */
-static const struct osfx_skin *app_skin(const volatile float *v)
+/* build 204: one effect's art at a time, read as it is drawn */
+static const struct osfx_art *app_art(uint32_t at)
+{
+    static struct osfx_art a OCRAM_BUF;
+    return flash_read(at, &a, sizeof a) ? 0 : &a;
+}
+static const struct osfx_skin *app_skin(const volatile float *v, uint32_t *art_at)
 {
     for (int i = 0; i < TV_N; i++)
         if (v == &tv_ui[i]) {
             const struct fxreg *g = fxreg_find(tv_kind[i], tv_val(i));
-            return g && g->where == FXR_INSTALLED && g->skin.magic ? &g->skin : 0;
+            if (!g || g->where != FXR_INSTALLED || !g->skin.magic) return 0;
+            *art_at = g->art_at;
+            return &g->skin;
         }
     return 0;
 }
@@ -4474,6 +4482,7 @@ int main(void)
     ui_set_info(info_line);
 #ifdef OPENSTOMP_CUSTOM_HOME
     ui_custom_set_skin_hook(app_skin);
+    ui_custom_set_art_hook(app_art);
 #endif
     prefs_apply();
     theme_apply();

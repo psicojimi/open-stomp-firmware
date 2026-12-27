@@ -1157,7 +1157,7 @@ def cmd_preview(a):
     sh(["make", "-C", os.path.join(FW, "harness"), "CUSTOM_HOME=1", "build/ui_preview"], "building the screen preview")
     with tempfile.TemporaryDirectory() as d:
         blob = os.path.join(d, "skin.bin")
-        open(blob, "wb").write(skin)
+        open(blob, "wb").write(skin + art_bytes(inf)[:-8])
         sh([os.path.join(FW, "harness/build/ui_preview"), "--skin", blob, d], "drawing the skin")
         shots = sorted(glob.glob(os.path.join(d, "skin-*.png")))
         if len(shots) != 6:

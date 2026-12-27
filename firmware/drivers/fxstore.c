@@ -222,6 +222,7 @@ static void fill(struct fxreg *r, const uint8_t *f, uint32_t size)
     r->about[0] = 0;
     r->skin.magic = 0;
     r->view_type = 0; r->view_len = 0; r->view_at = 0;
+    r->art_at = 0;
 }
 
 /* build 194: where the skin is in the file (0: none): the last bytes of `code` */
@@ -246,6 +247,25 @@ static void view_read(struct fxreg *r, const struct osfx_header *h, uint32_t off
                                  t.size > sizeof(struct osfx_view_eq) + OSFX_VIEW_BANDS * sizeof(struct osfx_band)
                                : t.type != OSFX_VIEW_MIC || t.size != sizeof(struct osfx_view_mic)) return;
     r->view_type = t.type; r->view_len = t.size; r->view_at = off + end - t.size;
+}
+
+/* build 204: the colour art, before the view (if any) and the skin; call after view_read */
+static void art_read(struct fxreg *r, const struct osfx_header *h, uint32_t off, uint32_t size)
+{
+    struct osfx_view_tail t;
+    if (h->format < 2 || !(h->flags & OSFX_FLAG_ART) || h->code_size > size) return;
+    uint32_t end = (uint32_t)sizeof *h + 32u * h->nknobs + 12u * h->nlabels + h->code_size;
+    uint32_t after = h->flags & OSFX_FLAG_SKIN ? (uint32_t)sizeof(struct osfx_skin) : 0u;
+    if (h->flags & OSFX_FLAG_VIEW) {
+        if (!r->view_type) return;
+        end = r->view_at - off;                            /* (the view's payload starts 4-byte aligned after the art) */
+        after = 0;
+    }
+    if (end < after + sizeof t + sizeof(struct osfx_art) || end > size) return;
+    end -= after + (uint32_t)sizeof t;
+    if (flash_read(off + end, &t, sizeof t)) return;
+    if (t.magic != OSFX_ART_MAGIC || t.version != 1 || t.type != 1 || t.size != sizeof(struct osfx_art)) return;
+    r->art_at = off + end - (uint32_t)sizeof(struct osfx_art);
 }
 
 /* a module without a skin of its own: one made up from its number, the same each time */
@@ -359,6 +379,7 @@ COLD int fxreg_build(void)
             if (same(R[i].id, r->id) && R[i].kind == r->kind) { r->val = R[i].val; R[i].where = FXR_REPLACED; }
         skin_read(r, h, place_off(p) + 64u, rec.size);
         view_read(r, h, place_off(p) + 64u, rec.size);
+        art_read(r, h, place_off(p) + 64u, rec.size);
         nreg++;
     }
     gen++;

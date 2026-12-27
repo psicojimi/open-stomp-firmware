@@ -355,12 +355,17 @@ static const struct ui_param krows[] = {{"Settings", 0, 0, 0, 0, UI_ACTION, 0, k
 static const struct ui_group kmenu[] = {{"Menu", krows, sizeof krows / sizeof krows[0], 0}};
 #ifdef OPENSTOMP_CUSTOM_HOME
 /* build 194: the shots of one effect's skin: it is the OD block of each chain */
+static struct osfx_art sk_art;
+static const struct osfx_art *preview_art(uint32_t at) { (void)at; return &sk_art; }
 static void skin_shots(const char *file, const char *dir)
 {
     static struct osfx_skin sk;
+    int has_art = 0;
     FILE *f = fopen(file, "rb");
     if (!f || fread(&sk, 1, sizeof sk, f) != sizeof sk || sk.magic != OSFX_SKIN_MAGIC) { fprintf(stderr, "not a skin: %s\n", file); exit(1); }
+    has_art = fread(&sk_art, 1, sizeof sk_art, f) == sizeof sk_art;     /* (build 204: the art after it) */
     fclose(f);
+    ui_custom_set_art_hook(preview_art);
     static ui_custom_home_state_t st;
     static const struct { const char *id; uint8_t icon; uint16_t color; } kinds[12] = {
         {"GATE", UI_CICON_GAT, 0x55C7}, {"OD", UI_CICON_OD, 0xF406}, {"NAM", UI_CICON_NAM, 0x3638}, {"IR", UI_CICON_CAB, 0x3F97},
@@ -384,7 +389,7 @@ static void skin_shots(const char *file, const char *dir)
             b->is_post = split && i > 6;
             b->params[0] = (ui_custom_param_t){"A", "", 30, true};
             b->params[1] = (ui_custom_param_t){"B", "", 70, true};
-            if (k == 1 || k == 8) b->skin = &sk;
+            if (k == 1 || k == 8) { b->skin = &sk; b->art_at = (uint32_t)has_art; }
         }
         ui_render_performance_home(fb[0], &st, ui_custom_get_theme(UI_CTHEME_TOKYO_NIGHT));
         shot(dir, names[shot_n]);
