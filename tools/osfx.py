@@ -88,6 +88,7 @@ alignas(64) static unsigned char obj[1 << 20];
 static void json_str(const char *s) { putchar('"'); for (; *s; s++) { if (*s == '"' || *s == '\\') putchar('\\'); putchar(*s); } putchar('"'); }
 extern const os::Skin os_effect_skin __attribute__((weak));   /* (OS_SKIN, when the effect has one) */
 extern const os::View os_effect_view __attribute__((weak));   /* (OS_VIEW, likewise) */
+extern const os::Art os_effect_art __attribute__((weak));     /* (OS_ART, likewise) */
 static void json_name(const char *s) { if (s) json_str(s); else printf("null"); }
 static void json_ref(const os::Ref &r) {
     printf("{\"knob\": "); json_name(r.knob);
@@ -115,6 +116,21 @@ static void json_face(const char *key, const os::Face &f, int n) {
     printf("{\"shape\": %d, \"pattern\": %d, \"cap\": %d, \"plate\": %d, \"art\": [", (int)f.shape, (int)f.pattern, (int)f.cap, (int)f.plate);
     for (int i = 0; f.art && i < n; i++) { if (i) printf(", "); json_str(f.art[i] ? f.art[i] : ""); }
     printf("]}");
+}
+static void json_rows(const char *key, const char *const *r, int n) {
+    printf(", \"%s\": [", key);
+    for (int i = 0; r && i < n; i++) { if (i) printf(", "); json_str(r[i] ? r[i] : ""); }
+    printf("]");
+}
+static void json_art() {
+    printf(", \"art\": ");
+    const os::Art *a = &os_effect_art;
+    if (!a) { printf("null"); return; }
+    printf("{\"pal\": [");
+    for (int i = 0; i < a->colours; i++) printf("%s%u", i ? ", " : "", (unsigned)a->pal[i]);
+    printf("]");
+    json_rows("bg", a->bg, 84); json_rows("pic", a->pic, 25); json_rows("mini", a->mini, 16);
+    printf("}");
 }
 int main(int argc, char **argv)
 {
@@ -148,6 +164,7 @@ int main(int argc, char **argv)
             printf("}");
         } else printf("null");
         json_view();
+        json_art();
         printf("}\n");
         return 0;
     }
@@ -354,6 +371,7 @@ def cmd_info(a):
     skin_bytes(inf)
     v = inf.get("view")
     view_bytes(inf)
+    art_bytes(inf)
     what = "(none)" if not v else "microphone" if v["type"] == 2 else f"EQ curve, {v['count']} bands"
     print(f"  view: {what}")
     print(f"  skin: {' + '.join(views) if views else '(none: the pedal makes one up from the id)'}")
@@ -406,6 +424,7 @@ def cmd_curve(a):
     """the declared EQ curve against what the effect really does (a quiet impulse, knobs still)"""
     exe, inf = build_host(a.effect), info(a.effect)
     view_bytes(inf)
+    art_bytes(inf)
     if not inf.get("view") or inf["view"]["type"] != 1:
         die("no EQ view: OS_VIEW(os::View::eq()...)")
     set_ = parse_knobs(inf, a.knobs)
@@ -696,7 +715,7 @@ CALL_SIZE = 4 * (12 + 8 + 64 + 64 + 8)              # struct osfx_call (sdk/os/o
 HDR = "<IHHIIIIIIIIIIIBBBB24s24s16sHHI"                # struct osfx_header, format 2: 128 bytes
 HDR_SIZE, FORMAT = 128, 2
 ABI, ABI_MIN = 3, 2                                 # a file says 3 only when it needs it (more than 8 knobs)
-FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN, FLAG_VIEW = 1, 2, 4, 8
+FLAG_RING_OUT, FLAG_STEREO, FLAG_SKIN, FLAG_VIEW, FLAG_ART = 1, 2, 4, 8, 16
 SKIN = "<IBBHHH4B4B16H12H"                            # struct osfx_skin: 76 bytes, at the end of `code`
 ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
 
@@ -765,6 +784,34 @@ def view_bytes(inf):
     else:
         die("OS_VIEW: os::View::eq() or os::View::microphone()")
     return body + struct.pack("<HBBI", len(body), v["type"], 1, 0x31574956)
+
+
+def art_bytes(inf):
+    """the colour art (struct osfx_art and its tail), checked: b"" when the effect has none"""
+    a = inf.get("art")
+    if not a:
+        return b""
+    s = inf.get("skin") or {}
+    body = s.get("body", 0)
+    cols = [body, *a["pal"]] + [0] * (15 - len(a["pal"]))
+    for c in cols:
+        if not 0 <= c <= 0xFFFFFF:
+            die(f"OS_ART: a colour is 0xRRGGBB, not 0x{c:x}")
+    out = struct.pack("<16H", *((c >> 19) << 11 | (c >> 10 & 63) << 5 | (c >> 3 & 31) for c in cols))
+    for key, w, h, what in (("bg", 40, 84, "background"), ("pic", 32, 25, "picture"), ("mini", 16, 16, "small")):
+        rows = a.get(key) or []
+        if not rows:
+            if key != "bg":
+                die(f"OS_ART: give it .{what}(...)")
+            rows = ["." * w] * h
+        px = []
+        for r, row in enumerate(rows):
+            if len(row) != w or set(row) - set(".123456789abcdef"[:len(a["pal"]) + 1]):
+                die(f"OS_ART {what}: row {r + 1} must be {w} characters, '.' or a colour of the palette "
+                    f"(1..{len(a['pal']):x}): '{row}'")
+            px += [0 if c == "." else int(c, 16) for c in row]
+        out += bytes(px[i] << 4 | px[i + 1] for i in range(0, len(px), 2))
+    return out + struct.pack("<HBBI", len(out), 1, 1, 0x31545241)
 
 
 def skin_bytes(inf):
@@ -899,6 +946,10 @@ def pack(elf_path, inf, stack, cost):
         text += bytes(-len(text) % 4)
         note_off = len(text)
         text += note + bytes(-len(note) % 4)
+    art = art_bytes(inf)                                       # (before the view and the skin)
+    if art:
+        text += bytes(-len(text) % 4) + art
+        flags |= FLAG_ART
     view = view_bytes(inf)                                     # (before the skin)
     if view:
         text += bytes(-len(text) % 4) + view

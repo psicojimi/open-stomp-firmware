@@ -291,6 +291,28 @@ tools/osfx.py build my_effect.h       # the .osfx, the skin in it (76 bytes, at 
 
 `preview` also needs `make` and a C compiler. File layout: `struct osfx_skin` in `os/osfx_abi.h`.
 
+## Art: a colour picture on the pedal
+
+Firmware build 204's CUSTOM and CUSTOM_COMPACT print colour art on each pedal, between the knobs and the name plate.
+Data in the `.osfx` (about 2.2 KB, which also counts towards the pedal's module code memory): sound, knobs and older
+firmware are unaffected. Without it the effect keeps its emblem. Declare it after `OS_EFFECT`, at most one per file,
+next to `OS_SKIN` (which still gives the shape and knob caps). Full example: `effects/art_pedal.h`.
+
+```cpp
+static const uint32_t kPal[] = {0x309850, 0x101420};   // 1 to 15 colours, 0xRRGGBB
+OS_ART(os::Art(kPal).background(kBg).picture(kPic).small(kMini));
+```
+
+| Part | Size (rows x characters) | Where it shows |
+|---|---|---|
+| `background` (optional) | 84 x 40 | the pedal's paint; narrower pedals crop both sides, shorter ones the bottom; an amp head's grille shows rows 10 on |
+| `picture` | 25 x 32 | between the knobs and the plate |
+| `small` | 16 x 16 | the same, on narrow (8 blocks or more) or short (Split) pedals |
+
+Each character is a pixel: `1`..`9`, `a`..`f` pick a colour of the palette; `.` is the skin's body colour in the
+background and see-through in the pictures. Off pedals are drawn grey. The knobs, plate, LED and footswitch are drawn
+over the paint, so keep the subject inside the picture. `tools/osfx.py build` checks the sizes.
+
 ## Views: an effect's curve or microphone on screen
 
 An effect may declare what its page draws: an EQ's response curve with its points, or a microphone in front of a

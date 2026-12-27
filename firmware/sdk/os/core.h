@@ -172,7 +172,26 @@ struct View {
     constexpr View mic(const char *k) const { View v = *this; v.mic_ = k; return v; }
 };
 
+/* ---- Art: the colour picture printed on the effect's pedal in CUSTOM (sdk/README.md, "Art") ----------------- */
+struct Art {
+    const uint32_t *pal = nullptr;     /* 1 to 15 colours, 0xRRGGBB: '1' is the first, 'f' the fifteenth */
+    int colours = 0;
+    const char *const *bg = nullptr;   /* 84 rows of 40: the pedal's paint ('.': the skin's body colour) */
+    const char *const *pic = nullptr;  /* 25 rows of 32: the picture ('.': see through) */
+    const char *const *mini = nullptr; /* 16 rows of 16: the picture on narrow or short pedals */
+    template <int N> constexpr Art(const uint32_t (&p)[N]) : pal(p), colours(N) { static_assert(N <= 15, "os::Art: 15 colours at most"); }
+    constexpr Art background(const char *const (&r)[84]) const { Art a = *this; a.bg = r; return a; }
+    constexpr Art picture(const char *const (&r)[25]) const { Art a = *this; a.pic = r; return a; }
+    constexpr Art small(const char *const (&r)[16]) const { Art a = *this; a.mini = r; return a; }
+};
+
 }                                  /* namespace os */
+/* The effect's art, at most one per file, at file scope (tools/osfx.py reads it; it is not part of the program) */
+#ifdef OSFX_NO_SKIN
+#define OS_ART(...) static_assert((__VA_ARGS__).colours > 0, "OS_ART: os::Art(palette)")
+#else
+#define OS_ART(...) extern const os::Art os_effect_art = (__VA_ARGS__)
+#endif
 /* The effect's view, at most one per file, at file scope (tools/osfx.py reads it; it is not part of the program) */
 #ifdef OSFX_NO_SKIN
 #define OS_VIEW(...) static_assert((__VA_ARGS__).type != 0, "OS_VIEW: os::View::eq() or os::View::microphone()")
