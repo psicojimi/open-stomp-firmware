@@ -27,7 +27,7 @@ declare -A CMD
 for t in chain_check eq_check fx_check od_check ir_check light_check tuner_check cab_check looper_check drums_check sdk_check; do
     CMD[$t]="(cd firmware/harness && ./build/$t)"
 done
-for t in emu_usb emu_usb_audio emu_overload emu_mpu emu_tuner emu_room emu_knobs emu_blocks emu_midi emu_fuzz; do
+for t in emu_usb emu_usb_audio emu_overload emu_mpu emu_tuner emu_room emu_knobs emu_fxskin emu_blocks emu_midi emu_fuzz; do
     CMD[$t]="python3 -I tests/$t.py $ELF"
 done
 # emu_flash drives the original screens: it runs on a build of the same source without the custom interface (its
