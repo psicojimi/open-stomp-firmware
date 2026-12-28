@@ -3424,7 +3424,7 @@ static void midi_send_ch(int k, int ch, uint8_t st, uint8_t d1, uint8_t d2)
 /* USB / Bluetooth replies (command): a long one goes out in pieces, one line still (v71b): out_room flushes buf (the
  * reply so far) when o nears its end, and returns where to go on */
 #define CMD_BUF 3072
-static char *out_room(char *buf, char *o) { if (o > buf + CMD_BUF - 160) { out_write(buf); return buf; } return o; }
+static char *out_room(char *buf, char *o) { if (o > buf + CMD_BUF - 160) { *o = 0; out_write(buf); return buf; } return o; }
 #include "ccmap.h"                                         /* v55: assignable MIDI CCs */
 #include "fsmap.h"                                         /* build 117 (#57): Stomp mode's Per Preset footswitch */
 

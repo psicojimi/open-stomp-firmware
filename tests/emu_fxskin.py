@@ -84,6 +84,10 @@ check("another sum answers all of it", reply(f"fxskin {i} 1") == x)
 check("a factory module: nothing of its own", reply("fxskin 0").endswith(" skin=- art=-"), reply("fxskin 0")[:60])
 f0 = reply("fxskin f0")
 check("the factory art", f0.startswith("fxskin f0 sum=") and " skin=- art=" in f0 and len(fields(f0)["art"]) == 4480)
+from unicorn.arm_const import UC_ARM_REG_SP  # noqa: E402
+
+mu.mem_write(mu.reg_read(UC_ARM_REG_SP) - 12000, b"A" * 11900)          # (the reply goes out in pieces)
+check("a long reply over a used stack has nothing else in it", reply("fxskin f0") == f0)
 check("past the last one", reply("fxskin f11") == "err fxskin" and reply("fxskin 999") == "err fxskin")
 check("no number", reply("fxskin").startswith("err fxskin"))
 sys.exit(1 if fails else 0)
