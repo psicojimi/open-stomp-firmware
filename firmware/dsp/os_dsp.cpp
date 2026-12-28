@@ -912,7 +912,7 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
     float v0 = s_vol, v1 = glide(v0, p->vol_db == 0.0f ? 1.0f : osm::pow10(clampf(p->vol_db, -60.0f, 24.0f) * 0.05f), c.k_ctl);
     s_vol = v1;
     /* build 209: the DI joins here; skipping the global EQ, on the tap now and on the outputs after it (dl) */
-    float dg0[2], dg1[2];
+    float dg0[2] = {0.0f, 0.0f}, dg1[2] = {0.0f, 0.0f};   /* (stereo_end reads them with no DI too) */
     bool dl = false;
     if (di_seen) {
         if (di_render(c, dg0, dg1)) {
