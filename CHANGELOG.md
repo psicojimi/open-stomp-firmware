@@ -8,6 +8,11 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 [Betas](https://open-stomp.dev/firmware/install#betas)). This page lists what each stable version brings, and under
 **Betas** what came in which beta.
 
+## Build 208
+
+- Build 207 plus a fix: long replies (`fxskin`) no longer carry junk where they go out in pieces, so the Managers get
+  every pedal skin.
+
 ## Build 207
 
 - A preset change pauses only the effect chain: Bluetooth, USB audio, the drums and the looper play on (a looper set
