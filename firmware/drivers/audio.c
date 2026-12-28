@@ -103,6 +103,9 @@ void audio_set_processor2(audio_proc2_fn fn) { proc2 = fn; }
 static void (*volatile tick)(void);
 static volatile int paused;
 void audio_dsp_pause(int on) { paused = on; }
+static int pause_runs, resting;                            /* build 207 (audio.h) */
+void audio_pause_runs_processor(int on) { pause_runs = on; }
+int audio_resting(void) { return resting; }
 void audio_set_tick(void (*fn)(void)) { tick = fn; }
 
 static int pll_init(void)
@@ -295,7 +298,8 @@ void GPR_IRQ_IRQHandler(void)
         }
         aux_rd = ar + block;
         audio_proc2_fn p2 = proc2;
-        if (paused || shed) {
+        resting = paused && pause_runs && p2 && !shed;
+        if ((paused && !resting) || shed) {
             for (uint32_t i = 0; i < block; i++) fout[i] = fout_r[i] = 0.0f;
             if (shed && --shed == 0) fade_in = 1;
         } else {

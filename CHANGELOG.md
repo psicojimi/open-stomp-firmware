@@ -8,6 +8,13 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 [Betas](https://open-stomp.dev/firmware/install#betas)). This page lists what each stable version brings, and under
 **Betas** what came in which beta.
 
+## Build 207
+
+- A preset change pauses only the effect chain: Bluetooth, USB audio, the drums and the looper play on (a looper set
+  before the chain keeps time, but is heard through the effects, so it rests with them).
+- Settings > Sound > **Preset Change** (`transition`): **Tail** (default) carries the guitar on with a short reverb tail
+  while the preset loads and crossfades into the new one; **Fade** fades out and in (15 ms); **Cut** as before.
+
 ## Build 206
 
 - **`fxskin`**: the pedal tells the Managers what CUSTOM draws each effect with (its skin and colour art, and the factory

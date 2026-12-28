@@ -54,6 +54,9 @@
 #include "tuner.h"
 #include "looper.h"
 #include "drums.h"
+#define TAIL_FN ITCM_FN __attribute__((noinline, noclone)) static   /* (the audio interrupt: res_check) */
+#define TAIL_RO ITCM_RO
+#include "tail.h"
 #include "fxmods.h"                                        /* v75: every effect type a module */
 #include "fxstore.h"                                       /* v77: installed modules, the registry */
 #include "modfx.h"
@@ -553,6 +556,8 @@ static volatile float chain_pos[NINST] = {0, 1, 2, 3, 4, 5, 6, 7, -1, -1, -1, -1
 static volatile float s_wah_fixed = 1;                      /* v60e: Settings > Chain > Wah in fixed chains (0: as before) */
 static volatile float s_tails = 0;                         /* build 88 (#1): Settings > Chain > Tails across presets:
                                                               0 Ring out, 1 Cut, 2 As before (dsp_params tails) */
+static volatile float s_trans = TAIL_REVERB;               /* build 207: Preset Change: 0 Cut, 1 Fade, 2 Tail (tail.h) */
+static volatile int trans_on;                              /* the pause going on is a preset load's */
 static volatile float chain_free = 0;
 static volatile int8_t chain_list[DSP_CHAIN] = {0, 1, 2, 3, 4, 5, 6, 7};
 static volatile int chain_len = DSP_BLOCKS;
@@ -700,6 +705,7 @@ static volatile int mtr_on;
 #define MTR_LOOP  (DSP_METERS + 2)
 #define MTR_DRUMS (DSP_METERS + 3)
 #define MTR_PK    (DSP_METERS + 4)
+static struct tail TL __attribute__((section(".tuner.tail"), aligned(4)));   /* build 207: 64 KB, too big for OCRAM */
 static float mtr_pk[MTR_PK] OCRAM_BUF;                      /* (not zeroed at start: meters_poll does it first) */
 ITCM_FN static float pk_of(const float *x, int n, float m)
 {
@@ -850,7 +856,8 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
         if (loop_pre) looper_process(&LP, dry, loop_out, n);   /* (its time runs on; the chain rests: not heard) */
     } else {
         tun_idle = 0;
-        dsp_ran++;
+        int rest = audio_resting();                        /* build 207: the main loop is changing the chain */
+        if (!rest) dsp_ran++;
         if (in_gain != 1.0f || x0 > 0.0f || x1 > 0.0f) {   /* input trim; the chain's input fading for the tuner */
             for (int i = 0; i < n; i++) tin[i] = in[i] * in_gain * (1.0f - (x0 + (x1 - x0) * (float)(i + 1) * inv));
             in = tin;
@@ -862,6 +869,11 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
             for (int i = 0; i < n; i++) tin[i] = in[i] + loop_out[i] * lg;
             in = tin;
         }
+        if (rest) {
+            tail_rest(&TL, trans_on ? (int)(s_trans + 0.5f) : TAIL_CUT, out_l, two ? out_r : 0, n);
+            for (int i = 0; i < n; i++) rec_tap[i] = out_l[i];
+            if (two) for (int i = 0; i < n; i++) rec_tap_r[i] = out_r[i];
+        } else {
         ovl_guard(chain_len);                              /* v58: (before the switches are read) */
         struct dsp_params p = {                            /* (the types and their knobs, the chain: below; the fields
                                                               unused since v34: 0) */
@@ -917,6 +929,8 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
                     rec_tap_r[i] = rec_tap_r[i] * (1.0f - x) + dry[i] * tg * x;
                 }
             }
+        tail_mix(&TL, out_l, two ? out_r : 0, n);
+        }
     }
     if (!loop_pre) {                                       /* the looper after the chain (stereo: records the mix) */
         float k = kn > 0.05f ? kn : 0.05f, ik = 1.0f / k;
@@ -1588,6 +1602,7 @@ static int p_load_(int i, int record)                     /* record: remember it
     /* v59e: the DSP rests (silent) while the values change and the chain follows: otherwise, for a few dozen ms, the
      * old chain ran with the new values (preset A's three OD/FX with preset B's Cab: past 100 %, and the overload
      * relief switched the Amp off) */
+    trans_on = 1;                                          /* (before the pause: the interrupt reads it) */
     audio_dsp_pause(1);
     for (unsigned k = 0; k < NKEYS; k++) *keys[k].v = key_default[k];
     cc_preset_clear();
@@ -1988,6 +2003,7 @@ LABELS(lab_lcd_whole, "Faster", "Whole frames")
 LABELS(lab_loop_keep, "On its page only", "Until switched off")   /* v52b */
 LABELS(lab_dr_via, "Drums", "Blocks only")
 LABELS(lab_dly_keep, "Take the tempo", "Keep saved time")
+LABELS(lab_trans, "Cut", "Fade", "Tail")                    /* build 207 */
 LABELS(lab_tails, "Ring out", "Cut", "As before")          /* build 88 (#1) */  /* build 86 (the other: as before) */   /* v51 (the other: as v50, no wait) */
 static const char *lab_dr_pat(int i) { return drums_name(i); }
 static const char *lab_bpm(int i)                          /* "120 BPM" */
@@ -2488,7 +2504,8 @@ static const struct ui_param g_sound[] = {
     HEAD("Global EQ"), GO("Global EQ", GR_GEQ, lab_geq),
     HEAD("Defaults"), LST("New " UI_AMP " Engine", &s_def_amp, 1, amp_def_label), LST("New " UI_CAB " Length", &s_def_cab, CAB_LENS - 1, cab_len_label),
     HEAD(UI_AMP " Models"), {"Normalize Level", &s_nz_level, -12, 12, 0.5f, UI_DBH, 0, 0},   /* #98 (levels.h) */
-    HEAD("Presets and Chains"), LST("Tails Across Presets", &s_tails, 2, lab_tails), SW("Wah in Fixed Chains", &s_wah_fixed),
+    HEAD("Presets and Chains"), LST("Preset Change", &s_trans, 2, lab_trans),
+    LST("Tails Across Presets", &s_tails, 2, lab_tails), SW("Wah in Fixed Chains", &s_wah_fixed),
     LST("Delays at a Load", &s_dly_keep, 1, lab_dly_keep),
 };
 static const char *const h_sound[] = {
@@ -2497,7 +2514,7 @@ static const char *const h_sound[] = {
     0, "The output EQ for all presets.",
     0, "What a new " UI_AMP " starts with.", "What a new " UI_CAB " starts with.",
     0, "How loud Normalize sets models. Moves every normalized model.",
-    0, "Delay and reverb tails on a preset change.", "Fixed chains get a Wah block.",
+    0, "While it loads: silence, a short fade or a tail.", "Delay and reverb tails on a preset change.", "Fixed chains get a Wah block.",
     "Delays take the tempo, or keep their saved time.",
 };
 static const struct ui_param g_dsp[] = {
@@ -2861,7 +2878,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"def_amp_mode", &s_def_amp, 0, 1}, {"def_cab_len", &s_def_cab, 0, CAB_LENS - 1},               /* v73 */
     {"exp_en", &s_exp_en, 0, 3}, {"exp_lo", &s_exp_lo, 0, 4095},       /* v60: expr.h (build 124: no exp_slot) */
     {"exp_hi", &s_exp_hi, 0, 4095}, {"exp_btn", &s_exp_btn, 0, 9},
-    {"wah_fixed", &s_wah_fixed, 0, 1}, {"tails", &s_tails, 0, 2},   /* (v60e; tails: build 88) */
+    {"wah_fixed", &s_wah_fixed, 0, 1}, {"tails", &s_tails, 0, 2}, {"transition", &s_trans, 0, 2},   /* (v60e; tails: build 88) */
     {"mix_gtr", &s_mix_gtr, -40, 6}, {"meters", &s_meters, 0, 1}, {"btn_mixer", &bmap[BA_MIXER], 0, BB_ALL},   /* build 92 */
     {"btn_back", &bmap[BA_BACK], 0, BB_ALL}, {"btn_settings", &bmap[BA_SET], 0, BB_ALL},   /* v56: Settings > Buttons */
     {"btn_save", &bmap[BA_SAVE], 0, BB_ALL}, {"btn_geq", &bmap[BA_GEQ], 0, BB_ALL}, {"btn_home", &bmap[BA_HOME], 0, BB_ALL},
@@ -4492,6 +4509,8 @@ int main(void)
     if (audio_init()) { lcd_text(4, 100, "Audio clock did not lock", RGB565(255, 80, 60), 0, 2); lcd_flush_sync(); for (;;) { } }
     looper_init(&LP, &loop_mem[0][0], 2u * LOOP_CAP, loop_bk, LOOP_BK, loop_pre);   /* (build 140: one block) */
     drums_init(&DR);
+    tail_init(&TL);
+    audio_pause_runs_processor(1);
     audio_set_processor2(proc);
     audio_set_watch(hang_watch);
     audio_set_tick(input_tick);
@@ -4571,7 +4590,7 @@ int main(void)
         pk_update(&pk_ir2);
         amp_sync();                                        /* v73: the Engine and Length (presets, scenes, USB, UI) */
         lv_poll();                                         /* #98: Normalize */
-        if (preset_hold) { preset_hold = 0; audio_dsp_pause(0); }   /* v76: a preset load: the model / IR are in */
+        if (preset_hold) { preset_hold = 0; trans_on = 0; audio_dsp_pause(0); }   /* v76: a preset load: the model / IR are in */
         cab_len_rows();
         tv_poll();                                         /* v77: the effect blocks' Type rows (fxtypes.h) */
         views_poll();                                      /* build 202 */

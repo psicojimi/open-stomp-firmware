@@ -66,5 +66,10 @@ void audio_take(struct audio_stats *out);
 /* Pause: the DSP interrupt keeps the rings moving but outputs silence and skips the processor,
  * so the main loop may change state the processor uses (e.g. load a NAM model). */
 void audio_dsp_pause(int on);
+/* Build 207: with this on, a paused stereo processor still runs and audio_resting() says so: it must then leave alone
+ * what the main loop is changing (the effect chain) and may carry on with the rest of the mix. Overloads are silent
+ * as before. */
+void audio_pause_runs_processor(int on);
+int audio_resting(void);
 /* Copies the counters only (peaks and the cycle maximum are left alone). */
 void audio_take_counters(struct audio_stats *out);
