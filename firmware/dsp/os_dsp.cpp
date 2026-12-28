@@ -143,6 +143,8 @@ struct XMem {
     osfx::Eq geq_r;                                        /* build 77: the global EQ's right side (stereo) */
     float s_in[DSP_MAX_BLOCK], s_a[DSP_MAX_BLOCK];         /* build 83: the Split's input, row A's output */
     osfx::Eq cab2_cut;                                     /* build 139: the second Cab's cuts */
+    osfx::Eq di_cut;                                       /* build 209: the DI's cuts, delay line and buffers */
+    float di_in[DSP_MAX_BLOCK], di_out[DSP_MAX_BLOCK], di_ring[512];
 };
 bool geq_two;                                              /* the global EQ's right side ran last block (else it is the
                                                               left's copy when it starts: up to there both were the same) */
@@ -169,6 +171,14 @@ bool in_row;
 float split_w0;                                            /* (the Split's on, at this block's start) */
 float s_split_on = 0.0f, s_merge[4] = {1.0f, 0.0f, 0.0f, 1.0f};
 
+/* build 209: the DI (DSP_DI). di_seen: it took its copy this block. di_g: the gains now (left, right; 0 off). di_od:
+ * the oversampler's delay, up and down (os4_fir.h): samples per drive (measured: harness/di_check.cpp). */
+constexpr int DI_OD_LAT = 40, DI_RING = 512, DI_I = DSP_X0 + DSP_DI;
+bool di_seen, di_fresh = true;
+float di_g[2];
+int di_w, di_d, di_comp;
+struct { int16_t *x, *y; volatile int n, got; } dicap;
+
 inline float glide(float cur, float target, float k) { return cur + (target - cur) * k; }
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 inline float onoff(float v) { return v > 0.5f ? 1.0f : 0.0f; }
@@ -194,6 +204,11 @@ extern "C" __attribute__((cold)) void dsp_init(float fs)
     cab_cut.init(fs);
     X = new (xraw) XMem;
     X->cab2_cut.init(fs);
+    X->di_cut.init(fs);
+    for (float &v : X->di_ring) v = 0.0f;
+    di_seen = false; di_fresh = true;
+    di_g[0] = di_g[1] = 0.0f;
+    di_w = di_d = di_comp = 0;
     fxh_init(fs);
     static const int kinds[FXH_SLOTS] = {fxe::K_OD, fxe::K_OD, fxe::K_OD, fxe::K_MOD, fxe::K_MOD, fxe::K_MOD,
                                          fxe::K_DLY, fxe::K_DLY, fxe::K_DLY, fxe::K_REV, fxe::K_REV,
@@ -563,6 +578,81 @@ void (*const stage[DSP_BLOCKS])(const Ctx &) = {st_gate, st_drive, st_amp, st_ca
 
 /* v58: a chain instance: one of the eight, or extra instance i with its own params (p->x[i]) and state */
 
+/* build 209: the DI's copy of the signal here (the chain goes on as it was) */
+void di_take(const Ctx &c)
+{
+    for (int i = 0; i < c.n; i++) X->di_in[i] = st ? 0.5f * (pre[i] + preR[i]) : pre[i];
+    di_seen = true;
+}
+/* the factory drives (the oversampled OD types, not the comps or modules) after the DI, on: their delay (the rows of
+ * a Split side by side: the longer one) */
+int di_latency(const dsp_params *p)
+{
+    int k = 0, n[3] = {0, 0, 0};
+    while (k < chain_len && chain[k] != DI_I) k++;
+    for (k++; k < chain_len; k++) {
+        const int b = chain[k], x = b - DSP_X0;
+        if (DSP_KIND(b) != 1) continue;
+        const float on = x < 0 ? p->drive_on : p->x[x].on;
+        const int32_t t = tval(x < 0 ? p->od_type : p->x[x].type, fxe::TYPES_OD);
+        if (on > 0.5f && !is_mod(t) && t != odfx::T_RED_COMP && t != odfx::T_RS_COMP) n[chrow[k]] += DI_OD_LAT;
+    }
+    return n[0] + (n[1] > n[2] ? n[1] : n[2]);
+}
+inline int16_t to_i16(float v) { return (int16_t)(clampf(v, -1.0f, 1.0f) * 32767.0f); }
+/* after the chain: X->di_out, delayed, cut and signed; g1[0..1]: this block's end gains (left, right). False: silent */
+bool di_render(const Ctx &c, float (&g0)[2], float (&g1)[2])
+{
+    const dsp_params::dsp_x &x = c.p->x[DSP_DI];
+    const int n = c.n;
+    if (dicap.got < dicap.n) {                             /* Auto Align: from the first sound at the DI */
+        int i = 0;
+        if (!dicap.got) while (i < n && __builtin_fabsf(X->di_in[i]) < 0.02f) i++;
+        int got = dicap.got;
+        for (; i < n && got < dicap.n; i++, got++) {
+            dicap.x[got] = to_i16(X->di_in[i]);
+            dicap.y[got] = to_i16(st ? 0.5f * (pre[i] + preR[i]) : pre[i]);
+        }
+        dicap.got = got;
+    }
+    di_comp = di_latency(c.p);
+    int d = di_comp + (int)(clampf(x.k[3], 0.0f, DSP_DI_ALIGN_MS) * 0.001f * fs_ + 0.5f);
+    if (d > DI_RING - DSP_MAX_BLOCK) d = DI_RING - DSP_MAX_BLOCK;
+    if (di_fresh) di_d = d;
+    for (int i = 0; i < n; i++) X->di_ring[(di_w + i) % DI_RING] = X->di_in[i];
+    for (int i = 0; i < n; i++) {                          /* (a new delay: crossfaded over the block) */
+        float a = X->di_ring[(di_w + i - di_d + DI_RING) % DI_RING], b = X->di_ring[(di_w + i - d + DI_RING) % DI_RING];
+        X->di_out[i] = a + (b - a) * (float)(i + 1) * c.inv;
+    }
+    di_w = (di_w + n) % DI_RING;
+    di_d = d;
+    float lv = x.on > 0.5f ? osm::pow10(clampf(x.k[0], -60.0f, 12.0f) * 0.05f) * (x.k[2] > 0.5f ? -1.0f : 1.0f) : 0.0f;
+    float pan = stereo_out ? clampf(x.k[1], -1.0f, 1.0f) : 0.0f;
+    const float tg[2] = {lv * (pan <= 0.0f ? 1.0f : 1.0f - pan), lv * (pan >= 0.0f ? 1.0f : 1.0f + pan)};
+    bool heard = false;
+    for (int q = 0; q < 2; q++) {
+        g0[q] = di_fresh ? tg[q] : di_g[q];                /* (the chain's duck covers a start) */
+        g1[q] = glide(g0[q], tg[q], c.k_ctl);
+        if (tg[q] == 0.0f && __builtin_fabsf(g1[q]) < 1e-4f) g1[q] = 0.0f;
+        di_g[q] = g1[q];
+        heard |= g0[q] != 0.0f || g1[q] != 0.0f;
+    }
+    di_fresh = false;
+    if (!heard) return false;
+    const float ck[EQ_K] = {x.k[4], 0, 100, 0, 250, 1, 0, 800, 0.9f, 0, 2500, 1, 0, 3000,
+                            x.k[5] > 0.0f ? x.k[5] : EQ_HCUT_OFF, 0};
+    X->di_cut.process(X->di_out, n, true, EQT_PARAM, ck, c.k_ctl);
+    return true;
+}
+/* X->di_out at gains g0 .. g1 (ramped) times m0 .. m1, added to y (side q) */
+void di_add(float *y, int q, const float (&g0)[2], const float (&g1)[2], float m0, float m1, const Ctx &c)
+{
+    for (int i = 0; i < c.n; i++) {
+        float f = (float)(i + 1) * c.inv;
+        y[i] += X->di_out[i] * (g0[q] + (g1[q] - g0[q]) * f) * (m0 + (m1 - m0) * f);
+    }
+}
+
 void run_inst(int inst, const Ctx &c)
 {
     if (inst < DSP_BLOCKS) { stage[inst](c); return; }
@@ -572,6 +662,7 @@ void run_inst(int inst, const Ctx &c)
     switch (DSP_XKIND(i)) {
     case 2: amp_run(1, x.on, x.k[0], x.k[1], x.k[2], c); break;                  /* build 139: the second Amp, Cab */
     case 3: cab_run(1, x.on, x.k[0], x.k[1], x.k[2], c); break;
+    case DSP_DI_KIND: di_take(c); break;
     default: fx_run(inst, on, x.type, x.k, c); break;      /* the effect blocks (a Delay's k[4]: its time) */
     }
 }
@@ -653,6 +744,16 @@ static inline uint32_t cyc_now(void) { return *(volatile uint32_t *)0xE0001004u;
 static inline uint32_t cyc_now(void) { return 0; }
 #endif
 static uint32_t prof_cur[DSP_INST], prof_worst[DSP_INST + 1], prof_worst_total;
+extern "C" void dsp_di_capture(int16_t *x, int16_t *y, int n)
+{
+    dicap.n = 0;                                           /* (the audio interrupt: off while the rest changes) */
+    __asm__ volatile("" ::: "memory");
+    dicap.x = x; dicap.y = y; dicap.got = 0;
+    __asm__ volatile("" ::: "memory");
+    dicap.n = n;
+}
+extern "C" int dsp_di_captured(void) { return dicap.got; }
+extern "C" int dsp_di_comp(void) { return di_comp; }
 extern "C" uint32_t dsp_prof(uint32_t *each, int reset)
 {
     uint32_t t = prof_worst_total;
@@ -662,7 +763,7 @@ extern "C" uint32_t dsp_prof(uint32_t *each, int reset)
 }
 static void dsp_process_(const float *in, float *out, int n, const struct dsp_params *p);
 static void stereo_end(float *out, int n, const dsp_params *p, const Ctx &c, float d1, float o0, float o1, float v0,
-                       float v1);
+                       float v1, bool dl, const float (&dg0)[2], const float (&dg1)[2]);
 extern "C" void dsp_process(const float *in, float *out, int n, const struct dsp_params *p)
 {
     uint32_t t0 = cyc_now();
@@ -687,6 +788,8 @@ static void cut_off(const dsp_params *p)                   /* v59e: (a preset ch
     amps[1].light = a2.k[2] > 0.5f ? 1.0f : 0.0f;
     if (c2.on <= 0.5f) cabs[1].on = 0.0f;
     fx_flags = fxe::F_CUT;                                 /* (the engines: off now, this block) */
+    for (float &v : X->di_ring) v = 0.0f;                  /* build 209 */
+    di_fresh = true;
     fx_flags_tail = p->tails == 2 ? fxe::F_CUT : 0;        /* build 88 (#1): delays and reverbs ring out, or as before */
     if (p->tails == 1)                                     /* Cut: every delay and reverb starts over from silence */
         for (int b = 0; b < DSP_INST; b++) {
@@ -802,18 +905,38 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
     if (d0 != 1.0f || d1 != 1.0f)                                           /* fade the chain's input too, so every block's */
         for (int i = 0; i < n; i++) pre[i] *= d0 + (d1 - d0) * (float)(i + 1) * c.inv;   /* input glides */
     /* build 92: the meters (p->meter): pk follows the signal; an instance's input is what the one before it left */
+    di_seen = false;
     float *mt = p->meter, pk = run_chain(c, mt, mt ? sig_peak(n) : 0.0f);
     fx_flags = fx_flags_tail = 0;
     /* build 92: the preset's volume (1 exactly at 0 dB: the output as before, sample for sample) */
     float v0 = s_vol, v1 = glide(v0, p->vol_db == 0.0f ? 1.0f : osm::pow10(clampf(p->vol_db, -60.0f, 24.0f) * 0.05f), c.k_ctl);
     s_vol = v1;
+    /* build 209: the DI joins here; skipping the global EQ, on the tap now and on the outputs after it (dl) */
+    float dg0[2], dg1[2];
+    bool dl = false;
+    if (di_seen) {
+        if (di_render(c, dg0, dg1)) {
+            if (stereo_out && !st) to_stereo(n);
+            if (p->x[DSP_DI].k[6] > 0.5f) dl = true;
+            else {
+                di_add(pre, 0, dg0, dg1, 1.0f, 1.0f, c);
+                if (st) di_add(preR, 1, dg0, dg1, 1.0f, 1.0f, c);
+                if (mt) pk = sig_peak(n);
+            }
+        }
+    } else if (!di_fresh) {                                /* it left the chain */
+        for (float &v : X->di_ring) v = 0.0f;
+        di_g[0] = di_g[1] = 0.0f;
+        di_fresh = true;
+    }
     if (mt) mtr_up(mt, DSP_MTR_CHAIN, pk * v1);
-    if (st) { stereo_end(out, n, p, c, d1, o0, o1, v0, v1); return; }
+    if (st) { stereo_end(out, n, p, c, d1, o0, o1, v0, v1, dl, dg0, dg1); return; }
 
     if (p->tap) {                                          /* before the level, with the output's duck */
         for (int i = 0; i < n; i++) {
             float f = (float)(i + 1) * c.inv;
-            p->tap[i] = pre[i] * (o0 + (o1 - o0) * f) * (v0 + (v1 - v0) * f);
+            p->tap[i] = pre[i] + (dl ? X->di_out[i] * (dg0[0] + (dg1[0] - dg0[0]) * f) : 0.0f);
+            p->tap[i] *= (o0 + (o1 - o0) * f) * (v0 + (v1 - v0) * f);
         }
         tap_limiter.process(p->tap, n);
         if (p->tap_r) for (int i = 0; i < n; i++) p->tap_r[i] = p->tap[i];
@@ -830,19 +953,21 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
     s_duck = d1; s_duck_out = o1;
     geq_two = false;                                       /* (the global EQ's right side: not this block) */
     geq.process(out, n, p->geq_on > 0.5f, geq_type(p), p->geq_k, c.k_ctl);   /* the outputs only (not the tap) */
+    if (dl) di_add(out, 0, dg0, dg1, l0 * o0 * v0, l1 * o1 * v1, c);
     limiter.process(out, n);
     if (p->out_r) for (int i = 0; i < n; i++) p->out_r[i] = out[i];
 }
 /* the chain ended stereo: the tap, the level, the duck, the global EQ on both sides; the limiters linked */
 static void stereo_end(float *out, int n, const dsp_params *p, const Ctx &c, float d1, float o0, float o1, float v0,
-                       float v1)
+                       float v1, bool dl, const float (&dg0)[2], const float (&dg1)[2])
 {
     if (p->tap) {
         float *tr = p->tap_r ? p->tap_r : side;            /* (no right tap: limited as a pair anyway, then dropped) */
         for (int i = 0; i < n; i++) {
             float f = (float)(i + 1) * c.inv, g = (o0 + (o1 - o0) * f) * (v0 + (v1 - v0) * f);   /* (build 92: the volume) */
-            p->tap[i] = pre[i] * g;
-            tr[i] = preR[i] * g;
+            float ft = (float)(i + 1) * c.inv, dv = dl ? X->di_out[i] : 0.0f;
+            p->tap[i] = (pre[i] + dv * (dg0[0] + (dg1[0] - dg0[0]) * ft)) * g;
+            tr[i] = (preR[i] + dv * (dg0[1] + (dg1[1] - dg0[1]) * ft)) * g;
         }
         tap_limiter.process2(p->tap, tr, n);
     }
@@ -862,5 +987,9 @@ static void stereo_end(float *out, int n, const dsp_params *p, const Ctx &c, flo
     geq_two = true;
     geq.process(out, n, p->geq_on > 0.5f, geq_type(p), p->geq_k, c.k_ctl);
     X->geq_r.process(outr, n, p->geq_on > 0.5f, geq_type(p), p->geq_k, c.k_ctl);
+    if (dl) {
+        di_add(out, 0, dg0, dg1, l0 * o0 * v0, l1 * o1 * v1, c);
+        di_add(outr, 1, dg0, dg1, l0 * o0 * v0, l1 * o1 * v1, c);
+    }
     limiter.process2(out, outr, n);
 }

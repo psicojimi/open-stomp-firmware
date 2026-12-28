@@ -564,7 +564,7 @@ static volatile int chain_len = DSP_BLOCKS;
 static const char *const chain_name[NINST] = {"gate", "drive", "amp", "cab", "eq", "mod", "delay", "rev",
                                               "drive2", "drive3", "eq2", "eq3", "mod2", "mod3", "delay2", "delay3", "rev2",
                                               "wah", "split", "amp2", "cab2",
-                                              "drive4", "drive5", "res1", "res2", "res3", "mod4", "mod5",
+                                              "drive4", "drive5", "di", "res2", "res3", "mod4", "mod5",
                                               "ampsim", "ampsim2", "comp", "comp2"};
 /* build 83: the Split (free chains, one): its rows are the blocks with chain_row 1 (A) or 2 (B), right after it in
  * the order (chain_normalize puts them there: A, then B, each in its blocks' order); not the Gate (build 139: the
@@ -573,12 +573,13 @@ static const char *const chain_name[NINST] = {"gate", "drive", "amp", "cab", "eq
  * stereo block plays mono (issue #8). Neither is per scene (the row is the chain's; Stereo / Mono changes how the
  * effect runs, which would jump mid-note). */
 #define SPLIT_I (DSP_X0 + DSP_SPLIT)
+#define DI_I (DSP_X0 + DSP_DI)
 #define ROW_MAX 4                                           /* blocks in a row (the Split view's lanes) */
 static volatile float chain_row[NINST], st_mono[NINST];
 static float row_was[NINST];
 static volatile float s_out_stereo;                         /* (Settings > Audio > Output, below) */
-static int row_ok(int b) { int k = DSP_KIND(b); return b >= 0 && b < NINST && k != 0 && k != 9; }
-static int mono_ok(int b) { int k = DSP_KIND(b); return k <= 1 || (k >= 4 && k <= 8) || k >= 10; }
+static int row_ok(int b) { int k = DSP_KIND(b); return b >= 0 && b < NINST && k != 0 && k != 9 && k != DSP_DI_KIND; }
+static int mono_ok(int b) { int k = DSP_KIND(b); return k <= 1 || (k >= 4 && k <= 8) || k == 10 || k == 11; }
 /* v58: the extra copies' values (DSP_XKIND: 2 OD/FX, 2 EQ, 2 Mod, 2 Delay, 1 Reverb): on, type, and that type's
  * controls in the main block's order (chain.h xslot; a delay: k[4] its time, k[5] its tap note). Build 139: the second
  * Amp: type its model (as amp_model), k[0..2] input, output, engine (amp_in, amp_out, amp_mode); the second Cab: type
@@ -781,6 +782,7 @@ ITCM_FN static float ovl_cost(int inst)                            /* (the audio
     case 9: return 0.4f;                                   /* build 83: the Split (two copies, the Merge) */
     case 10: return 0.1f;                                  /* build 177: an AMP with no amp (else its file's cost) */
     case 11: return 2.7f;                                  /* the comps, as od[1], [2] on a copy */
+    case 12: return 0.4f;                                   /* build 209: the DI (copy, delay, cuts, mix) */
     default: return x < 0 ? rev[ovl_t(rev_type, 5)] : rev_x[ovl_t(tv, 5)];
     }
 }
@@ -1324,6 +1326,13 @@ static const struct { const char *key; volatile float *v; float lo, hi; uint8_t 
     {"cab2_hcut", &xk[DSP_CAB2][2], 1000, EQ_HCUT_OFF, 100 + DSP_CAB2},
     {"cab2_len", &xk[DSP_CAB2][3], 0, CAB_LENS - 1, 100 + DSP_CAB2},
     ROWK("amp", 2), ROWK("cab", 3), ROWK("amp2", AMP2_I), ROWK("cab2", CAB2_I),
+    /* build 209: the DI (od 100 + i: reported while in the chain) */
+    {"pos_di", &chain_pos[DI_I], -1, 11, 0},
+    {"di", &x_on[DSP_DI], 0, 1, 100 + DSP_DI}, {"di_level", &xk[DSP_DI][0], -60, 12, 100 + DSP_DI},
+    {"di_pan", &xk[DSP_DI][1], -1, 1, 100 + DSP_DI}, {"di_pol", &xk[DSP_DI][2], 0, 1, 100 + DSP_DI},
+    {"di_align", &xk[DSP_DI][3], 0, DSP_DI_ALIGN_MS, 100 + DSP_DI},
+    {"di_lcut", &xk[DSP_DI][4], EQ_LCUT_OFF, 1000, 100 + DSP_DI},
+    {"di_hcut", &xk[DSP_DI][5], 1000, EQ_HCUT_OFF, 100 + DSP_DI}, {"di_geq", &xk[DSP_DI][6], 0, 1, 100 + DSP_DI},
 #ifdef OPENSTOMP_CUSTOM_HOME
     {"name_scn1", &scn_name[0], 0, SCN_NAMES, 0}, {"name_scn2", &scn_name[1], 0, SCN_NAMES, 0},   /* the scenes' names */
     {"name_scn3", &scn_name[2], 0, SCN_NAMES, 0}, {"name_scn4", &scn_name[3], 0, SCN_NAMES, 0},
@@ -1843,6 +1852,7 @@ static const struct osfx_skin *app_skin(const volatile float *v, uint32_t *art_a
 }
 #endif
 #include "chain.h"                                         /* v58: the free chain */
+#include "di.h"                                            /* build 209: the DI's Auto Align */
 #include "views.h"                                         /* build 202: installed effects' views */
 
 /* ---- pedal settings (SYS page): not part of presets; saved by name in their own flash sector -------
@@ -4564,6 +4574,7 @@ int main(void)
         }
         chain_normalize();                                 /* USB, presets and the UI move blocks by position */
         chain_poll();                                      /* v58: the free chain (chain.h) */
+        di_poll();                                         /* build 209 */
         if (pp_save) { pp_save = 0; ui_save_button(); }   /* v59: the Preset page's Save / rename */
         if (pp_del) { pp_del = 0; pp_delete(); }           /* v60e: the Preset page's Delete preset */
 #ifdef OPENSTOMP_CUSTOM_HOME

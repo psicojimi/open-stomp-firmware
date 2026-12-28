@@ -41,6 +41,8 @@ build/mathtest: mathtest.cpp ../dsp/os_math.h
 	$(CXX) $(FLAGS) -std=c++17 $< -o $@
 build/chain_check: chain_check.cpp $(filter-out build/main.o,$(OBJ))
 	$(CXX) $(FLAGS) -std=c++17 -Wall -Wextra $^ -lm -o $@
+build/di_check: di_check.cpp $(filter-out build/main.o,$(OBJ))
+	$(CXX) $(FLAGS) -std=c++17 -Wall -Wextra $^ -lm -o $@
 build/light_check: light_check.cpp $(filter-out build/main.o,$(OBJ))
 	$(CXX) $(FLAGS) -std=c++17 -Wall -Wextra $^ -lm -o $@
 build/tuner_check: tuner_check.cpp ../dsp/tuner.cpp ../dsp/tuner.h ../dsp/os_math.h

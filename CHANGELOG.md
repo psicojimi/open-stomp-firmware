@@ -8,6 +8,12 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 [Betas](https://open-stomp.dev/firmware/install#betas)). This page lists what each stable version brings, and under
 **Betas** what came in which beta.
 
+## Build 209
+
+- New block, **DI** (free chains, one): copies the signal where it is and mixes it, unprocessed, into the chain's
+  output. Level, Pan, Polarity, Align (0 to 5 ms), Low cut, High cut, Global EQ (Through / Skip) and **Auto Align**.
+  The delay of the drives after it is compensated by itself.
+
 ## Build 208
 
 - Build 207 plus a fix: long replies (`fxskin`) no longer carry junk where they go out in pieces, so the Managers get

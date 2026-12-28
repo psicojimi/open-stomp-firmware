@@ -33,9 +33,16 @@ extern "C" {
 #define DSP_INST   (DSP_BLOCKS + DSP_NX)
 #define DSP_CHAIN  12          /* the longest free chain */
 #define DSP_XK     16          /* knobs per extra instance (the Parametric EQ's 16) */
-#define DSP_NONE   12          /* build 186: extras 15..17, held for later: no block, never in a chain */
+#define DSP_NONE   13          /* build 186: extras 16, 17, held for later: no block, never in a chain */
+/* build 209: kind 12, the DI (extra instance 15 only): the chain passes through it untouched; a copy of the signal
+ * there (mono) is mixed in after the chain's last block, delayed by the oversampled drives after it plus Align. k[0]
+ * level dB, k[1] pan, k[2] polarity (> 0.5 inverted), k[3] align ms (0..DSP_DI_ALIGN_MS), k[4] low cut Hz, k[5] high
+ * cut Hz, k[6] > 0.5: it skips the global EQ (outputs only). */
+#define DSP_DI     15
+#define DSP_DI_KIND 12
+#define DSP_DI_ALIGN_MS 5.0f
 #define DSP_XKIND(i) ((i) < 2 ? 1 : (i) < 4 ? 4 : (i) < 6 ? 5 : (i) < 8 ? 6 : (i) < 9 ? 7 : (i) < 10 ? 8 : (i) < 11 ? 9 : \
-                      (i) < 12 ? 2 : (i) < 13 ? 3 : (i) < 15 ? 1 : (i) < 18 ? DSP_NONE : (i) < 20 ? 5 : (i) < 22 ? 10 : 11)
+                      (i) < 12 ? 2 : (i) < 13 ? 3 : (i) < 15 ? 1 : (i) == 15 ? DSP_DI_KIND : (i) < 18 ? DSP_NONE : (i) < 20 ? 5 : (i) < 22 ? 10 : 11)
 /* v60e: kind 8, the Wah (extra instance 9 only; no main block): type = its model (or an installed module, its k[0] the position too), k[0] position (0 heel .. 1 toe),
  * k[1] mix, k[2] level (dB) */
 #define DSP_WAH    9
@@ -166,6 +173,11 @@ struct dsp_params {
 #define DSP_METERS     (2 * DSP_INST + 1)
 
 void dsp_init(float fs);
+/* build 209, Auto Align: from the first sound at the DI, n samples of the DI (x) and of the chain's output without it
+ * (y), as int16. n 0: stop. dsp_di_captured: how many so far. dsp_di_comp: the automatic delay in use (samples). */
+void dsp_di_capture(int16_t *x, int16_t *y, int n);
+int dsp_di_captured(void);
+int dsp_di_comp(void);
 /* Clear every block's history and tails (gate, drive, the amp model's history, cab, EQ, mod, delay, reverb) and start
  * the smoothed controls from silence, keeping the chain order: the next blocks fade in from nothing. Only while
  * dsp_process is not running (the tuner calls it while the chain is idle). */
