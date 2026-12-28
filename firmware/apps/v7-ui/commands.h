@@ -583,6 +583,19 @@ UI_COLD static void command(const char *c)
         o = put(o, flash_ok ? "ok presets" : "err flash not ready");
         goto done;
     }
+    if (word(c, "presetsum")) {                            /* build 211: the same sum: "presets" and "folders" too */
+        if (preset_sum_stale) presets_scan();
+        o = put(o, "ok presetsum "); o = fmt_u(o, preset_sum);
+        goto done;
+    }
+    if ((r = word(c, "stmeters"))) {                       /* build 211: the status line's meters, for this link */
+        while (*r == ' ') r++;
+        uint8_t *off = out_ble ? &stm_off_ble : &stm_off_usb;
+        if (word(r, "off")) *off = 1;
+        else if (word(r, "on")) *off = 0;
+        o = put(o, *off ? "ok stmeters off" : "ok stmeters on");
+        goto done;
+    }
     if (word(c, "folders")) {                              /* build 193: "folder <n> <places> <name>": slots 1.., a-b a
                                                               run, _k k empty places, - none */
         presets_scan();
@@ -869,7 +882,7 @@ UI_COLD static void command(const char *c)
         o = put(o, "params:");
         for (unsigned i = 0; i < NKEYS; i++) { ROOM(); *o++ = ' '; o = put(o, keys[i].key); }
         out_write(buf); o = buf;                           /* (the usage text below: the whole of buf) */
-        o = put(o, " <v> | chain [gate,drive,...] | ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n] | upload <len> <crc32> | slots [ir] | save <1-150> | delete <1-150> [ir] | presets | preset N | preset_save N [name] | preset_name N name | preset_delete N | preset_move <from> <to> | folders | folder_new | folder_name | folder_delete | folder_move | preset_place | settings | charge_usb 0|1 | themes | theme <n> | theme_color <role> <RRGGBB> | theme_copy | theme_colors | perf | perf bench [n] | fb_mem 0-3 | dly_mem 0-3 | lcd_dma 0|1 | lcd_diff 0|1 | tuner on|off|toggle | block <name|1-8> on|off|toggle | fsmap [set l|r <key> <1st> <2nd> | clear l|r] | tap | events on|off | scene 1-4|next|prev | loop a|b|undo|redo|clear|half|rev|wave | loopread <sample> <count> | loopload <samples>|done | loopwrite <sample> <bytes> <crc32> | ble at <cmd>|log|raw|rate [bps]|blast <n> | version | fbsum | fb <band> <count> | flashread <offset> <length> | flashcrc <offset> <length> | crashtest hang|fault | restest [n] [nofix|read] | normalize [1|2 learn|stop|<dB>] | datawrite <offset> <len> <crc32>");
+        o = put(o, " <v> | chain [gate,drive,...] | ui cw|ccw|press|back|hold|sys|savebtn|geqbtn|fsl|fsr|fsboth|fshold [n] | upload <len> <crc32> | slots [ir] | save <1-150> | delete <1-150> [ir] | presets | preset N | preset_save N [name] | preset_name N name | preset_delete N | preset_move <from> <to> | presetsum | stmeters on|off | folders | folder_new | folder_name | folder_delete | folder_move | preset_place | settings | charge_usb 0|1 | themes | theme <n> | theme_color <role> <RRGGBB> | theme_copy | theme_colors | perf | perf bench [n] | fb_mem 0-3 | dly_mem 0-3 | lcd_dma 0|1 | lcd_diff 0|1 | tuner on|off|toggle | block <name|1-8> on|off|toggle | fsmap [set l|r <key> <1st> <2nd> | clear l|r] | tap | events on|off | scene 1-4|next|prev | loop a|b|undo|redo|clear|half|rev|wave | loopread <sample> <count> | loopload <samples>|done | loopwrite <sample> <bytes> <crc32> | ble at <cmd>|log|raw|rate [bps]|blast <n> | version | fbsum | fb <band> <count> | flashread <offset> <length> | flashcrc <offset> <length> | crashtest hang|fault | restest [n] [nofix|read] | normalize [1|2 learn|stop|<dB>] | datawrite <offset> <len> <crc32>");
         goto done;
     }
     o = put(o, "? "); o = put(o, c);

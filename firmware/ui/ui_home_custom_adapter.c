@@ -72,6 +72,8 @@ static struct {
     uint8_t forced_theme_plus1;
     bool last_is_tiny;
     int8_t last_bat_pct;
+    uint8_t dsp_shown;                  /* build 211: the DSP % on screen, and when it was taken */
+    uint32_t dsp_shown_at;
 } adp UI_CUSTOM_OCRAM;
 
 static const struct osfx_skin *(*skin_of)(const volatile float *v, uint32_t *art_at);
@@ -1027,6 +1029,17 @@ UI_CUSTOM_COLD void ui_custom_adapter_build(const ui_fw_view_t *fw, ui_custom_ho
     /* a hold's progress */
     out->hold_pct = adp.hold_pct;
     a_put_up_n(out->hold_label, (int)sizeof(out->hold_label), adp.hold_label);
+
+    /* build 211: the DSP % (after the overload toast above, which needs it even hidden): hidden, it isn't part of the
+     * picture, so no redraw for it; shown, at most twice a second, at once across the 90 % line */
+    if (!out->show_dsp) out->dsp_load = 0u;
+    else {
+        if (fw->ui_ticks - adp.dsp_shown_at >= 10u || (out->dsp_load >= 90u) != (adp.dsp_shown >= 90u)) {
+            adp.dsp_shown = out->dsp_load;
+            adp.dsp_shown_at = fw->ui_ticks;
+        }
+        out->dsp_load = adp.dsp_shown;
+    }
 }
 
 UI_CUSTOM_FN static uint32_t hash_state(const ui_custom_home_state_t *st)

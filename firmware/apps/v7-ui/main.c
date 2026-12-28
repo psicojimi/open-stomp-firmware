@@ -233,7 +233,9 @@ static char *ble_cpyc(char *o, const char *end, const char *t, int n, int kl)
     }
     return ble_cpy(o, end, t, e);
 }
-static int ble_full_due;                                   /* build 133: the host lost text (08): a whole line next */
+static int ble_full_due;
+static uint8_t stm_off_usb, stm_off_ble;                  /* build 211: "stmeters off" from that link */
+static uint32_t cmd_seq;                                   /* build 211: command lines taken */                                   /* build 133: the host lost text (08): a whole line next */
 __attribute__((noinline, used)) static void ble_status(const char *line, uint32_t ms)
 {
     static uint32_t full_at, live_at, slow_at, lost_seen, syncs_seen;
@@ -841,6 +843,7 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
 {
     in = flat_input(in, n);
     int loop_pre = s_loop_pos > 0.5f, two = out_st;
+    const int rec = usb_audio_recording();                 /* build 211: USB's signal only while it records */
     const float *dry = in;                                 /* the input as it arrives (USB: Record dry) */
     float x0 = s_tun, st = (float)n / (48000.0f * TUN_FADE_S), x1 = tun_req ? x0 + st : x0 - st;
     x1 = x1 < 0.0f ? 0.0f : x1 > 1.0f ? 1.0f : x1;
@@ -883,8 +886,8 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
             .amp_on = amp_on, .amp_in_db = amp_in, .amp_out_db = amp_out + amp_norm_db, .amp_light = amp_light_run,
             .cab_on = cab_on, .cab_level_db = cab_level, .cab_lcut = cab_lcut, .cab_hcut = cab_hcut,
             .delay_on = delay_on, .delay_ms = delay_time, .eq_on = eq_on, .mod_on = mod_on, .rev_on = rev_on,
-            .od_type = od_type, .level = level * cc_vol * exp_vol, .tap = rec_tap,
-            .out_stereo = two ? 1.0f : 0.0f, .out_r = two ? out_r : 0, .tap_r = two ? rec_tap_r : 0,
+            .od_type = od_type, .level = level * cc_vol * exp_vol, .tap = rec ? rec_tap : 0,
+            .out_stereo = two ? 1.0f : 0.0f, .out_r = two ? out_r : 0, .tap_r = rec && two ? rec_tap_r : 0,
             .tails = (uint8_t)(s_tails + 0.5f), .vol_db = p_vol, .meter = mo ? mtr_pk : 0,   /* (build 92: the preset's
                                                               volume, the meters) */
         };
@@ -968,13 +971,15 @@ ITCM_FN static void proc(const float *in, float *out_l, float *out_r, int n)
     }
     drums_process(&DR, dr_out, n);
     if (mo && g1 > 1e-3f) mtr_up(MTR_DRUMS, pk_of(dr_out, n, 0.0f) / g1);   /* (build 92: at their level, not the knob's) */
-    const float *rl = rec_src == 1 ? dry : rec_tap, *rr = rec_src == 0 ? rec_tap : dry;   /* processed / dry / both */
-    float rg = rec_gain;
-    if (two && rec_src == 0) rr = rec_tap_r;               /* stereo: Processed is both sides */
-    for (int i = 0; i < n; i++) { rec_l[i] = rl[i] * rg; rec_r[i] = rr[i] * rg; }
-    if (two && rec_src == 2)                               /* stereo, Both: their mix left, dry right */
-        for (int i = 0; i < n; i++) rec_l[i] = 0.5f * (rec_tap[i] + rec_tap_r[i]) * rg;
-    usb_audio_record(rec_l, rec_r, n);
+    if (rec) {
+        const float *rl = rec_src == 1 ? dry : rec_tap, *rr = rec_src == 0 ? rec_tap : dry;   /* processed / dry / both */
+        float rg = rec_gain;
+        if (two && rec_src == 0) rr = rec_tap_r;               /* stereo: Processed is both sides */
+        for (int i = 0; i < n; i++) { rec_l[i] = rl[i] * rg; rec_r[i] = rr[i] * rg; }
+        if (two && rec_src == 2)                               /* stereo, Both: their mix left, dry right */
+            for (int i = 0; i < n; i++) rec_l[i] = 0.5f * (rec_tap[i] + rec_tap_r[i]) * rg;
+        usb_audio_record(rec_l, rec_r, n);
+    }
     usb_audio_play(usb_l, usb_r, n);
     float u0 = usb_level, u1 = (s_play_knob > 0.5f ? kn : 1.0f) * play_gain, du = (u1 - u0) / (float)n, mon = monitor;
     float b0 = bt_level, b1 = bt_audio ? u1 * BT_GAIN : 0.0f, db = (b1 - b0) / (float)n;   /* v48c: as USB playback */
@@ -1393,6 +1398,8 @@ static int preset_hold;
  * are as the preset doesn't have them; room_saved: those just saved so, to say it */
 static uint32_t room_off, room_saved;
 static unsigned preset_gen;
+static uint32_t preset_sum;                                /* build 211: "presetsum" (names, places, folders) */
+static uint8_t preset_sum_stale = 1;
 static unsigned preset_list_gen;                           /* build 131: pgen=, changes only when the list does (a scan
                                                               alone, e.g. "presets", must not: the Manager reads the list
                                                               when it changes, and that read scans) */
@@ -1432,6 +1439,14 @@ static void presets_scan(void)
         for (const char *q = folder_name(f); *q; q++) h = (h ^ (uint8_t)*q) * 16777619u;
     if (h != was) preset_list_gen++;
     was = h;
+    uint32_t t = h;                                        /* (build 211: also where a folder ends, names apart) */
+    for (int f = 0; f < folders_count(); f++) {
+        t = (t ^ (uint32_t)folder_len(f)) * 16777619u;
+        for (const char *q = folder_name(f); *q; q++) t = (t ^ (uint8_t)*q) * 16777619u;
+        t = (t ^ 0xFFu) * 16777619u;
+    }
+    preset_sum = t;
+    preset_sum_stale = !flash_ok;
     preset_gen++;
     view_sync();
 }
@@ -3671,6 +3686,7 @@ static char *ma_usb(char *buf, char *o, const char *q);    /* build 179: midiass
 /* v67: write a received datawrite block (see the command). Returns 0 or an error reply. */
 __attribute__((noinline)) static const char *accept_datawrite(void)
 {
+    preset_sum_stale = 1;                                  /* (build 211: it may write presets) */
     uint32_t a = up.dw - 1;
     if (crc32_image(rx_buf, up.len, CRC_NO_SKIP) != up.crc) return "err datawrite crc";
     audio_dsp_pause(0);
@@ -4202,8 +4218,11 @@ static void link_poll(uint32_t ms)                          /* USB / Bluetooth: 
         }
     } else {
         char cmd[96];
-        if (usb_read_line(cmd, sizeof cmd)) command(cmd);
-        else if (ble_read_line(cmd, sizeof cmd)) { out_ble = 1; command(cmd); out_ble = 0; }   /* v48 */
+        static uint32_t stm_syncs;                         /* build 211: a link gone (or a new one): meters on */
+        if (!usb_connected()) stm_off_usb = 0;
+        if (!ble_host() || ble_syncs != stm_syncs) { stm_off_ble = 0; stm_syncs = ble_syncs; }
+        if (usb_read_line(cmd, sizeof cmd)) { command(cmd); cmd_seq++; }
+        else if (ble_read_line(cmd, sizeof cmd)) { out_ble = 1; command(cmd); out_ble = 0; cmd_seq++; }   /* v48 */
     }
     {
         uint8_t pk[4];                                     /* MIDI in (v41): what has come, 32 packets a pass at most */
@@ -4428,6 +4447,40 @@ static void inputs_poll(uint32_t ms)                        /* 100 times a secon
     midi_masks();                                          /* build 104: MIDI's switches */
     pins_poll(ms);                                         /* build 104: Developer > Pin Monitor, Find a Port */
     power_poll(ms);
+}
+
+/* build 211: the status line is formatted only when something in it changed (looked at 5 times a second), else once a
+ * second (the meters, the counters, and the heartbeat the Managers count on) */
+static int stm_wanted(void) { return (usb_connected() && !stm_off_usb) || (ble_host() && !stm_off_ble); }
+static uint32_t sig_add(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+static uint32_t sig_f(uint32_t h, float f) { uint32_t v; __builtin_memcpy(&v, &f, 4); return sig_add(h, v); }
+static uint32_t status_sig(void)
+{
+    uint32_t h = 2166136261u;
+    for (unsigned i = 0; i < NKEYS; i++) h = sig_f(h, *keys[i].v);
+    for (unsigned i = 0; i < NSKEYS; i++) h = sig_f(h, *skeys[i].v);
+    for (const char *u = ui_state(); *u; u++) h = sig_add(h, (uint8_t)*u);
+    for (int k = 0; k < chain_len; k++) h = sig_add(h, (uint32_t)chain_list[k]);
+    const struct power_status *ps = power_get();
+    const uint32_t v[] = {cmd_seq, (uint32_t)preset_cur, (uint32_t)scene_cur, preset_list_gen, settings_gen, (uint32_t)tun_on,
+        (uint32_t)dr_on, (uint32_t)LP.state, LP.len, (uint32_t)LP.layer, (uint32_t)(LP.rev | LP.half << 1 | (LP.stopping ? 4 : 0)),
+        (uint32_t)((LP.can_undo << 8) | LP.can_redo), loop_peak_gen, enc_raw[0], enc_raw[1], (uint32_t)IN.vol_kv,
+        (uint32_t)(ex.pos * 100.0f), (uint32_t)(ex.btn | jk.plug << 1 | jk.tip << 2 | jk.ring << 10), (uint32_t)bind_listen,
+        (uint32_t)cc_learn_on, (uint32_t)exp_learn_slot(), (uint32_t)nccg << 16 | (uint32_t)nccp, note_n,
+        (uint32_t)(ble_state() | ble_host() << 8 | usb_midi_mounted() << 9), ble_syncs, ble_st.lost, (uint32_t)ble_fresh,
+        (uint32_t)(pk_nam.loaded << 16 ^ pk_ir.loaded), (uint32_t)(pk_nam2.loaded << 16 ^ pk_ir2.loaded),
+        (uint32_t)ps->pct, (uint32_t)(ps->charging | ps->vbus << 1 | ps->host << 2), (uint32_t)stm_wanted()};
+    for (unsigned i = 0; i < sizeof v / sizeof v[0]; i++) h = sig_add(h, v[i]);
+    return h;
+}
+__attribute__((noinline, used)) static int status_due(uint32_t ms)
+{
+    static uint32_t sig, at;
+    uint32_t s = status_sig();
+    int busy = tun_on || (mtr_on && stm_wanted()) || LP.state == LOOP_REC || LP.state == LOOP_PLAY || LP.state == LOOP_DUB;
+    if (!busy && s == sig && ms - at < 1000u) return 0;
+    sig = s; at = ms;
+    return 1;
 }
 
 int main(void)
@@ -4709,8 +4762,8 @@ int main(void)
             prev_rate = r; t_rate += c; last_rate = ms;
         }
         if (!ble_host()) ble_fresh = 1;
-        if (ms - last_status >= 200 && (usb_connected() || ble_host())) {   /* (build 131: Bluetooth, each tick too) */
-            last_status = ms;
+        if (ms - last_status >= 200 && (usb_connected() || ble_host())   /* (build 131: Bluetooth, each tick too) */
+            && (last_status = ms, status_due(ms))) {
             char *b = st_line, *o = b;                     /* ~3.2 KB (build 131: was 3584 on the stack) */
             o = put(o, "t="); o = fmt_fix(o, (int32_t)(ms / 100), 1);
             o = put(o, " dsp="); o = fmt_fix(o, (int32_t)((uint64_t)s.dsp_cycles * 1000u / period), 1);
@@ -4797,13 +4850,15 @@ int main(void)
                 o = fmt_val(o, *keys[i].v);                /* (v77: a module's number, whole) */
             }
             o = put(o, " level="); o = fmt_fix(o, (int32_t)(level * 1000.0f), 3);
-            o = meters_status(o);                          /* build 92 (#19) */
-            o = put(o, " in="); { int dd = db10(pk_in); o = dd <= -999 ? put(o, "-inf") : fmt_fix(o, dd, 1); }
-            o = put(o, " in4=");                           /* v48: SAI1 L, R, SAI3 L, R (dB) */
-            for (int c = 0; c < AUDIO_CH; c++) {
-                int dd = db10(pk4[c]);
-                if (c) *o++ = ',';
-                o = dd <= -999 ? put(o, "-inf") : fmt_fix(o, dd, 1);
+            if (stm_wanted()) {                            /* (build 211) */
+                o = meters_status(o);                          /* build 92 (#19) */
+                o = put(o, " in="); { int dd = db10(pk_in); o = dd <= -999 ? put(o, "-inf") : fmt_fix(o, dd, 1); }
+                o = put(o, " in4=");                           /* v48: SAI1 L, R, SAI3 L, R (dB) */
+                for (int c = 0; c < AUDIO_CH; c++) {
+                    int dd = db10(pk4[c]);
+                    if (c) *o++ = ',';
+                    o = dd <= -999 ? put(o, "-inf") : fmt_fix(o, dd, 1);
+                }
             }
             o = put(o, adc_err ? " adc=CALFAIL" : "");
             o = put(o, fb_ok ? " fb=1 " : " fb=0 ");

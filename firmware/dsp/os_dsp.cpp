@@ -74,6 +74,7 @@ struct Gate {
 daisysp::DcBlock dc;
 Gate gate;
 PeakLimiter limiter, tap_limiter;
+static bool tap_idle;                     /* build 211: no tap last block: its limiter starts over */
 
 /* smoothed controls (per block, linear ramps inside the block) */
 float s_level = 0.0f;
@@ -200,6 +201,7 @@ extern "C" __attribute__((cold)) void dsp_init(float fs)
     gate.init(fs);
     limiter.init(fs);
     tap_limiter.init(fs);
+    tap_idle = false;
     geq.init(fs);
     cab_cut.init(fs);
     X = new (xraw) XMem;
@@ -930,6 +932,8 @@ static void dsp_process_(const float *in, float *out, int n, const struct dsp_pa
         di_fresh = true;
     }
     if (mt) mtr_up(mt, DSP_MTR_CHAIN, pk * v1);
+    if (!p->tap) tap_idle = true;
+    else if (tap_idle) { tap_limiter.g = 1.0f; tap_idle = false; }
     if (st) { stereo_end(out, n, p, c, d1, o0, o1, v0, v1, dl, dg0, dg1); return; }
 
     if (p->tap) {                                          /* before the level, with the output's duck */

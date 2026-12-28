@@ -4195,8 +4195,7 @@ void ui_footer(int dsp_tenths)
     dsp_pct = (dsp_tenths + 5) / 10;
     if (suspended) return;
 #ifdef OPENSTOMP_CUSTOM_HOME
-    custom_home_draw(0);
-    return;
+    return;                                                 /* build 211: ui_refresh (50 ms) draws; one look less */
 #endif
     if (changed(&h_status, status_hash())) draw_status();
 }

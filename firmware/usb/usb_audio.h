@@ -11,6 +11,7 @@ extern "C" {
 enum { UA_IT_MIC = 1, UA_FU_REC = 2, UA_OT_USB = 3, UA_IT_USB = 4, UA_FU_PLAY = 5, UA_OT_SPK = 6, UA_CLOCK = 16 };
 
 /* n frames to the computer (left, right; nothing is sent while it isn't recording) */
+int usb_audio_recording(void);                           /* the host has the capture stream open */
 void usb_audio_record(const float *l, const float *r, int n);
 /* n frames from the computer into l, r (silence while it isn't playing, or while the FIFO refills) */
 void usb_audio_play(float *l, float *r, int n);

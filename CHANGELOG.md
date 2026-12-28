@@ -8,6 +8,14 @@ New features come out first in betas: pre-releases like `1.1.0-beta.1`, for tryi
 [Betas](https://open-stomp.dev/firmware/install#betas)). This page lists what each stable version brings, and under
 **Betas** what came in which beta.
 
+## Build 211
+
+- Less work for the pedal, the sound unchanged: USB's recording signal is made only while a computer records; the
+  CUSTOM screen isn't redrawn for a hidden DSP load (shown, it updates twice a second); the status line is formatted
+  only when something changed, else once a second.
+- New commands for the Managers: `presetsum` (a checksum of the preset and folder list) and `stmeters off|on` (the
+  status line's level meters, back on when the link closes).
+
 ## Build 210
 
 - New block, **DI** (free chains, one): copies the signal where it is and mixes it, unprocessed, into the chain's

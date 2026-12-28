@@ -1183,6 +1183,7 @@ if "command" in sym and "accept_upload" in sym:
     def stub(name, grab=None):
         def h(uc, addr, size, d):
             if grab: seen[name] = grab(uc)
+            if name == "usb_audio_recording": uc.reg_write(UC_ARM_REG_R0, 1)   # (build 211: a computer records)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
         a0 = sym[name] & ~1
         hd = mu.hook_add(UC_HOOK_CODE, h, begin=a0, end=a0)
@@ -1191,7 +1192,8 @@ if "command" in sym and "accept_upload" in sym:
     def grab_dsp(uc):                                  # the input's first sample, and the dsp_params it got
         seen["params"] = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R3), 2584))   # (sizeof (struct dsp_params), 24 extra instances)
         return rf(uc.reg_read(UC_ARM_REG_R0))
-    hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play")]
+    hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play"),
+          stub("usb_audio_recording")]
     IN, OL, OR = 0x2025C000, 0x2025C100, 0x2025C200
     sym["proc_fn"] = next(x["st_value"] for x in elf.get_section_by_name(".symtab").iter_symbols()
                           if x.name == "proc" and x["st_info"]["type"] == "STT_FUNC")   # (audio.c has a variable "proc")
@@ -1313,7 +1315,8 @@ if "command" in sym and "accept_upload" in sym:
             return rf(uc.reg_read(UC_ARM_REG_R0)) if name == "dsp_process" else None
         return g
     hk = [stub("dsp_process", counter("dsp_process")), stub("tuner_feed", counter("tuner_feed")),
-          stub("dsp_reset", counter("dsp_reset")), stub("usb_audio_record"), stub("usb_audio_play")]
+          stub("dsp_reset", counter("dsp_reset")), stub("usb_audio_record"), stub("usb_audio_play"),
+          stub("usb_audio_recording")]
     rb = lambda name: struct.unpack("<i", bytes(mu.mem_read(sym[name], 4)))[0]
     mod_in = lambda p, h, t: call("btn_input", p << 4, h << 4, t)   # (v56: module button i = bit 4 + i)
     rb_f = lambda name: struct.unpack("<f", bytes(mu.mem_read(sym[name], 4)))[0]
@@ -1389,7 +1392,8 @@ if "command" in sym and "accept_upload" in sym:
     wf(sym["level"], 0.45)
 
     # 8d. Mod / Delay / Reverb types reach the DSP (v34): mod_type 71, mod_k 72.., delay_type 77, delay_k 78.., rev 82, 83..
-    hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play")]
+    hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play"),
+          stub("usb_audio_recording")]
     setf("mod_type", 7); setf("env_q", 0.9); setf("delay_type", 2); setf("tape_wow", 0.8); setf("rev_type", 4); setf("shim_amt", 0.7)
     run(0, 1.0, 1.0, 1.0)
     for h in hk:
@@ -4238,7 +4242,8 @@ if "command" in sym and "accept_upload" in sym:
     check("app (v77): a preset keeps the module's number and its knobs", getf("mod_type") == num and abs(getf("mod_m0") - 0.77) < 1e-6
           and fl(tvu + 4) == 9.0, f"{getf('mod_type')} {getf('mod_m0')}")
     seen.clear()
-    hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play")]
+    hk = [stub("dsp_process", grab_dsp), stub("usb_audio_record"), stub("usb_audio_play"),
+          stub("usb_audio_recording")]
     run(0, 1.0, 1.0, 1.0)
     for h in hk:
         mu.hook_del(h)
@@ -4472,6 +4477,19 @@ if "command" in sym and "accept_upload" in sym:
           and (s1, p1, p2) == (201, 200, 0xFFFFFFFF) and f1 == fa[3] and "ok preset_move" in mv and "202-203 Gig" in f2
           and "ok folder_name" in fb_[0] and "ok folder_delete" in fb_[1] and fb_[2] == f0,
           f"{f0} {fa} {s1} {p1} {p2} {f1} {f2} {fb_}")
+    # build 211: the preset list's checksum, the status line's meters, and a status line only when something changed
+    def psum(): return say("presetsum").split()[2]
+    a0 = psum(); say("preset_save 210 Sum"); a1 = psum(); say("preset_name 210 Other"); a2 = psum()
+    say("folder_new Sum"); a3 = psum(); say("folder_delete 1"); say("preset_delete 210"); a4 = psum()
+    check("app (build 211): presetsum changes with a name, a slot and a folder, and comes back with the list",
+          len({a0, a1, a2, a3}) == 4 and a4 == a0, f"{a0} {a1} {a2} {a3} {a4}")
+    sm = [say("stmeters off"), say("stmeters"), say("stmeters on")]
+    check("app (build 211): stmeters off / on", [x.strip() for x in sm] == ["ok stmeters off"] * 2 + ["ok stmeters on"], f"{sm}")
+    due = lambda t_: call("status_due", t_) & 0xFF
+    d_ = [due(100000), due(100200), due(100999), due(101000), due(101200)]
+    say("drive 0.913"); d_.append(due(101400)); d_.append(due(101600))
+    check("app (build 211): the status line: once a second when nothing changes, at once after a change",
+          d_ == [1, 0, 0, 1, 0, 1, 0], f"{d_}")
     for h_ in hk:
         mu.hook_del(h_)
     sys.exit(0 if ok else 1)

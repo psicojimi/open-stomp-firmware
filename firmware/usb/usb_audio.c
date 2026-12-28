@@ -35,6 +35,8 @@ static inline int32_t to_s32(float x)
     return (int32_t)v;
 }
 
+int usb_audio_recording(void) { return rec_on; }
+
 void usb_audio_record(const float *l, const float *r, int n)
 {
     if (!rec_on || n > MAX_BLOCK) return;
