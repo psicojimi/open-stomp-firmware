@@ -34,6 +34,7 @@ int ble_text(const char *s);
 int ble_status_text(const char *s);          /* build 135: a status line (queued behind replies, see ble_room) */
 uint32_t ble_room(void);
 uint32_t ble_text_max(void);                 /* build 132: the most ble_text takes room for at once */
+int ble_quiet(void);                         /* build 212: nothing received unread, nothing left to send */
 void ble_tick(void);                         /* v51: the send allowance, from the audio tick */
 extern volatile uint32_t ble_beat;          /* v51b: counts while waiting for the module (the hang watch) */
 /* For bring-up over USB: ble_at sends one AT command (0xFF, the text, 0xFE; blocks ~0.5 s); ble_log writes the

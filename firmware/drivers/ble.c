@@ -108,6 +108,7 @@ ITCM_FN static void pump(void)                       /* the allowance up to now;
 }
 /* v51: from the audio tick (1.5 kHz): the allowance kept up while the main loop is busy (a pass of 15-20 ms gave
  * 16 bytes a pass: ~1 KB/s, not the 3 KB/s set) */
+int ble_quiet(void) { return ble_head == ble_tail && tx_head == tx_tail; }   /* build 212 */
 ITCM_FN void ble_tick(void) { if (tx_head != tx_tail) pump(); }
 /* v51b: the waits for the module (up to 300 ms each) are bounded together too: once one has run out, the rest of
  * this main-loop pass doesn't wait (ble_midi starts the next pass afresh). v50c's resend stall made 30 lines wait

@@ -6,6 +6,7 @@ extern "C" {
 /* USB1 clocks, PHY and the TinyUSB device stack. Call usb_task() often from the main loop. */
 void usb_init(void);
 void usb_task(void);
+int usb_quiet(void);                             /* build 212: no event or received byte waiting */
 int usb_connected(void);                         /* host has the serial port open (DTR) */
 int usb_host_present(void);                      /* a computer is on the port (attached after a bus reset, or configured) */
 void usb_write(const char *s);                   /* best effort: drops what does not fit */

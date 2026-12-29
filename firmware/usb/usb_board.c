@@ -112,6 +112,7 @@ void usb_init(void)
 
 void usb_task(void) { task_calls++; if (tud_task_event_ready()) task_ready++; tud_task(); }
 int usb_connected(void) { return tud_cdc_connected(); }
+int usb_quiet(void) { return !tud_task_event_ready() && !tud_cdc_available() && !tud_midi_available(); }   /* build 212 */
 /* PORTSC1 CCS, as stock's charge logic uses it (analysis/charging_report.md): only with the port-speed bits (26-27,
  * PSPD) non-zero, i.e. after a host's bus reset and speed handshake. Issue #51: CCS alone can read 1 on a wall charger
  * (a DCP's shorted D+ / D-), which paused charging as if a computer were there. A computer that configured the pedal

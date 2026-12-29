@@ -1965,6 +1965,7 @@ static volatile float s_dcache = 1;                        /* the CPU's data cac
 static volatile float s_rec_src = 0, s_rec_db = 0, s_play = 1;
 static volatile float s_play_knob = 1;
 /* Power */
+static volatile float s_bat_save = 0;                        /* build 212: Battery Saving (idle.h) */
 static volatile float s_low_bat = 2, s_bat_exact = 1;   /* s_bat_exact: build 130 */
 /* Tuner (v39; s_tun_out with the audio code above) */
 static volatile float s_tun_ref = 440;
@@ -2734,12 +2735,12 @@ static const char *const h_usbbt[] = {
 };
 static const struct ui_param g_power[] = {
     HEAD("Charging"), SW("Charge from Computer", &set_charge_usb), LST("Low Battery Warning", &s_low_bat, 3, lab_low_bat),
-    SW("Exact Battery Level", &s_bat_exact),
+    SW("Exact Battery Level", &s_bat_exact), SW("Battery Saving", &s_bat_save),
     HEAD("Startup"), LST("Preset at Power-On", &s_boot_preset, 2, lab_boot),
 };
 static const char *const h_power[] = {
     0, "Off: the pedal runs on its battery when on USB.", "A message when the battery gets low.",
-    "Off: as the stock firmware, in steps of about 5 %.",
+    "Off: as the stock firmware, in steps of about 5 %.", "The processor rests between tasks.",
     0, "The preset loaded at start.",
 };
 static const struct ui_param g_info[] = {
@@ -2926,7 +2927,7 @@ static const struct { const char *key; volatile float *v; float lo, hi; } skeys[
     {"in_trim", &s_in_trim, -12, 12}, {"ovl_auto", &s_ovl, 0, 2}, {"ovl_warn", &s_ovl_warn, 0, 1}, {"monitor", &s_monitor, 0, 1},
     {"out_stereo", &s_out_stereo, 0, 1},                   /* build 77 */
     {"rec_src", &s_rec_src, 0, 2}, {"rec_db", &s_rec_db, -12, 12}, {"play_level", &s_play, 0, 1},
-    {"play_knob", &s_play_knob, 0, 1}, {"low_bat", &s_low_bat, 0, 3}, {"bat_exact", &s_bat_exact, 0, 1},
+    {"play_knob", &s_play_knob, 0, 1}, {"low_bat", &s_low_bat, 0, 3}, {"bat_exact", &s_bat_exact, 0, 1}, {"bat_save", &s_bat_save, 0, 1},
     {"tuner_out", &s_tun_out, 0, 1}, {"tuner_ref", &s_tun_ref, 430, 450},
     {"midi_ch", &s_midi_ch, 0, 16}, {"midi_clock", &s_midi_clock, 0, 1}, {"dly_keep", &s_dly_keep, 0, 1}, {"midi_out", &s_midi_out, 0, 1}, {"ble", &s_ble, 0, 1},
     {"midi_tx", &s_midi_tx, 0, 16}, {"pc_off", &s_pc_off, 0, 1}, {"midi_send", &s_mo_mask, 0, 127}, {"midi_ports", &s_mport_mask, 0, 7},   /* build 104 */
@@ -3680,6 +3681,7 @@ static char *crashlog_usb(char *o, const char *q);         /* crash.h */
 static char *ma_usb(char *buf, char *o, const char *q);    /* build 179: midiassign.h */
 #include "memstat.h"                                       /* Settings > Memory, "mem" */
 #include "desc.h"                                          /* "desc": the menus, for the Managers */
+#include "idle.h"                                          /* build 212: Battery Saving */
 #include "commands.h"                                      /* the USB / Bluetooth commands */
 
 
@@ -4917,5 +4919,11 @@ int main(void)
             pk_in = dmax = 0;
             for (int c = 0; c < AUDIO_CH; c++) pk4[c] = 0;
         }
+        /* build 212: Battery Saving: nothing left to do: the core sleeps until an interrupt (the audio's, every
+         * block; Bluetooth, USB) */
+        if (s_bat_save > 0.5f) {
+            if (ms > 3000u && !up.active && !tun_on && !set_pending && ccg_dirty != 1 && !di_st && !preset_settle
+                && !preset_hold && !LP.stopping) idle_sleep();
+        } else idle_off();
     }
 }
