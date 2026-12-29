@@ -28,7 +28,7 @@ static const block_cat_t UI_CUSTOM_RO block_cats[13] = {
     {"SPL", "SPLIT",     UI_RGB565(0x36, 0xC6, 0xC4), UI_RGB565(0x12, 0x36, 0x38), UI_CICON_SPL},
     {"AMP", "AMP",       UI_RGB565(0xF2, 0x5C, 0x54), UI_RGB565(0x40, 0x1C, 0x1C), UI_CICON_AMP},
     {"CMP", "COMP",      UI_RGB565(0x9C, 0xD6, 0x4A), UI_RGB565(0x2A, 0x38, 0x16), UI_CICON_CMP},
-    {"DI",  "DI",        UI_RGB565(0xE6, 0xE6, 0xE6), UI_RGB565(0x2E, 0x30, 0x34), UI_CICON_SPL}
+    {"DI",  "DI",        UI_RGB565(0xE6, 0xE6, 0xE6), UI_RGB565(0x2E, 0x30, 0x34), UI_CICON_DI}
 };
 
 static const block_cat_t UI_CUSTOM_RO block_cats_light[13] = {
@@ -44,7 +44,7 @@ static const block_cat_t UI_CUSTOM_RO block_cats_light[13] = {
     {"SPL", "SPLIT",     UI_RGB565(0x1F, 0x64, 0x75), UI_RGB565(0xC5, 0xD7, 0xDB), UI_CICON_SPL},
     {"AMP", "AMP",       UI_RGB565(0x9E, 0x12, 0x1A), UI_RGB565(0xE6, 0xC2, 0xC4), UI_CICON_AMP},
     {"CMP", "COMP",      UI_RGB565(0x3B, 0x62, 0x06), UI_RGB565(0xCB, 0xD6, 0xBF), UI_CICON_CMP},
-    {"DI",  "DI",        UI_RGB565(0x33, 0x33, 0x33), UI_RGB565(0xD6, 0xD6, 0xD6), UI_CICON_SPL}
+    {"DI",  "DI",        UI_RGB565(0x33, 0x33, 0x33), UI_RGB565(0xD6, 0xD6, 0xD6), UI_CICON_DI}
 };
 
 /* Persistent adapter state in OCRAM (zeroed at boot, zero DTCM cost) */

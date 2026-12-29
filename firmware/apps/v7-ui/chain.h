@@ -499,7 +499,8 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
     if (word(q, "free") || word(q, "fixed")) {         /* v58: convert (as Settings > Chain) */
         if ((q[1] == 'r') != (chain_free > 0.5f)) act_chain(1);
         q = "";
-    } else if (word(q, "clear")) { act_chain_clear(1); q = ""; }
+    } else if ((word(q, "clear") || word(q, "empty")) && chain_free < 0.5f) return put(o, "err chain: make it free first");   /* build 212 */
+    else if (word(q, "clear")) { act_chain_clear(1); q = ""; }
     else if (word(q, "new")) {                         /* build 185: chain new <block>: a block the Manager just added */
         q += 3;
         while (*q == ' ') q++;
@@ -510,7 +511,11 @@ UI_COLD static char *chain_usb(char *o, const char *q)    /* (only the USB comma
         }
         q = "";
     }
-    else if (word(q, "align")) { return put(o, act_di_align(1) ? "err di: not in the chain" : "ok align: play now"); }   /* build 209 */
+    else if (word(q, "align")) {                       /* build 209; 212: its "Play a few notes" is no error */
+        if (!inst_in(DI_I)) return put(o, "err di: not in the chain");
+        act_di_align(1);
+        return put(o, "ok align: play now");
+    }
     else if (word(q, "empty") && chain_free > 0.5f) {  /* (the same, as a list) */
         for (int b = 0; b < NINST; b++) chain_pos[b] = -1.0f;
         chain_normalize(); names_update(); q = "";

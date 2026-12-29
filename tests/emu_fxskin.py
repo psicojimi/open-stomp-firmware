@@ -88,6 +88,8 @@ from unicorn.arm_const import UC_ARM_REG_SP  # noqa: E402
 
 mu.mem_write(mu.reg_read(UC_ARM_REG_SP) - 12000, b"A" * 11900)          # (the reply goes out in pieces)
 check("a long reply over a used stack has nothing else in it", reply("fxskin f0") == f0)
-check("past the last one", reply("fxskin f11") == "err fxskin" and reply("fxskin 999") == "err fxskin")
+check("past the last one", reply("fxskin f12") == "err fxskin" and reply("fxskin 999") == "err fxskin")
+di = reply("fxskin f11")                                  # build 212: the DI's art
+check("the DI's art (f11)", di.startswith("fxskin f11 sum=") and " skin=- art=" in di and len(di.split("art=")[1]) == 4480)
 check("no number", reply("fxskin").startswith("err fxskin"))
 sys.exit(1 if fails else 0)

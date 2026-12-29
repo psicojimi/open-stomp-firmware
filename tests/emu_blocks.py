@@ -173,6 +173,17 @@ def rows(fn):
 
 
 check("no gate installed: the Gate's page as it was", rows("gate_variant") == ["Threshold"], str(rows("gate_variant")))
+# build 212: what the pedal answers
+p.cmd("chain empty")
+r = reply("chain align")
+check("align without a DI is an error", r == "err di: not in the chain", r)
+p.cmd("chain di"); p.call("x_poll"); p.tick()
+r = reply("chain align")
+check("align with the DI in the chain answers ok", r == "ok align: play now", r)
+p.cmd("chain fixed")
+r = [reply("chain clear"), reply("chain empty")]
+check("a fixed chain says it can't be emptied", r == ["err chain: make it free first"] * 2, str(r))
+p.cmd("chain free")
 p.cmd("chain empty")
 bs = [p.call("chain_add", k, 0) for k in (0, 8, 4, 4, 4)]; p.tick()
 check("Gate, Wah and three EQs in a chain", bs == [0, 17, 4, 10, 11], str(bs))
